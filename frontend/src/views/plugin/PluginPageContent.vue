@@ -130,6 +130,16 @@ async function loadPage(): Promise<void> {
       selected.page.audience === 'user'
     ) {
       registered = (await import('./FreeWatchPage.vue')).default
+    } else if (
+      selected.page.id === 'home' &&
+      selected.page.audience === 'user' &&
+      selected.page.path === '' &&
+      (selected.plugin.id === 'helstare.qqbot' || selected.plugin.id === 'helstare.tgbot')
+    ) {
+      // Only the accepted bot homepage receives native binding controls. The
+      // original discovery, resource loading, and scoped mount still authorize
+      // each channel; administration and other plugin pages keep their registrations.
+      registered = (await import('./BotBindingsPage.vue')).default
     } else {
       registered =
         selected.plugin.id === 'helstare.lottery' &&

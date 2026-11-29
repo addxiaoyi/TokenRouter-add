@@ -13,7 +13,7 @@ import PluginPageContent from './PluginPageContent.vue'
 // PluginAccountView.vue presents related user contributions on one account page.
 // Each available panel mounts through the ordinary plugin content host, preserving
 // exact audience checks, accepted bundles, and plugin capability scopes. Navigation
-// uses host-owned labels while the installed components keep their existing forms.
+// uses host-owned labels while each content host selects its accepted page component.
 //
 // Tabs hide mounted panels instead of replacing them so switching between personal
 // and enterprise verification preserves unsaved entries. Account changes replace
@@ -55,8 +55,8 @@ void discover()
 
 <template>
   <AppLayout :hide-page-heading="true">
-    <section class="space-y-4">
-      <h1 class="text-xl font-semibold">{{ t(page?.titleKey ?? 'plugins.pageTitle') }}</h1>
+    <section class="mx-auto w-full min-w-0 max-w-screen-xl space-y-5">
+      <h1 class="page-title">{{ t(page?.titleKey ?? 'plugins.pageTitle') }}</h1>
       <ContentSkeleton v-if="loading" :rows="3" />
       <div v-else-if="failed" class="card p-5" role="alert">
         <p>{{ t('plugins.loadFailed') }}</p>
@@ -70,22 +70,29 @@ void discover()
         :description="t('plugins.notFoundDescription')"
       />
       <template v-else>
-        <nav class="flex flex-wrap gap-2" :aria-label="t(page?.titleKey ?? 'plugins.pageTitle')">
+        <nav
+          class="flex w-full flex-wrap gap-2"
+          :aria-label="t(page?.titleKey ?? 'plugins.pageTitle')"
+        >
           <RouterLink
             v-for="panel in panels"
             :key="panel.id"
             :to="{ path: route.path, query: { tab: panel.id } }"
-            class="btn"
+            class="btn shrink-0"
             :class="active === panel.id ? 'btn-primary' : 'btn-secondary'"
             :aria-current="active === panel.id ? 'page' : undefined"
             >{{ t(panel.titleKey) }}</RouterLink
           >
         </nav>
-        <div :key="`${route.path}:${auth.user?.id}:${auth.user?.role}`">
+        <div
+          class="account-plugin-panels min-w-0"
+          :key="`${route.path}:${auth.user?.id}:${auth.user?.role}`"
+        >
           <section
             v-for="panel in panels"
             v-show="active === panel.id"
             :key="panel.id"
+            class="account-plugin-panel"
             :aria-label="t(panel.titleKey)"
           >
             <PluginPageContent

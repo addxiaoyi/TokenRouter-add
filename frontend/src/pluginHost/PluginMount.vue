@@ -8,7 +8,8 @@ import { usePluginHost } from './hostApi'
 // PluginMount.vue binds one accepted page component to its scoped host capabilities.
 // The owning page keys this mount by account, release, and page identity; replacing
 // it disposes pending confirmations before another component receives its own host
-// context. Native confirmation rendering remains outside the plugin's content root.
+// context. Native confirmation rendering remains outside the plugin's content root,
+// and account-binding confirmations contain focus while their trigger changes state.
 
 // Props selects one immutable mount identity; the parent replaces this component
 // when an installation, audience, account, or registered page changes.
@@ -30,6 +31,7 @@ provide(PLUGIN_HOST_KEY, host)
     :title="confirmation?.title || ''"
     :message="confirmation?.message || ''"
     :danger="confirmation?.danger"
+    :trap-focus="plugin.id === 'helstare.qqbot' || plugin.id === 'helstare.tgbot'"
     @confirm="settleConfirmation(true)"
     @cancel="settleConfirmation(false)"
   />

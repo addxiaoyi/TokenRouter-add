@@ -1,5 +1,12 @@
 <template>
-  <BaseDialog :show="show" :title="title" width="narrow" :z-index="zIndex" @close="handleCancel">
+  <BaseDialog
+    :show="show"
+    :title="title"
+    width="narrow"
+    :z-index="zIndex"
+    :trap-focus="trapFocus"
+    @close="handleCancel"
+  >
     <div class="space-y-4">
       <p class="text-sm text-gray-600 dark:text-gray-400">{{ message }}</p>
       <slot></slot>
@@ -32,8 +39,8 @@ import BaseDialog from './BaseDialog.vue'
 // ConfirmDialog.vue presents confirmation and cancellation actions in a narrow
 // BaseDialog. Parent components own visibility and asynchronous work; loading disables
 // the footer buttons, danger selects the confirmation color, zIndex selects the modal
-// stacking layer for nested confirmations, and translated labels supply missing button
-// text.
+// stacking layer for nested confirmations, and trapFocus contains keyboard navigation
+// for dialogs whose trigger state may change before they close.
 
 // t resolves the component action and status labels using the active application
 // locale.
@@ -53,6 +60,8 @@ interface Props {
   loading?: boolean
   // Overrides the shared modal layer when this confirmation opens above another dialog.
   zIndex?: number
+  // Contains Tab navigation when the dialog trigger can change during confirmation.
+  trapFocus?: boolean
 }
 
 // Emits defines the component notifications delivered to its parent listeners.
@@ -69,6 +78,7 @@ const props = withDefaults(defineProps<Props>(), {
   danger: false,
   loading: false,
   zIndex: Z_INDEX.MODAL,
+  trapFocus: false,
 })
 
 // confirmText and cancelText resolve caller labels or translated defaults for the two
