@@ -10,6 +10,8 @@ import plugins from './plugins'
 import support from './support'
 import monitoring from './monitoring'
 import experience from './experience'
+import lottery from './lottery'
+import freewatch from './freewatch'
 import chat from './chat'
 import quality from './quality'
 import taskHistory from './taskHistory'
@@ -34,6 +36,8 @@ export default {
   support,
   monitoring,
   experience,
+  lottery,
+  freewatch,
   plugins,
   requests,
   legal: {

@@ -123,12 +123,25 @@ async function loadPage(): Promise<void> {
       definition = await loadPlugin(selected.plugin)
     }
     if (current !== generation) return
-    const registered =
-      selected.plugin.id === 'helstare.exp' &&
-      selected.page.id === 'home' &&
+    let registered = definition.pages[selected.page.id]
+    if (
+      selected.plugin.id === 'helstare.freewatch' &&
+      selected.page.id === 'monitor' &&
       selected.page.audience === 'user'
-        ? (await import('./ExperiencePage.vue')).default
-        : definition.pages[selected.page.id]
+    ) {
+      registered = (await import('./FreeWatchPage.vue')).default
+    } else {
+      registered =
+        selected.plugin.id === 'helstare.lottery' &&
+        selected.page.id === 'home' &&
+        selected.page.audience === 'user'
+          ? (await import('./LotteryPage.vue')).default
+          : selected.plugin.id === 'helstare.exp' &&
+              selected.page.id === 'home' &&
+              selected.page.audience === 'user'
+            ? (await import('./ExperiencePage.vue')).default
+            : registered
+    }
     if (current !== generation) return
     if (!registered) throw new Error(t('plugins.componentMissing'))
     // The shared adapter preserves functional rendering and legacy lazy imports;
