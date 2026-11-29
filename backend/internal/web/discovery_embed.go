@@ -200,21 +200,26 @@ func (s *FrontendServer) discoveryPages(c *gin.Context, settings socialSettings)
 
 // robotsText allows crawling of public content and noindex application shells.
 // API, gateway, and authentication callback paths remain excluded, while public
-// share images stay available within the API prefix. Existing authentication and
-// authorization middleware continue to control access independently of these rules.
+// share images stay available within the API prefix. The Baiduspider group repeats
+// the complete path policy because a specific user-agent group takes precedence
+// over the wildcard group. Its content signal permits search and reference use
+// while declining training. Authentication and authorization middleware control
+// access independently of these crawler instructions.
 func (s socialSettings) robotsText(base string) string {
-	var body strings.Builder
+	var rules strings.Builder
 	// Builder writes remain in memory and always return nil errors. Discard their
-	// unused results while assembling the crawler instructions as one response body.
-	_, _ = body.WriteString("User-agent: *\nAllow: /\nAllow: /api/v1/settings/share-image/\n")
+	// unused results while assembling the path policy shared by both crawler groups.
+	_, _ = rules.WriteString("Allow: /\nAllow: /api/v1/settings/share-image/\n")
 	for _, path := range []string{
 		"/api/", "/v1/", "/v1beta/", "/backend-api/", "/auth/", "/setup/",
 		"/mcp", "/responses", "/images/", "/videos/", "/antigravity/", "/alpha/", "/health",
 	} {
-		_, _ = body.WriteString("Disallow: " + path + "\n")
+		_, _ = rules.WriteString("Disallow: " + path + "\n")
 	}
-	_, _ = body.WriteString("\nSitemap: " + publicAbsoluteURL(base, "/sitemap.xml") + "\n")
-	return body.String()
+	policy := rules.String()
+	return "User-agent: *\n" + policy +
+		"\nUser-agent: Baiduspider\nContent-Signal: search=yes,ai-train=no,use=reference\n" + policy +
+		"\nSitemap: " + publicAbsoluteURL(base, "/sitemap.xml") + "\n"
 }
 
 // llmsText describes only the same public pages advertised by the sitemap.

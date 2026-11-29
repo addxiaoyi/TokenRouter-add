@@ -310,7 +310,7 @@ POST /api/v1/creative/runs/{id}/outputs/{index}/ack
 ### 公开页面与抓取入口
 
 1. 内嵌前端在 SPA fallback 之前响应 `GET/HEAD /robots.txt`、`/sitemap.xml` 和 `/llms.txt`，分别使用纯文本、XML 和 Markdown 纯文本内容。其他方法返回 405；读取公开设置或已发布政策失败时返回 503 和 `no-store`。
-2. robots 允许公开页面、SPA 页面外壳及 `/api/v1/settings/share-image/` 下的公开分享图抓取，排除其他 API、网关、认证回调和安装接口。账户、后台、插件及后端模式下受限页面的外壳允许抓取，以便爬虫读取响应中的 `noindex`；访问权限仍由现有认证中间件执行。代理层需转发这些地址，保持同一份规则生效。
+2. robots 允许公开页面、SPA 页面外壳及 `/api/v1/settings/share-image/` 下的公开分享图抓取，排除其他 API、网关、认证回调和安装接口。通配组和 `Baiduspider` 专用组共用完整路径规则；专用组声明 `Content-Signal: search=yes,ai-train=no,use=reference`。账户、后台、插件及后端模式下受限页面的外壳允许抓取，以便爬虫读取响应中的 `noindex`；访问权限仍由现有认证中间件执行。代理层需转发这些地址，保持同一份规则生效。
 3. sitemap 与 llms 共用公开页面清单，列出规范地址、随前端发布的公开接入文章和可读取的已发布政策；模型数量、实时价格及账户数据由各自业务接口提供。`HEAD` 保留对应 GET 的内容类型与长度，响应正文为空。
 4. 页面地址复用 `frontend_url` 的配置优先级，见[社交分享](configuration.md#社交分享)。公开 HTML 的正文与页面元数据规则见[公开页面的初始内容](../architecture/frontend_modules.md#public_page_delivery)。
 5. 已声明的 SPA 路由、别名和插件路由族保留应用外壳；私有页面返回 200 和 `noindex`。未知路径返回 404 和 `noindex`，不参与 304 条件响应；`HEAD` 保留对应状态和内容长度，正文为空。不存在的公开法律文档返回 404，读取失败返回 503。
