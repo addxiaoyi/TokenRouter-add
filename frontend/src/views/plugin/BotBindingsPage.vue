@@ -11,6 +11,8 @@ import type { Messages } from '@tokenflux/tokenrouter-plugin-sdk'
 // BotBindingsPage.vue renders QQ and Telegram binding controls through the mounted
 // plugin's scoped host API. Both channels share binding, check-in, and command
 // sections while retaining their respective masked identity fields and endpoints.
+// The command directory groups the installed bot's existing syntax by daily use,
+// model lookup, group lookup, and account management, with a copy action for each.
 // Binding codes are sent to the bot; the page refreshes status after the user
 // completes that conversation, and check-in remains a bot command. One focusable
 // action control remains mounted as its label changes between unlink and code
@@ -46,8 +48,11 @@ type BindingState = QQBindingState | TelegramBindingState
 
 // BotCommand pairs literal bot syntax with its localized usage description.
 interface BotCommand {
-  command: string // Literal text sent to the bot.
+  command: string // Command syntax shown before substituting the binding code.
   descriptionKey: string // Localized description key for the command.
+  group: 'daily' | 'models' | 'groups' | 'account' // Page section that presents the command.
+  // requiresBindingCode uses a generated code and appears only for a configured, unbound account.
+  requiresBindingCode: boolean
 }
 
 // messages describes binding actions and bot commands in the mounted host's current language.
@@ -90,9 +95,20 @@ const messages: Messages = {
     bindFirstHint: 'Connect your account, then send this command to the bot to check in.',
     statusUnavailable: 'Check-in details will appear when the binding status is available.',
     checkInHint: 'Send this command to the bot to check in.',
-    commands: 'Bot commands',
+    commands: 'Unlock more ways',
     commandsHint:
       'Use these commands in a group by mentioning the bot, or send them in a private chat.',
+    dailyCommands: 'Daily benefits',
+    modelCommands: 'Explore models',
+    groupCommands: 'Browse groups',
+    accountCommands: 'Account management',
+    copyShort: 'Copy',
+    copyCommandFor: 'Copy {command}',
+    copyCommandAction: 'Copy command',
+    generateCodeFirst: 'Generate a binding code above first.',
+    bindingCodePlaceholder: 'binding code',
+    botCommandCopied: 'Command copied.',
+    botCommandCopyFailed: 'Could not copy the command. Select and copy it manually.',
     bindDescription: 'Connect your bot account to this station account.',
     checkInDescription: 'Claim your daily balance reward.',
     balanceDescription: 'Check your balance and partner plans.',
@@ -140,8 +156,19 @@ const messages: Messages = {
     bindFirstHint: '先完成账号绑定，再向机器人发送此命令签到。',
     statusUnavailable: '读取绑定状态后，这里会显示签到奖励与今日进度。',
     checkInHint: '向机器人发送此命令即可完成签到。',
-    commands: '机器人命令',
+    commands: '解锁更多玩法',
     commandsHint: '在群聊中 @机器人，或在私聊中发送以下命令。',
+    dailyCommands: '每日权益',
+    modelCommands: '探索模型',
+    groupCommands: '查看分组',
+    accountCommands: '账号管理',
+    copyShort: '复制',
+    copyCommandFor: '复制命令 {command}',
+    copyCommandAction: '复制命令',
+    generateCodeFirst: '请先在上方生成绑定码。',
+    bindingCodePlaceholder: '绑定码',
+    botCommandCopied: '命令已复制。',
+    botCommandCopyFailed: '复制失败，请选中命令手动复制。',
     bindDescription: '将机器人账号绑定到本站账号。',
     checkInDescription: '领取每日余额奖励。',
     balanceDescription: '查询余额与合作套餐。',
@@ -157,13 +184,48 @@ const messages: Messages = {
 
 // commands retains the installed bot's supported message syntax for both channels.
 const commands: readonly BotCommand[] = [
-  { command: '绑定 123456', descriptionKey: 'bindDescription' },
-  { command: '签到', descriptionKey: 'checkInDescription' },
-  { command: '余额', descriptionKey: 'balanceDescription' },
-  { command: '价格 模型名', descriptionKey: 'priceDescription' },
-  { command: '分组', descriptionKey: 'groupsDescription' },
-  { command: '模型', descriptionKey: 'modelsDescription' },
-  { command: '解绑', descriptionKey: 'unbindDescription' },
+  {
+    command: '签到',
+    descriptionKey: 'checkInDescription',
+    group: 'daily',
+    requiresBindingCode: false,
+  },
+  {
+    command: '余额',
+    descriptionKey: 'balanceDescription',
+    group: 'daily',
+    requiresBindingCode: false,
+  },
+  {
+    command: '价格 模型名',
+    descriptionKey: 'priceDescription',
+    group: 'models',
+    requiresBindingCode: false,
+  },
+  {
+    command: '模型',
+    descriptionKey: 'modelsDescription',
+    group: 'models',
+    requiresBindingCode: false,
+  },
+  {
+    command: '分组',
+    descriptionKey: 'groupsDescription',
+    group: 'groups',
+    requiresBindingCode: false,
+  },
+  {
+    command: '绑定',
+    descriptionKey: 'bindDescription',
+    group: 'account',
+    requiresBindingCode: true,
+  },
+  {
+    command: '解绑',
+    descriptionKey: 'unbindDescription',
+    group: 'account',
+    requiresBindingCode: false,
+  },
 ]
 
 // REWARD_FRACTION_DIGITS preserves the installed bot's two-decimal precision when
@@ -176,6 +238,8 @@ const host = useHost()
 const t = useMessages(messages)
 const { formatBalanceAmount } = useBalanceDisplay()
 const { copied, copyToClipboard } = useClipboard()
+// copyDirectoryCommand keeps directory copies separate from the binding code's confirmation state.
+const { copyToClipboard: copyDirectoryCommand } = useClipboard()
 
 // Request state belongs to this account mount; the signal also rejects publication
 // after its panel is replaced by navigation or an account change. The active action
@@ -208,6 +272,46 @@ const rewardAmount = computed(() =>
     fractionDigits: REWARD_FRACTION_DIGITS,
   }),
 )
+// commandGroups presents the existing syntax by purpose. The binding command
+// appears when code generation is available, with the same text used for copying.
+const commandGroups = computed(() => {
+  const visibleCommands = commands
+    .filter(
+      (item) => !item.requiresBindingCode || (status.value?.bot_configured && !status.value.bound),
+    )
+    .map((item) => ({
+      ...item,
+      command: item.requiresBindingCode
+        ? bindingCode.value
+          ? bindingCommand.value
+          : `${item.command} <${t('bindingCodePlaceholder')}>`
+        : item.command,
+    }))
+  return [
+    {
+      key: 'daily',
+      titleKey: 'dailyCommands',
+      items: visibleCommands.filter((item) => item.group === 'daily'),
+    },
+    {
+      key: 'models',
+      titleKey: 'modelCommands',
+      items: visibleCommands.filter((item) => item.group === 'models'),
+    },
+    {
+      key: 'groups',
+      titleKey: 'groupCommands',
+      items: visibleCommands.filter((item) => item.group === 'groups'),
+    },
+    {
+      key: 'account',
+      titleKey: 'accountCommands',
+      items: visibleCommands.filter((item) => item.group === 'account'),
+    },
+  ]
+})
+// commandFeedback displays clipboard exceptions beside the directory while ordinary results use shared toasts.
+const commandFeedback = ref('')
 
 /** loadStatus retrieves this channel's current binding and check-in summary.
  * The request stays within the accepted plugin API prefix and carries this page's
@@ -328,6 +432,20 @@ async function copyBindingCommand(): Promise<void> {
     // The legacy clipboard command can throw after the browser API rejects access.
     // Keep that failure beside the command instead of reaching the plugin boundary.
     if (!request.signal.aborted) errorMessage.value = t('copyFailed')
+  }
+}
+
+// copyBotCommand copies the displayed command and reports clipboard exceptions beside the directory.
+// Ordinary results use the shared toast, while the current binding code is required
+// before its command can be copied from this directory.
+async function copyBotCommand(item: BotCommand): Promise<void> {
+  commandFeedback.value = ''
+  try {
+    await copyDirectoryCommand(item.command, t('botCommandCopied'))
+  } catch {
+    // The fallback copy command can throw; keep its error with the visible directory
+    // and leave a retired account mount's feedback untouched after cancellation.
+    if (!request.signal.aborted) commandFeedback.value = t('botCommandCopyFailed')
   }
 }
 
@@ -501,12 +619,45 @@ onBeforeUnmount(() => request.abort())
           <Icon name="send" size="md" />
         </span>
       </header>
-      <ul class="bot-bindings-command-list">
-        <li v-for="item in commands" :key="item.command">
-          <code>{{ item.command }}</code>
-          <span>{{ t(item.descriptionKey) }}</span>
-        </li>
-      </ul>
+      <p
+        v-if="commandFeedback"
+        class="bot-bindings-command-feedback"
+        role="status"
+        aria-live="polite"
+      >
+        {{ commandFeedback }}
+      </p>
+      <div class="bot-bindings-command-groups">
+        <section v-for="group in commandGroups" :key="group.key" class="bot-bindings-command-group">
+          <h3>{{ t(group.titleKey) }}</h3>
+          <ul class="bot-bindings-command-list">
+            <li v-for="item in group.items" :key="item.descriptionKey">
+              <div class="bot-bindings-command-info">
+                <code>{{ item.command }}</code>
+                <span>{{ t(item.descriptionKey) }}</span>
+                <small v-if="item.requiresBindingCode && !bindingCode">
+                  {{ t('generateCodeFirst') }}
+                </small>
+              </div>
+              <button
+                class="btn btn-secondary bot-bindings-command-copy"
+                type="button"
+                :disabled="item.requiresBindingCode && !bindingCode"
+                :aria-label="t('copyCommandFor', { command: item.command })"
+                :title="
+                  item.requiresBindingCode && !bindingCode
+                    ? t('generateCodeFirst')
+                    : t('copyCommandAction')
+                "
+                @click="copyBotCommand(item)"
+              >
+                <Icon name="copy" size="sm" />
+                <span>{{ t('copyShort') }}</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+      </div>
     </section>
   </section>
 </template>
@@ -583,7 +734,6 @@ onBeforeUnmount(() => request.abort())
 .bot-bindings-steps h3 {
   margin: 0;
   color: var(--tr-color-text);
-  font-family: var(--font-display);
   font-size: 1rem;
   line-height: 1.5;
 }
@@ -778,9 +928,39 @@ onBeforeUnmount(() => request.abort())
   min-width: 0;
 }
 
-.bot-bindings-command-list {
+.bot-bindings-command-groups {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  min-width: 0;
+}
+
+.bot-bindings-command-group {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--tr-color-border);
+  border-radius: var(--radius-control);
+  background: var(--tr-color-surface);
+}
+
+.bot-bindings-command-group h3 {
+  margin: 0;
+  color: var(--tr-color-text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.bot-bindings-command-feedback {
+  margin: 0;
+  color: var(--tr-color-danger);
+  line-height: 1.5;
+}
+
+.bot-bindings-command-list {
+  display: grid;
   gap: 0;
   margin: 0;
   padding: 0;
@@ -789,36 +969,52 @@ onBeforeUnmount(() => request.abort())
 
 .bot-bindings-command-list li {
   display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
   min-width: 0;
-  padding: 1rem 0;
+  padding: 0.75rem 0;
   border-top: 1px solid var(--tr-color-border);
   line-height: 1.5;
 }
 
-.bot-bindings-command-list li:nth-child(odd) {
-  margin-right: 1.5rem;
+.bot-bindings-command-info {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .bot-bindings-command-list code {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   background: var(--tr-color-surface-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.bot-bindings-command-list li span {
+.bot-bindings-command-info > span {
   min-width: 0;
   color: var(--tr-color-text-muted);
 }
 
+.bot-bindings-command-info > small {
+  color: var(--tr-color-text-muted);
+  font-size: 0.8125rem;
+}
+
+.bot-bindings-command-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex: 0 0 auto;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+}
+
 @media (max-width: 1023px) {
   .bot-bindings-grid,
-  .bot-bindings-command-list {
+  .bot-bindings-command-groups {
     grid-template-columns: 1fr;
-  }
-
-  .bot-bindings-command-list li:nth-child(odd) {
-    margin-right: 0;
   }
 }
 
@@ -841,7 +1037,6 @@ onBeforeUnmount(() => request.abort())
     margin-left: auto;
   }
 
-  .bot-bindings-command-list li,
   .bot-bindings-identity,
   .bot-bindings-reward {
     align-items: flex-start;
