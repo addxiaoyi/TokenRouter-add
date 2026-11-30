@@ -16,25 +16,27 @@ function isClipboardSupported(): boolean {
   return !!(navigator.clipboard && window.isSecureContext)
 }
 
-// fallbackCopy copies multiline text through a temporary focused textarea and returns the
-// copy command result. Its finally block removes the textarea even when execCommand
-// throws; thrown errors propagate.
+// fallbackCopy copies text through a temporary textarea and restores prior HTML
+// control focus. Its finally block removes the textarea and restores focus even
+// when execCommand throws; thrown errors propagate.
 function fallbackCopy(text: string): boolean {
+  const previousFocus = document.activeElement
   const textarea = document.createElement('textarea')
   textarea.value = text
   textarea.setAttribute('readonly', 'true')
   textarea.style.cssText =
     'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none'
   document.body.appendChild(textarea)
-  textarea.focus({ preventScroll: true })
-  textarea.select()
-  textarea.setSelectionRange(0, textarea.value.length)
   try {
+    textarea.focus({ preventScroll: true })
+    textarea.select()
+    textarea.setSelectionRange(0, textarea.value.length)
     return document.execCommand('copy')
-    // Remove the temporary textarea after the command finishes or throws so later copies do
-    // not retain hidden input nodes.
   } finally {
+    // Restore the invoking control after removing the temporary textarea so
+    // keyboard users can continue their flow after success or an exception.
     document.body.removeChild(textarea)
+    if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true })
   }
 }
 
