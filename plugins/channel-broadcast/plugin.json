@@ -99,7 +99,7 @@
         "type": "string",
         "maxLength": 100,
         "label": {
-          "en": "Target chat ID or @channel",
+          "en": "Chat ID or @channel",
           "zh": "目标群 ID 或 @频道名"
         }
       },
@@ -127,7 +127,7 @@
         "min": 5,
         "max": 1440,
         "label": {
-          "en": "Broadcast interval in minutes",
+          "en": "Interval (minutes)",
           "zh": "播报间隔（分钟）"
         }
       },
@@ -135,7 +135,7 @@
         "key": "enabled",
         "type": "boolean",
         "default": false,
-        "label": { "en": "Enable scheduled broadcasts", "zh": "开启定时播报" }
+        "label": { "en": "Scheduled broadcasts", "zh": "开启定时播报" }
       }
     ]
   }
