@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "id": "helstare.channels",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "minHostVersion": "0.7.3",
+  "name": { "en": "Channel status broadcast", "zh": "公开渠道状态播报" },
+  "description": {
+    "en": "PNG reports of public group observations, with administrator previews and optional Telegram or QQ bot broadcasts.",
+    "zh": "将公开分组的观测数据生成为 PNG，支持管理员预览和 Telegram 或 QQ 机器人播报。"
+  },
+  "publisher": { "name": "Helstare" },
+  "license": "UNLICENSED",
+  "icon": "icon.svg",
+  "permissions": ["catalog.read"],
+  "network": ["api.telegram.org", "api.bot.qq.com"],
+  "backend": {
+    "executable": "bin/plugin",
+    "routes": [
+      {
+        "method": "GET",
+        "path": "/admin/status",
+        "auth": "admin",
+        "maxBodyBytes": 0,
+        "timeoutSeconds": 60
+      },
+      {
+        "method": "POST",
+        "path": "/admin/preview",
+        "auth": "admin",
+        "maxBodyBytes": 0,
+        "timeoutSeconds": 60
+      },
+      {
+        "method": "POST",
+        "path": "/admin/send",
+        "auth": "admin",
+        "maxBodyBytes": 512,
+        "timeoutSeconds": 60
+      }
+    ],
+    "tasks": [
+      { "name": "broadcast", "schedule": "@every 1m", "timeoutSeconds": 60 }
+    ]
+  },
+  "frontend": {
+    "entry": "frontend/index.js",
+    "styles": ["frontend/index.css"],
+    "pages": [
+      {
+        "id": "admin",
+        "path": "",
+        "audience": "admin",
+        "title": { "en": "Channel status", "zh": "渠道状态播报" }
+      }
+    ],
+    "menus": [
+      {
+        "page": "admin",
+        "label": { "en": "Channel status", "zh": "渠道状态播报" },
+        "icon": "icon.svg",
+        "order": 125
+      }
+    ]
+  },
+  "config": {
+    "fields": [
+      {
+        "key": "channel",
+        "type": "select",
+        "default": "telegram",
+        "options": [
+          { "value": "telegram", "label": { "en": "Telegram", "zh": "Telegram" } },
+          { "value": "qq", "label": { "en": "QQ bot (official API)", "zh": "QQ 机器人（官方接口）" } }
+        ],
+        "label": { "en": "Broadcast channel", "zh": "播报渠道" }
+      },
+      {
+        "key": "title",
+        "type": "string",
+        "default": "Helstare",
+        "maxLength": 40,
+        "label": { "en": "Report title", "zh": "图片标题" }
+      },
+      {
+        "key": "timezone",
+        "type": "string",
+        "default": "Asia/Shanghai",
+        "maxLength": 64,
+        "label": { "en": "IANA timezone", "zh": "图片时区（IANA）" }
+      },
+      {
+        "key": "bot_token",
+        "type": "secret",
+        "label": { "en": "Telegram bot token", "zh": "Telegram Bot Token" }
+      },
+      {
+        "key": "chat_id",
+        "type": "string",
+        "maxLength": 100,
+        "label": {
+          "en": "Target chat ID or @channel",
+          "zh": "目标群 ID 或 @频道名"
+        }
+      },
+      {
+        "key": "qq_app_id",
+        "type": "string",
+        "maxLength": 128,
+        "label": { "en": "QQ bot AppID", "zh": "QQ 机器人 AppID" }
+      },
+      {
+        "key": "qq_app_secret",
+        "type": "secret",
+        "label": { "en": "QQ bot AppSecret", "zh": "QQ 机器人 AppSecret" }
+      },
+      {
+        "key": "qq_group_openid",
+        "type": "string",
+        "maxLength": 128,
+        "label": { "en": "QQ group group_openid", "zh": "QQ 群 group_openid" }
+      },
+      {
+        "key": "interval_minutes",
+        "type": "integer",
+        "default": 60,
+        "min": 5,
+        "max": 1440,
+        "label": {
+          "en": "Broadcast interval in minutes",
+          "zh": "播报间隔（分钟）"
+        }
+      },
+      {
+        "key": "enabled",
+        "type": "boolean",
+        "default": false,
+        "label": { "en": "Enable scheduled broadcasts", "zh": "开启定时播报" }
+      }
+    ]
+  }
+}

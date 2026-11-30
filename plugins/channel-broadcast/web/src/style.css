@@ -1,0 +1,135 @@
+/* style.css arranges the report controls, delivery feedback, and image preview
+ * within the host plugin page. Typography inherits the site's text stack, and
+ * semantic surfaces, controls, and feedback reuse host theme variables across
+ * light and dark modes. Narrower breakpoints reflow settings and action controls.
+ */
+.channel-report {
+  display: grid;
+  gap: 24px;
+  max-width: 1280px;
+  margin-inline: auto;
+  color: var(--tr-color-text);
+  font: inherit;
+}
+
+.channel-report-header,
+.channel-report-toolbar,
+.channel-report-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.channel-report h1,
+.channel-report h2,
+.channel-report p,
+.channel-report dl {
+  margin: 0;
+}
+
+.channel-report h1 {
+  font-size: 28px;
+  line-height: 1.35;
+}
+.channel-report h2 {
+  font-size: 18px;
+}
+.channel-report-kicker {
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--tr-color-text-muted);
+}
+.channel-report-description {
+  margin-top: 8px !important;
+  color: var(--tr-color-text-muted);
+}
+.channel-report-settings,
+.channel-report-preview {
+  display: grid;
+  gap: 20px;
+  padding: 24px;
+  min-width: 0;
+}
+
+.channel-report-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.channel-report-facts dt,
+.channel-report-toolbar p,
+.channel-report-hint {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--tr-color-text-muted);
+}
+.channel-report-facts dd {
+  margin: 8px 0 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.channel-report-alert {
+  padding: 16px;
+  border: 1px solid var(--tr-color-danger);
+  border-radius: var(--radius-control, 8px);
+  color: var(--tr-color-danger);
+}
+.channel-report-error {
+  color: var(--tr-color-danger);
+}
+.channel-report-warning {
+  color: var(--tr-color-warning);
+}
+.channel-report-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--tr-color-border);
+  border-radius: var(--radius-control, 8px);
+}
+.channel-report-empty {
+  display: grid;
+  place-items: center;
+  min-height: 280px;
+  padding: 24px;
+  background: var(--tr-color-surface-muted);
+  border-radius: var(--radius-control, 8px);
+  color: var(--tr-color-text-muted);
+}
+.channel-report-download {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--tr-color-text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.channel-report-download:focus-visible {
+  outline: 2px solid var(--tr-color-brand);
+  outline-offset: 4px;
+}
+
+@media (max-width: 800px) {
+  .channel-report-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .channel-report-settings,
+  .channel-report-preview {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .channel-report-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .channel-report-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
