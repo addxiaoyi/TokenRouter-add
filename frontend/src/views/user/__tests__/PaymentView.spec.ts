@@ -132,6 +132,12 @@ vi.mock('@/stores/subscriptions', () => ({
   }),
 }))
 
+// Plugin discovery stays empty in native checkout cases so these fixtures retain
+// their existing plan selection without loading installed scripts or authentication scopes.
+vi.mock('@/stores/plugins', () => ({
+  usePluginsStore: () => ({ plugins: [] }),
+}))
+
 vi.mock('@/stores', () => ({
   useAppStore: () => ({
     showError,

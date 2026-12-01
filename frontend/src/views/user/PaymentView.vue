@@ -76,7 +76,16 @@
 
             <!-- Subscription plans available for selection. -->
             <template v-else-if="activeTab === 'subscription' && !selectedPlan">
-              <div v-if="checkout.plans.length === 0" class="card empty-state">
+              <PluginPageContent
+                v-if="hasPartnerSubscription"
+                plugin-id="helstare.partner"
+                subpath="subscribe"
+                audience="user"
+              />
+              <div
+                v-if="!hasPartnerSubscription && checkout.plans.length === 0"
+                class="card empty-state"
+              >
                 <div
                   class="mb-4 flex h-12 w-12 items-center justify-center rounded-surface bg-gray-100 dark:bg-dark-800"
                 >
@@ -84,7 +93,7 @@
                 </div>
                 <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('payment.noPlans') }}</p>
               </div>
-              <section v-else :aria-label="t('payment.selectPlan')">
+              <section v-else-if="checkout.plans.length > 0" :aria-label="t('payment.selectPlan')">
                 <!-- The sidebar still occupies width at lg, so three plan columns begin at xl to retain readable cards. -->
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   <SubscriptionPlanCard
@@ -613,6 +622,7 @@
 import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
 import { vSegmented } from '@/directives/segmented'
 import MotionTransition from '@/components/common/MotionTransition.vue'
+import { defineLazyComponent } from '@/components/common/asyncComponent'
 import Collapse from '@/components/common/Collapse.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
 import { ref, reactive, computed, onMounted, watch } from 'vue'
@@ -624,6 +634,7 @@ import DOMPurify from 'dompurify'
 import { useAuthStore } from '@/stores/auth'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { useAppStore } from '@/stores'
+import { usePluginsStore } from '@/stores/plugins'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { BillingInfo, SubscriptionPlan, CheckoutInfoResponse } from '@/api/payment.types'
@@ -669,8 +680,14 @@ import { usePaymentSelection } from './payment/usePaymentSelection'
  * while subscription route queries can select a plan or open renewal choices after
  * authorization handling. Subscription fee previews apply the configured USD-to-CNY rate
  * only when enabled. Form validation and display remain on this page so launch operations
- * receive the same billing values the user reviewed.
+ * receive the same billing values the user reviewed. The subscription tab also
+ * mounts the partner's accepted user subscription page through the shared plugin
+ * host, alongside configured native subscription plans.
  */
+
+// PluginPageContent loads the shared authorized host only when the subscription
+// panel is rendered, with the standard loading feedback and asset failure recovery.
+const PluginPageContent = defineLazyComponent(() => import('../plugin/PluginPageContent.vue'))
 
 // Page dependencies supply account state, localization, route intent, and checkout feedback
 // for this component instance.
@@ -680,7 +697,18 @@ const route = useRoute()
 const authStore = useAuthStore()
 const subscriptionStore = useSubscriptionStore()
 const appStore = useAppStore()
+const pluginsStore = usePluginsStore()
 const { balanceUnitName, formatBalanceAmount } = useBalanceDisplay()
+
+// hasPartnerSubscription exposes only the accepted personal subscription page
+// supplied by plugin discovery for the current authenticated account.
+const hasPartnerSubscription = computed(() =>
+  pluginsStore.plugins.some(
+    (plugin) =>
+      plugin.id === 'helstare.partner' &&
+      plugin.pages.some((page) => page.audience === 'user' && page.path === 'subscribe'),
+  ),
+)
 
 marked.setOptions({
   breaks: true,

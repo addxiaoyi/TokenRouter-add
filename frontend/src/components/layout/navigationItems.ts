@@ -16,6 +16,23 @@ import { accountPageForRoute } from '@/utils/pluginAccountPages'
 // monitoring and payment plans come from the administrator settings store, which the
 // caller is responsible for fetching; until it loads, those entries stay hidden.
 
+// contributedNavIcons assigns registered artwork to known custom and plugin routes
+// whose supplied SVGs duplicate built-in navigation icons or other contributions.
+const contributedNavIcons: Readonly<Partial<Record<string, IconName>>> = {
+  '/custom/legacy-faq': 'questionCircle',
+  '/ext/helstare.partner': 'globe',
+  '/ext/helstare.partner/subscribe': 'columns',
+  '/account/verification': 'badge',
+  '/account/bindings': 'link',
+  '/ext/helstare.intelligence': 'brain',
+  '/ext/helstare.freewatch': 'server',
+  '/ext/helstare.lottery': 'sparkles',
+  '/ext/tokenflux.checkin': 'calendar',
+  '/ext/helstare.exp': 'crown',
+  '/admin/ext/helstare.qqbot': 'mail',
+  '/admin/ext/tokenflux.checkin': 'checkCircle',
+}
+
 // NavItem represents a destination or collapsible group in console navigation.
 export interface NavItem {
   path: string // Destination or group key
@@ -63,8 +80,11 @@ export function useNavigationItems(): NavigationItems {
    * Audience filtering preserves administrator and personal sections. Ordering uses the
    * declared priority, plugin ID, then declaration order without mutating store descriptions.
    * Personal verification and binding contributions resolve to their combined account
-   * destination, whose first accepted menu supplies its icon and position. Deduplication
-   * happens after sorting so installed menu priorities still determine ordering.
+   * destination, whose first accepted menu supplies its position. Known destinations
+   * use contributedNavIcons; other contributions retain their supplied SVG.
+   * Deduplication happens after sorting so installed menu priorities determine ordering.
+   * Partner subscriptions appear inside purchase when native payments are enabled;
+   * otherwise their standalone menu remains available for balance-funded purchases.
    * Administrator contributions retain their exact routes and labels rather than sharing
    * a personal account page or its user-only capabilities.
    */
@@ -81,19 +101,26 @@ export function useNavigationItems(): NavigationItems {
           a.pluginId.localeCompare(b.pluginId, 'en') ||
           a.index - b.index,
       )
-      .flatMap(({ menu }) => {
+      .flatMap(({ pluginId, menu }) => {
+        const insidePurchase =
+          audience === 'user' &&
+          appStore.cachedPublicSettings?.payment_enabled === true &&
+          pluginId === 'helstare.partner' &&
+          menu.route === '/ext/helstare.partner/subscribe'
+        if (insidePurchase) return []
         // Legacy personal links converge on one account destination; keeping the first
         // sorted declaration prevents duplicate sidebar and search entries for its tabs.
         const grouped = audience === 'user' ? accountPageForRoute(menu.route) : undefined
         const path = grouped?.page.path ?? menu.route
         if (seen.has(path)) return []
         seen.add(path)
+        const icon = contributedNavIcons[path]
         return [
           {
             path,
             label: grouped ? t(grouped.page.titleKey) : menu.label,
-            icon: null,
-            iconSvg: menu.icon_svg,
+            icon: icon ?? null,
+            iconSvg: icon ? undefined : menu.icon_svg,
           },
         ]
       })
@@ -104,7 +131,7 @@ export function useNavigationItems(): NavigationItems {
   // appends user-visible custom links followed by ordered user plugin contributions.
   const accountNavItems = computed((): NavItem[] => {
     const items: NavItem[] = [
-      { path: '/dashboard', label: t('nav.dashboard'), icon: 'dashboard' as const },
+      { path: '/dashboard', label: t('nav.dashboard'), icon: 'home' as const },
       { path: '/chat', label: t('chat.title'), icon: 'chat' as const },
       { path: '/support-tickets', label: t('support.title'), icon: 'ticket' as const },
       { path: '/monitoring', label: t('monitoring.title'), icon: 'monitor' as const },
@@ -155,12 +182,16 @@ export function useNavigationItems(): NavigationItems {
           ]
         : []),
       { path: '/profile', label: t('nav.profile'), icon: 'user' as const },
-      ...customMenuItemsForUser.value.map((item): NavItem => ({
-        path: `/custom/${item.id}`,
-        label: item.label,
-        icon: null,
-        iconSvg: item.icon_svg,
-      })),
+      ...customMenuItemsForUser.value.map((item): NavItem => {
+        const path = `/custom/${item.id}`
+        const icon = contributedNavIcons[path]
+        return {
+          path,
+          label: item.label,
+          icon: icon ?? null,
+          iconSvg: icon ? undefined : item.icon_svg,
+        }
+      }),
       ...pluginNavItems('user'),
     ]
     const visibleItems = items.filter((item) => item.featureFlag?.() !== false)
@@ -186,18 +217,20 @@ export function useNavigationItems(): NavigationItems {
 
   // adminNavItems combines administrator destinations, feature-gated groups, settings, and
   // custom links and plugin contributions; child routes retain their declared group order.
+  // Management entries and their children use different artwork from personal entries
+  // because administrators see both sections together in the sidebar.
   const adminNavItems = computed((): NavItem[] => {
     const baseItems: NavItem[] = [
       { path: '/admin/dashboard', label: t('nav.dashboard'), icon: 'dashboard' as const },
       { path: '/admin/profit', label: t('admin.profit.title'), icon: 'dollar' as const },
       ...(adminSettingsStore.opsMonitoringEnabled
-        ? [{ path: '/admin/ops', label: t('nav.ops'), icon: 'monitor' as const }]
+        ? [{ path: '/admin/ops', label: t('nav.ops'), icon: 'cpu' as const }]
         : []),
       { path: '/admin/users', label: t('nav.users'), icon: 'userCircle' as const },
       {
         path: '/admin/teams',
         label: t('nav.teams'),
-        icon: 'users' as const,
+        icon: 'layers' as const,
         featureFlag: flagTeamAccess,
       },
       { path: '/admin/groups', label: t('nav.groups'), icon: 'folder' as const },
@@ -217,12 +250,12 @@ export function useNavigationItems(): NavigationItems {
       {
         path: '/admin/subscriptions',
         label: t('nav.subscriptions'),
-        icon: 'creditCard' as const,
+        icon: 'calendarPlus' as const,
         children: [
           {
             path: '/admin/subscriptions',
             label: t('nav.userSubscriptions'),
-            icon: 'users' as const,
+            icon: 'document' as const,
           },
           // Payment settings control plan management while user subscription management
           // remains available in the same administrator group.
@@ -231,49 +264,49 @@ export function useNavigationItems(): NavigationItems {
                 {
                   path: '/admin/orders/plans',
                   label: t('nav.paymentPlans'),
-                  icon: 'creditCard' as const,
+                  icon: 'clipboard' as const,
                 },
               ]
             : []),
         ],
       },
-      { path: '/admin/providers', label: t('nav.providers'), icon: 'globe' as const },
+      { path: '/admin/providers', label: t('nav.providers'), icon: 'cloud' as const },
       { path: '/admin/announcements', label: t('nav.announcements'), icon: 'bell' as const },
       {
         path: '/admin/support-tickets',
         label: t('support.adminTitle'),
         icon: 'chatBubble' as const,
       },
-      { path: '/admin/proxies', label: t('nav.proxies'), icon: 'server' as const },
+      { path: '/admin/proxies', label: t('nav.proxies'), icon: 'arrowsUpDown' as const },
       {
         path: '/admin/risk-control',
         label: t('nav.riskControl'),
         icon: 'shieldCheck' as const,
         featureFlag: () => appStore.cachedPublicSettings?.risk_control_enabled === true,
       },
-      { path: '/admin/redeem', label: t('nav.redeemCodes'), icon: 'ticket' as const },
-      { path: '/admin/promo-codes', label: t('nav.promoCodes'), icon: 'gift' as const },
+      { path: '/admin/redeem', label: t('nav.redeemCodes'), icon: 'structuredOutput' as const },
+      { path: '/admin/promo-codes', label: t('nav.promoCodes'), icon: 'tag' as const },
       ...(appStore.cachedPublicSettings?.affiliate_enabled === true
         ? [
             {
               path: '/admin/affiliates',
               label: t('nav.affiliateManagement'),
-              icon: 'affiliate' as const,
+              icon: 'trendingUp' as const,
               children: [
                 {
                   path: '/admin/affiliates/invites',
                   label: t('nav.affiliateInviteRecords'),
-                  icon: 'users' as const,
+                  icon: 'userPlus' as const,
                 },
                 {
                   path: '/admin/affiliates/rebates',
                   label: t('nav.affiliateRebateRecords'),
-                  icon: 'order' as const,
+                  icon: 'download' as const,
                 },
                 {
                   path: '/admin/affiliates/transfers',
                   label: t('nav.affiliateTransferRecords'),
-                  icon: 'creditCard' as const,
+                  icon: 'swap' as const,
                 },
               ],
             },
@@ -284,12 +317,12 @@ export function useNavigationItems(): NavigationItems {
             {
               path: '/admin/orders',
               label: t('nav.orderManagement'),
-              icon: 'order' as const,
+              icon: 'archive' as const,
               children: [
                 {
                   path: '/admin/orders/dashboard',
                   label: t('nav.paymentDashboard'),
-                  icon: 'chart' as const,
+                  icon: 'calculator' as const,
                 },
                 { path: '/admin/orders', label: t('nav.orderManagement'), icon: 'order' as const },
               ],
@@ -298,7 +331,7 @@ export function useNavigationItems(): NavigationItems {
         : []),
       { path: '/admin/usage', label: t('nav.usage'), icon: 'chartBar' as const },
       { path: '/admin/requests', label: t('requests.title'), icon: 'search' as const },
-      { path: '/admin/task-history', label: t('taskHistory.adminTitle'), icon: 'history' as const },
+      { path: '/admin/task-history', label: t('taskHistory.adminTitle'), icon: 'clock' as const },
       { path: '/admin/audit-logs', label: t('nav.auditLogs'), icon: 'shield' as const },
       { path: '/admin/permissions', label: t('permissions.title'), icon: 'lock' as const },
       { path: '/admin/mcp', label: t('admin.mcp.title'), icon: 'toolCall' as const },
@@ -310,11 +343,13 @@ export function useNavigationItems(): NavigationItems {
     // Administrator custom links follow settings so the built-in management destinations
     // keep their established navigation order ahead of configured pages.
     for (const cm of customMenuItemsForAdmin.value) {
+      const path = `/custom/${cm.id}`
+      const icon = contributedNavIcons[path]
       visibleItems.push({
-        path: `/custom/${cm.id}`,
+        path,
         label: cm.label,
-        icon: null,
-        iconSvg: cm.icon_svg,
+        icon: icon ?? null,
+        iconSvg: icon ? undefined : cm.icon_svg,
       })
     }
     visibleItems.push(...pluginNavItems('admin'))
