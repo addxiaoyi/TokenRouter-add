@@ -343,7 +343,11 @@ func candidateOutputEligibility(ctx context.Context, value *gatewayadapter.Execu
 	resolution, err := gatewayadapter.ResolveModelAttributes(ctx, target, model, nil)
 	if err == nil {
 		if imageRequired {
-			err = routing.RequireImageOutput(resolution.Attributes)
+			if source == capability.ProtocolMediaGenerate {
+				err = routing.RequireMediaOutput(resolution.Attributes)
+			} else {
+				err = routing.RequireImageOutput(resolution.Attributes)
+			}
 		} else if textOnly && resolution.Attributes.OutputOnly("image") {
 			err = apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "the selected model route produces only images")
 		}
