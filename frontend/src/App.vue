@@ -17,6 +17,7 @@ import { getSetupStatus } from '@/api/setup'
 import { sanitizeUrl } from '@/utils/url'
 import { updateFavicon } from '@/utils/branding'
 import { usePluginsStore } from '@/stores/plugins'
+import { useControlMotion } from '@/composables/useControlMotion'
 
 // App.vue renders the routed page and shared progress, toast, announcement, and global
 // search surfaces. Search downloads on its first opening and remains mounted so a
@@ -25,6 +26,7 @@ import { usePluginsStore } from '@/stores/plugins'
 // It updates branding and route metadata from reactive configuration, and refreshes
 // shared translated data when the locale changes. Announcement popups stay hidden on the
 // root destination and Home page.
+// Delegated control feedback follows the shell lifetime across pages and teleports.
 //
 // Authentication changes start subscription polling and announcement reads, while logout
 // clears their local state and removes the visibility listener. A restored session reads
@@ -32,6 +34,8 @@ import { usePluginsStore } from '@/stores/plugins'
 // cancelled on logout and unmount. Mounting checks installation status before loading
 // public settings, and unmounting removes the window and document listeners installed by
 // this shell.
+
+useControlMotion()
 
 // The root shell shares router and store instances across page changes so global
 // branding, notifications, and session-driven refreshes follow application state.

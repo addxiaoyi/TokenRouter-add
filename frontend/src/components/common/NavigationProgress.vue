@@ -1,12 +1,22 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { gsap } from 'gsap'
 import { useI18n } from 'vue-i18n'
 import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
+import { motionDuration, motionEase } from '@/utils/motion'
 
 /**
  * NavigationProgress.vue renders navigation loading state as an indeterminate progress
- * line with a completion animation. The shared navigation controller owns request
- * identity; animation completion passes the rendered navigation identifier back to
- * that controller before it can hide the indicator.
+ * line with GSAP-driven advancement and completion. The shared controller owns request
+ * identity; completion captures that identifier before playback so an older effect
+ * cannot hide a newer navigation. The visible line reaches full width as it fades.
+ *
+ * Each navigation owns its animation context and restores its inline styles on removal.
+ * Phase changes continue from the displayed width so completion avoids a full-width jump.
+ * Reduced motion displays a static loading line and completes immediately; hidden
+ * documents use the same completion path. Unmount and navigation replacement cancel
+ * owned work, while the controller still decides whether a completion identifier is
+ * current and whether route loading has actually ended.
  */
 
 /**
@@ -20,16 +30,77 @@ const { t } = useI18n()
  */
 const { isLoading, isNavigating, navigationId, finishNavigation } = useNavigationLoadingState()
 
-/**
- * onAnimationEnd forwards completion animations to the shared navigation controller.
- * It ignores advance animations and reads the rendered element identifier, allowing
- * the controller to reject completion from an older navigation.
- */
-const onAnimationEnd = (event: AnimationEvent) => {
-  if (!event.animationName.startsWith('navigation-complete')) return
-  const target = event.currentTarget as HTMLElement
-  finishNavigation(Number(target.dataset.navigationId))
+// ProgressEffect retains the saved styles and current playback for one navigation line.
+interface ProgressEffect {
+  element: HTMLElement // Navigation line DOM identity.
+  context: gsap.Context // Original inline style ownership.
+  tween?: gsap.core.Tween // Current advancement or completion tween.
 }
+
+// The bar ref follows keyed navigation DOM. Its effect owns inline styles, and
+// the media listener switches between advancing feedback and immediate completion.
+const bar = ref<HTMLElement | null>(null)
+const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+const ADVANCE_SECONDS = 8
+let progress: ProgressEffect | undefined
+
+// renderProgress displays the current navigation phase and cancels prior playback.
+// Completion captures the rendered navigation identity before starting its tween;
+// the shared controller rejects it if another navigation starts meanwhile.
+//
+// Loading feedback stays indeterminate below full width. Motion suppression uses a
+// static line while loading and immediately finishes a completed navigation, retaining
+// the controller's distinction between route resolution and decorative feedback.
+function renderProgress() {
+  const element = bar.value
+  if (progress?.element !== element) {
+    progress?.context.revert()
+    progress = undefined
+  }
+  if (!element) return
+  const id = navigationId.value
+  const duration = motionDuration(element, 'fast')
+  const effect: ProgressEffect = progress ?? { element, context: gsap.context(() => {}) }
+  const advancing = progress?.tween !== undefined
+  progress = effect
+  effect.tween?.kill()
+  if (!isNavigating.value && !duration) {
+    finishNavigation(id)
+    return
+  }
+  effect.context.add(() => {
+    if (isNavigating.value) {
+      if (!duration) gsap.set(element, { scaleX: 0.35 })
+      else {
+        if (!advancing) gsap.set(element, { scaleX: 0.08 })
+        effect.tween = gsap.to(element, {
+          scaleX: 0.9,
+          duration: ADVANCE_SECONDS,
+          ease: motionEase(element),
+        })
+      }
+      return
+    }
+    effect.tween = gsap.to(element, {
+      scaleX: 1,
+      opacity: 0,
+      duration,
+      ease: motionEase(element),
+      onComplete: () => finishNavigation(id),
+    })
+  })
+}
+
+watch([bar, isNavigating, navigationId], renderProgress, { flush: 'post' })
+onMounted(() => {
+  media.addEventListener('change', renderProgress)
+  document.addEventListener('visibilitychange', renderProgress)
+})
+onBeforeUnmount(() => {
+  progress?.context.revert()
+  media.removeEventListener('change', renderProgress)
+  document.removeEventListener('visibilitychange', renderProgress)
+})
 </script>
 
 <template>
@@ -43,11 +114,7 @@ const onAnimationEnd = (event: AnimationEvent) => {
     aria-valuemin="0"
     aria-valuemax="100"
   >
-    <div
-      class="navigation-progress-bar"
-      :data-navigation-id="navigationId"
-      @animationend="onAnimationEnd"
-    />
+    <div ref="bar" class="navigation-progress-bar" :data-navigation-id="navigationId" />
   </div>
 </template>
 
@@ -61,56 +128,9 @@ const onAnimationEnd = (event: AnimationEvent) => {
   pointer-events: none;
 }
 
-/*
- * The advance animation is indeterminate visual feedback; its endpoint below
- * full width leaves a distinct completion phase when navigation finishes.
- */
 .navigation-progress-bar {
   height: 100%;
   background: theme('colors.primary.500');
   transform-origin: left;
-  animation: navigation-advance 8s cubic-bezier(0.1, 0.5, 0.2, 1) forwards;
-}
-
-/*
- * The completion animation emits the event used to finish displayed feedback, so
- * this phase remains present even for immediately completed navigation.
- */
-.navigation-progress.is-complete .navigation-progress-bar {
-  transform: scaleX(1);
-  animation: navigation-complete 180ms ease-out forwards;
-}
-
-@keyframes navigation-advance {
-  from {
-    transform: scaleX(0.08);
-  }
-  to {
-    transform: scaleX(0.9);
-  }
-}
-
-@keyframes navigation-complete {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-/*
- * Reduced motion keeps the loading line static but retains a brief completion
- * animation so the shared completion event still fires.
- */
-@media (prefers-reduced-motion: reduce) {
-  .navigation-progress-bar {
-    animation: none;
-    transform: scaleX(0.35);
-  }
-
-  .navigation-progress.is-complete .navigation-progress-bar {
-    animation-duration: 1ms;
-  }
 }
 </style>

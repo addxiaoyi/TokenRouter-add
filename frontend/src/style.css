@@ -19,7 +19,7 @@
 @layer base {
   :root {
     /*
-     * CSS transitions and imperative content reveals read these shared motion
+     * CSS transitions and GSAP-controlled interaction feedback read these shared motion
      * durations, easing curves, and displacement values from the root.
      */
     --motion-fast: 150ms;
@@ -655,6 +655,11 @@
     outline-offset: 2px;
   }
 
+  /* Focused controls retain room beneath the fixed header during keyboard scrolling. */
+  :where(a, button, input, textarea, select, summary, [tabindex]) {
+    scroll-margin-block: calc(var(--header-h) + 1rem);
+  }
+
   ::selection {
     @apply bg-primary-500/20 text-primary-900 dark:bg-primary-500/30 dark:text-white;
   }
@@ -691,10 +696,9 @@
      */
     @apply min-h-9;
     @apply shadow-none;
-    @apply transition duration-fast ease-standard;
-    @apply focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:ring-offset-2 dark:focus:ring-offset-dark-900;
+    @apply transition-[color,background-color,border-color,box-shadow,opacity] duration-fast ease-standard;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-dark-900;
     @apply disabled:transform-none disabled:cursor-not-allowed disabled:opacity-50;
-    @apply active:scale-[0.98];
   }
 
   .btn-primary,
@@ -792,6 +796,7 @@
 
   .btn-icon {
     @apply inline-flex h-9 w-9 items-center justify-center rounded-control p-0;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   /*
@@ -801,6 +806,7 @@
    */
   .btn-icon-sm {
     @apply inline-flex h-8 w-8 items-center justify-center rounded-control p-0;
+    @apply disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   /*
@@ -818,7 +824,7 @@
     @apply border border-[#e8e6dc] dark:border-white/[0.09];
     @apply text-[#141413] dark:text-[#f5f4ed];
     @apply placeholder:text-[#87867f] dark:placeholder:text-[#8a8f98];
-    @apply transition duration-fast;
+    @apply transition-[color,background-color,border-color,box-shadow] duration-fast;
     @apply focus:border-primary-500/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/15 dark:focus:border-white/25 dark:focus:bg-white/[0.07] dark:focus:ring-white/10;
     @apply disabled:cursor-not-allowed disabled:bg-[#f0eee6]/75 dark:disabled:bg-dark-900;
   }
@@ -1798,10 +1804,6 @@
     width: var(--segmented-width);
     height: var(--segmented-height);
     transform: translate(var(--segmented-x), var(--segmented-y));
-    transition:
-      transform var(--motion-normal) var(--motion-ease),
-      width var(--motion-normal) var(--motion-ease),
-      height var(--motion-normal) var(--motion-ease);
   }
 
   .segmented[data-segmented-ready] > .segmented-item-active {

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { gsap } from 'gsap'
 import { defineComponent, onMounted } from 'vue'
 import { createMemoryHistory, createRouter, useRoute } from 'vue-router'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
@@ -7,41 +8,16 @@ import { mockMotionEnvironment } from '@/__tests__/helpers/motion'
 
 // contentReveal.spec.ts verifies content opacity feedback across route changes, reduced
 // motion, and unmount cleanup. A mounted router fixture retains an editable input across
-// parameter changes. Animation doubles and motion-preference listeners expose
-// cancellation and teardown separately from component identity.
+// parameter changes. Real GSAP effects and motion-preference listeners expose
+// cancellation and style restoration separately from component identity.
 
-// The suite owns its mounted page and animation records; teardown unmounts the page and
-// restores the original browser animation descriptor.
+// The suite owns its mounted page; teardown unmounts the page and restores browser
+// preference and computed-style replacements after each interaction scenario.
 let wrapper: VueWrapper | undefined
-const animations: Array<{
-  cancel: ReturnType<typeof vi.fn> // Animation cancellation observation spy.
-  // finished remains pending throughout each test, keeping completion callbacks from
-  // clearing the animation handle before cancellation assertions inspect it.
-  finished: Promise<void>
-}> = []
-// animate records cancellable animation doubles whose completion remains pending during
-// each test. This lets assertions inspect replacement and reduced-motion cleanup without
-// automatic animation completion hiding the owned handle.
-const animate = vi.fn(() => {
-  const animation = { cancel: vi.fn(), finished: new Promise<void>(() => {}) }
-  animations.push(animation)
-  return animation
-})
-// originalAnimate retains the browser descriptor for teardown restoration; an absent
-// descriptor makes teardown delete the installed animation double instead.
-const originalAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate')
-
-beforeEach(() => {
-  animations.length = 0
-  animate.mockClear()
-  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate })
-})
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   vi.restoreAllMocks()
-  if (originalAnimate) Object.defineProperty(HTMLElement.prototype, 'animate', originalAnimate)
-  else delete (HTMLElement.prototype as { animate?: unknown }).animate
 })
 
 // mountPage mounts a routed fixture with content feedback and a persistent input. It
@@ -75,7 +51,10 @@ describe('页面内容淡入', () => {
   // intact.
   it('查询参数及 hash 不触发动画，参数换页保留组件与输入状态', async () => {
     mockMotionEnvironment()
+    const animate = vi.spyOn(gsap, 'fromTo')
     const page = await mountPage()
+    const root = wrapper!.get('main').element as HTMLElement
+    const first = gsap.getTweensOf(root)[0]
     await wrapper!.get('input').setValue('draft')
     expect(animate).toHaveBeenCalledTimes(1)
     await page.router.push('/page/1?sort=cost#details')
@@ -84,13 +63,13 @@ describe('页面内容淡入', () => {
     await page.router.push('/page/2')
     await flushPromises()
     expect(animate).toHaveBeenCalledTimes(2)
-    expect(animations[0].cancel).toHaveBeenCalledOnce()
+    expect(gsap.getTweensOf(root)).not.toContain(first)
     expect(page.mounts()).toBe(1)
     expect((wrapper!.get('input').element as HTMLInputElement).value).toBe('draft')
-    expect(animate.mock.calls[0]).toEqual([
-      [{ opacity: 0 }, { opacity: 1 }],
-      { duration: 150, easing: 'ease-out' },
-    ])
+    expect(animate.mock.calls[0][1]).toEqual({ opacity: 0.65 })
+    expect(animate.mock.calls[0][2]).toMatchObject({ duration: 0.15, opacity: 1 })
+    gsap.getTweensOf(root).forEach((tween) => tween.progress(1))
+    expect(root.style.opacity).toBe('')
   })
 
   // Rapid route changes replace active animations before reduced motion is enabled.
@@ -98,14 +77,19 @@ describe('页面内容淡入', () => {
   // removes its preference listener.
   it('快速换页和动态开启减少动画时取消旧动画，卸载移除监听', async () => {
     const environment = mockMotionEnvironment()
+    const animate = vi.spyOn(gsap, 'fromTo')
     const page = await mountPage()
+    const root = wrapper!.get('main').element as HTMLElement
+    const first = gsap.getTweensOf(root)[0]
     await page.router.push('/page/2')
+    const second = gsap.getTweensOf(root)[0]
     await page.router.push('/page/3')
     await flushPromises()
-    expect(animations[0].cancel).toHaveBeenCalledOnce()
-    expect(animations[1].cancel).toHaveBeenCalledOnce()
+    expect(gsap.getTweensOf(root)).not.toContain(first)
+    expect(gsap.getTweensOf(root)).not.toContain(second)
     environment.reduce(true)
-    expect(animations[2].cancel).toHaveBeenCalledOnce()
+    expect(gsap.getTweensOf(root)).toHaveLength(0)
+    expect(root.style.opacity).toBe('')
     await page.router.push('/page/4')
     await flushPromises()
     expect(animate).toHaveBeenCalledTimes(3)
@@ -119,6 +103,7 @@ describe('页面内容淡入', () => {
   // for the first view.
   it('减少动态效果下首屏立即可用', async () => {
     mockMotionEnvironment(true)
+    const animate = vi.spyOn(gsap, 'fromTo')
     await mountPage()
     expect(animate).not.toHaveBeenCalled()
     expect(wrapper!.find('input').exists()).toBe(true)

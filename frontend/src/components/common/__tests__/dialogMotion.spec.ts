@@ -13,7 +13,10 @@ import { finishMotion, mockMotionEnvironment, nextMotionFrame } from '@/__tests_
 // wrappers tracks mounted dialog instances so teardown can unmount them and release
 // their shared lifecycle resources.
 const wrappers: VueWrapper[] = []
-beforeEach(() => mockMotionEnvironment())
+let environment: ReturnType<typeof mockMotionEnvironment>
+beforeEach(() => {
+  environment = mockMotionEnvironment()
+})
 // Release the resources retained by this case before the next one, keeping browser
 // state and component lifecycle observations isolated across assertions.
 afterEach(() => {
@@ -115,6 +118,8 @@ describe('弹窗退出生命周期', () => {
     expect(document.body.classList.contains('modal-open')).toBe(true)
     expect(reopened.hasAttribute('inert')).toBe(false)
     expect(reopened.querySelector('input')!.disabled).toBe(false)
+    expect((reopened as HTMLElement).style.opacity).toBe('')
+    expect((reopened.querySelector('.modal-content') as HTMLElement).style.transform).toBe('')
     expect(wrapper.emitted('after-leave')).toBeUndefined()
   })
 
@@ -141,5 +146,32 @@ describe('弹窗退出生命周期', () => {
     second.unmount()
     wrappers.pop()
     expect(document.body.classList.contains('modal-open')).toBe(false)
+  })
+
+  // Reduced motion becomes active while a dialog is leaving. Completion immediately
+  // releases the scroll lock and notifies the caller once through its ordinary lifecycle.
+  it('退出期间开启减少动画立即完成清理', async () => {
+    const wrapper = dialog()
+    await nextTick()
+    await wrapper.setProps({ show: false })
+    environment.reduce(true)
+    await nextTick()
+    expect(document.querySelector('.modal-overlay')).toBeNull()
+    expect(document.body.classList.contains('modal-open')).toBe(false)
+    expect(wrapper.emitted('after-leave')).toHaveLength(1)
+  })
+
+  // A leaving dialog's document becomes hidden before playback finishes. Its pending
+  // completion still releases scroll locking, allowing the returning page to remain usable.
+  it('标签页隐藏时完成待退出弹窗并释放滚动锁', async () => {
+    const wrapper = dialog()
+    await nextTick()
+    await wrapper.setProps({ show: false })
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await nextTick()
+    expect(document.querySelector('.modal-overlay')).toBeNull()
+    expect(document.body.classList.contains('modal-open')).toBe(false)
+    expect(wrapper.emitted('after-leave')).toHaveLength(1)
   })
 })

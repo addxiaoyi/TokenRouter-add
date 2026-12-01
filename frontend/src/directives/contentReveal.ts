@@ -1,12 +1,15 @@
 import type { ObjectDirective } from 'vue'
+import { gsap } from 'gsap'
+import { motionDuration, motionEase } from '@/utils/motion'
 
 // contentReveal.ts animates opacity for already mounted content when its directive value
-// changes. Each element owns its media-query listener and current Web Animation,
+// changes. Each element owns its media-query listener and current GSAP context,
 // allowing rapid changes to cancel the earlier effect before another begins.
 //
 // Reduced-motion preferences suppress new effects and cancel an active effect when the
-// preference changes. Completion releases the animation reference only if that animation
-// still owns the element, so an older completion cannot clear a replacement. Unmount
+// preference changes or the document changes visibility. Completion releases the
+// animation reference only if that animation still owns the element, so an older
+// completion cannot clear a replacement. Unmount
 // cancels the effect, removes the media listener, and releases state. Opacity is
 // decorative: the directive keeps existing content and interactive elements mounted
 // throughout the animation.
@@ -15,10 +18,10 @@ import type { ObjectDirective } from 'vue'
 interface RevealState {
   // animation holds the currently owned effect; completion clears it only when the
   // finishing animation still matches that reference.
-  animation?: Animation // Currently owned opacity effect.
+  animation?: gsap.Context // Currently owned opacity effect.
   media: MediaQueryList // Observed reduced-motion preference query.
   // stop cancels the current animation and releases its element-owned reference. The
-  // same closure handles preference changes and unmount, so repeated cleanup safely
+  // same closure handles preference, visibility, and unmount, so repeated cleanup safely
   // leaves the element without an active effect.
   stop: () => void // Owned animation cancellation callback.
 }
@@ -28,33 +31,36 @@ interface RevealState {
 const states = new WeakMap<HTMLElement, RevealState>()
 
 // reveal restarts the decorative opacity animation for an element with registered
-// directive state. Existing animation work is cancelled before checking reduced motion,
-// animation support, and the configured duration. A usable duration creates an animation
+// directive state. Existing animation work is cancelled before checking reduced motion
+// and the configured duration. A usable duration creates an animation
 // whose completion clears the state reference only when it still owns that element.
-// Cancellation rejects the finished promise and is intentionally ignored, because the
-// stop operation has already released its owned reference.
+// The initial opacity keeps the previous reading context visible instead of flashing
+// the entire page blank. Completion restores the element's authored inline styles.
 function reveal(element: HTMLElement) {
   const state = states.get(element)
   // Cancel the previous effect before checking current preferences, so a disabled
   // binding or reduced-motion change cannot leave an earlier animation running.
   state?.stop()
-  if (!state || state.media.matches || !element.animate) return
-  const style = getComputedStyle(element)
-  const duration = Number.parseFloat(style.getPropertyValue('--motion-fast'))
-  if (!Number.isFinite(duration) || duration <= 0) return
-  const animation = element.animate([{ opacity: 0 }, { opacity: 1 }], {
-    duration,
-    easing: style.getPropertyValue('--motion-ease').trim() || 'ease-out',
+  if (!state || state.media.matches) return
+  const duration = motionDuration(element, 'fast')
+  if (!duration) return
+  const context = gsap.context(() => {})
+  state.animation = context
+  context.add(() => {
+    gsap.fromTo(
+      element,
+      { opacity: 0.65 },
+      {
+        opacity: 1,
+        duration,
+        ease: motionEase(element),
+        onComplete: () => {
+          if (state.animation !== context) return
+          state.stop()
+        },
+      },
+    )
   })
-  state.animation = animation
-  // An earlier animation can finish after replacement; release the reference only for
-  // its current owner and ignore cancellation rejection.
-  void animation.finished.then(
-    () => {
-      if (state.animation === animation) state.animation = undefined
-    },
-    () => {},
-  )
 }
 
 // @project-doc docs/architecture/frontend_ui_conventions.md#ui_motion
@@ -70,12 +76,13 @@ export const vContentReveal: ObjectDirective<HTMLElement, unknown> = {
     const state: RevealState = {
       media,
       stop: () => {
-        state.animation?.cancel()
+        state.animation?.revert()
         state.animation = undefined
       },
     }
     states.set(element, state)
     media.addEventListener('change', state.stop)
+    document.addEventListener('visibilitychange', state.stop)
     if (binding.value !== false) reveal(element)
   },
   // updated restarts content feedback when the binding changes by Object.is comparison.
@@ -93,6 +100,7 @@ export const vContentReveal: ObjectDirective<HTMLElement, unknown> = {
     const state = states.get(element)
     state?.stop()
     state?.media.removeEventListener('change', state.stop)
+    if (state) document.removeEventListener('visibilitychange', state.stop)
     states.delete(element)
   },
 }

@@ -1,9 +1,23 @@
 import { nextTick } from 'vue'
 import { vi } from 'vitest'
+import { gsap } from 'gsap'
 
 // motion.ts supplies browser motion substitutes for jsdom component tests.
-// Media-query listeners and computed transition durations share the reduced-motion setting, while frame and transition-end helpers let tests advance
-// the component transition lifecycle deliberately.
+// Media-query listeners, theme tokens, and computed transition durations share the
+// reduced-motion setting. Completion helpers advance GSAP or CSS playback deliberately
+// while preserving the component's own lifecycle callbacks and cleanup.
+
+// motionTokens supplies stylesheet defaults absent from jsdom; inline fixture tokens
+// retain precedence so timing-specific assertions exercise their declared configuration.
+const motionTokens: Record<string, string> = {
+  '--motion-fast': '150ms',
+  '--motion-normal': '200ms',
+  '--motion-layout': '220ms',
+  '--motion-exit': '150ms',
+  '--motion-ease': 'cubic-bezier(0.23, 1, 0.32, 1)',
+  '--motion-ease-exit': 'cubic-bezier(0.4, 0, 1, 1)',
+  '--motion-shift': '4px',
+}
 
 // mockMotionEnvironment installs matchMedia and computed-style spies with a
 // shared reduced-motion setting. Tests restore Vitest mocks during cleanup
@@ -59,6 +73,10 @@ export function mockMotionEnvironment(initiallyReduced = false) {
         if (key === 'transitionDuration') return reduced ? '0s' : '0.22s'
         if (key === 'transitionDelay' || key === 'animationDuration' || key === 'animationDelay')
           return '0s'
+        if (key === 'getPropertyValue') {
+          return (property: string) =>
+            target.getPropertyValue(property) || motionTokens[property] || ''
+        }
         const value = Reflect.get(target, key)
         return typeof value === 'function' ? value.bind(target) : value
       },
@@ -89,11 +107,12 @@ export async function nextMotionFrame() {
   await nextTick()
 }
 
-// finishMotion dispatches a bubbling transition-end event after motion setup
-// frames. Callers pass the transitioning element and await the helper before
-// asserting Vue state updated by completion handlers.
+// finishMotion completes the root's GSAP tweens and dispatches a CSS transition event
+// after setup frames. Callers pass the transitioning root; its own completion callbacks
+// still release lifecycle resources before the returned Vue tick settles.
 export async function finishMotion(element: Element) {
   await nextMotionFrame()
+  gsap.getTweensOf(element).forEach((tween) => tween.progress(1))
   element.dispatchEvent(new Event('transitionend', { bubbles: true }))
   await nextTick()
 }

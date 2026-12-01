@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { gsap } from 'gsap'
 import { vSegmented } from '../segmented'
+import { mockMotionEnvironment } from '@/__tests__/helpers/motion'
 
 // segmented.spec.ts verifies segmented indicator geometry, changing option membership,
 // and observer cleanup. Dataset offsets supply layout values missing from jsdom.
@@ -11,6 +13,7 @@ import { vSegmented } from '../segmented'
 // The suite retains its mounted control and created observer doubles so tests can
 // trigger measurement and teardown can release browser replacements.
 let wrapper: VueWrapper | undefined
+let environment: ReturnType<typeof mockMotionEnvironment>
 const observers: ResizeObserverMock[] = []
 
 // ResizeObserverMock records observation calls and exposes the callback for
@@ -50,6 +53,7 @@ const Fixture = defineComponent({
 })
 
 beforeEach(() => {
+  environment = mockMotionEnvironment()
   observers.length = 0
   vi.stubGlobal('ResizeObserver', ResizeObserverMock)
   // jsdom does not calculate layout, so dataset-driven offsets supply the unequal widths
@@ -88,13 +92,23 @@ describe('分段切换背景', () => {
     expect(root.style.getPropertyValue('--segmented-width')).toBe('80px')
 
     await wrapper.setProps({ active: 1 })
+    const switching = gsap.getTweensOf(root)[0]
+    expect(switching.duration()).toBe(0.2)
+    switching.progress(0.5)
+    expect(Number.parseFloat(root.style.getPropertyValue('--segmented-x'))).toBeGreaterThan(2)
+    expect(Number.parseFloat(root.style.getPropertyValue('--segmented-x'))).toBeLessThan(82)
+    switching.progress(1)
     expect(root.style.getPropertyValue('--segmented-x')).toBe('82px')
     expect(root.style.getPropertyValue('--segmented-width')).toBe('100px')
     expect(wrapper.findAll('button').map((button) => button.element)).toEqual(buttons)
     expect(buttons[1].getAttribute('aria-pressed')).toBe('true')
 
     await wrapper.setProps({ active: 2 })
+    const interrupted = gsap.getTweensOf(root)[0]
+    interrupted.progress(0.5)
     await wrapper.setProps({ active: 0 })
+    expect(gsap.getTweensOf(root)).not.toContain(interrupted)
+    gsap.getTweensOf(root).forEach((tween) => tween.progress(1))
     expect(root.style.getPropertyValue('--segmented-x')).toBe('2px')
   })
 
@@ -141,5 +155,23 @@ describe('分段切换背景', () => {
     observers[0].notify()
     expect(root.hasAttribute('data-segmented-ready')).toBe(false)
     expect(root.style.getPropertyValue('--segmented-x')).toBe('')
+    expect(gsap.getTweensOf(root)).toHaveLength(0)
+  })
+
+  // Motion preference changes while the selection background is traveling. The
+  // indicator reaches the current selection immediately and releases its preference listener.
+  it('动态减少动画时立即完成选中背景，并在卸载时释放监听', async () => {
+    wrapper = mount(Fixture)
+    const root = wrapper.element as HTMLElement
+    await wrapper.setProps({ active: 1 })
+    expect(gsap.getTweensOf(root)).toHaveLength(1)
+    environment.reduce(true)
+    expect(root.style.getPropertyValue('--segmented-x')).toBe('82px')
+    expect(gsap.getTweensOf(root)).toHaveLength(0)
+    await wrapper.setProps({ active: 2 })
+    expect(root.style.getPropertyValue('--segmented-x')).toBe('162px')
+    wrapper.unmount()
+    wrapper = undefined
+    expect(environment.listeners.size).toBe(0)
   })
 })
