@@ -578,16 +578,17 @@ describe('PaymentView subscription plan group matching', () => {
 })
 
 describe('PaymentView subscription plan grid', () => {
-  // The subscription catalog contains several different plan counts. Its grid must retain
-  // mobile, tablet, and desktop classes so added plans do not change the responsive layout rule.
-  it.each([3, 4, 6])('为 %i 个套餐保留移动端、平板和桌面端响应式网格', async (planCount) => {
+  // The subscription catalog contains several different plan counts. Every plan stays inside
+  // the same named comparison region, whose container width controls the shared responsive grid.
+  it.each([3, 4, 6])('将 %i 个套餐放在同一套餐比较区', async (planCount) => {
     const wrapper = await mountSubscriptionPlanList(planCount)
     const cards = wrapper.findAllComponents(SubscriptionPlanCard)
 
     expect(cards).toHaveLength(planCount)
-    expect([...(cards[0].element.parentElement?.classList ?? [])]).toEqual(
-      expect.arrayContaining(['grid', 'grid-cols-1', 'sm:grid-cols-2', 'xl:grid-cols-3']),
-    )
+    const comparison = wrapper.get('section[aria-label="payment.selectPlan"]')
+    for (const card of cards) {
+      expect(card.element.parentElement).toBe(comparison.element.firstElementChild)
+    }
   })
 })
 

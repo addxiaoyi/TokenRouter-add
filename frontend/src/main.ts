@@ -10,6 +10,7 @@ import { isIOSDevice } from '@/utils/device'
 import './styles/fonts.css'
 import './style.css'
 import './styles/experience.css'
+import './styles/subscription-pricing.css'
 
 // main.ts initializes browser presentation and mounts the Vue application after its
 // initial route is ready. The shared font precedes global and scoped plugin styles;

@@ -78,6 +78,7 @@
             <template v-else-if="activeTab === 'subscription' && !selectedPlan">
               <PluginPageContent
                 v-if="hasPartnerSubscription"
+                class="purchase-partner-subscription"
                 plugin-id="helstare.partner"
                 subpath="subscribe"
                 audience="user"
@@ -93,9 +94,13 @@
                 </div>
                 <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('payment.noPlans') }}</p>
               </div>
-              <section v-else-if="checkout.plans.length > 0" :aria-label="t('payment.selectPlan')">
-                <!-- The sidebar still occupies width at lg, so three plan columns begin at xl to retain readable cards. -->
-                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <section
+                v-else-if="checkout.plans.length > 0"
+                class="subscription-pricing"
+                :aria-label="t('payment.selectPlan')"
+              >
+                <!-- Container width accounts for the sidebar when choosing readable plan columns. -->
+                <div class="subscription-plan-grid">
                   <SubscriptionPlanCard
                     v-for="plan in checkout.plans"
                     :key="plan.id"

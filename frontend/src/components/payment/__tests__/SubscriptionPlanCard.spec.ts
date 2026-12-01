@@ -100,32 +100,24 @@ describe('SubscriptionPlanCard', () => {
     expect(mountPlanCard('openai').text()).toContain('$10')
   })
 
-  // Plan titles include long Chinese, English, and unbroken text. The title region must retain
-  // the full name while keeping the two-line layout required by parallel cards.
+  // Plan titles include long Chinese, English, and unbroken text. Each title keeps its complete
+  // name and tooltip while the shared pricing stylesheet supplies wrapping and row alignment.
   it.each([
     ['长中文', '企业全球加速专业订阅套餐（含高级模型与优先支持）'],
     ['长英文', 'Enterprise Global Acceleration Subscription with Priority Support'],
     ['无空格长词', 'EnterpriseGlobalAccelerationSubscriptionWithPrioritySupport1234567890'],
-  ])('在固定两行区域中保留完整的%s套餐标题', (_label, name) => {
+  ])('保留完整的%s套餐标题和提示', (_label, name) => {
     const wrapper = mountPlanCard('openai', '', undefined, { name })
     const title = wrapper.get('h3')
 
     expect(title.text()).toBe(name)
     expect(title.attributes('title')).toBe(name)
-    expect(title.classes()).toEqual(
-      expect.arrayContaining([
-        'min-w-0',
-        'sm:h-12',
-        'break-words',
-        'line-clamp-2',
-        '[overflow-wrap:anywhere]',
-      ]),
-    )
     expect(title.classes()).not.toContain('truncate')
+    expect(title.classes()).not.toContain('line-clamp-2')
   })
 
-  // A plan card contains its title, prices, description, and purchase action. Those regions must
-  // keep independent layout positions so a long title does not displace the amount.
+  // A plan card presents its price and purchase action before its benefits. The DOM follows
+  // that order so keyboard navigation and the visual comparison lead to the same selection.
   it('将标题、价格、描述和购买操作保持在独立的稳定区域', () => {
     const wrapper = mountPlanCard('openai', 'USD', undefined, {
       name: 'Enterprise Global Acceleration Subscription with Priority Support',
@@ -133,28 +125,30 @@ describe('SubscriptionPlanCard', () => {
       description: 'Includes advanced models and priority support.',
     })
     const title = wrapper.get('h3')
-    const price = wrapper.findAll('span').find((node) => node.text() === '123.45')
+    const price = wrapper.get('.subscription-plan-amount')
+    const action = wrapper.get('button')
+    const description = wrapper.get('p')
 
-    expect(title.element.parentElement?.classList).toContain('min-w-0')
-    expect(title.element.parentElement?.classList).toContain('flex-1')
-    // The price belongs to its own layout region so long plan titles retain their text without
-    // displacing the purchase amount.
-    expect(title.element.parentElement?.contains(price?.element ?? null)).toBe(false)
-    expect(price?.classes()).toContain('tabular-nums')
-    expect(wrapper.get('p').text()).toBe('Includes advanced models and priority support.')
-    expect(wrapper.get('button').text()).toBe('payment.subscribeNow')
+    expect(title.element.parentElement?.contains(price.element)).toBe(false)
+    expect(price.text()).toBe('$123.45')
+    expect(
+      price.element.compareDocumentPosition(action.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      action.element.compareDocumentPosition(description.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(description.text()).toBe('Includes advanced models and priority support.')
+    expect(action.text()).toBe('payment.subscribeNow')
   })
 
-  // A plan uses a short title that occupies little text space. Its card must retain the reserved
-  // title height needed to align prices with neighboring cards.
-  it('短标题也保持卡片对齐所需的固定高度', () => {
+  // A short plan name leaves the purchase action available. Selecting that action emits the
+  // original plan so the parent retains its configured price, validity, and checkout behavior.
+  it('选择套餐时将原始套餐交给购买流程', async () => {
     const wrapper = mountPlanCard('openai', '', undefined, { name: 'Pro', description: '' })
-    const title = wrapper.get('h3')
 
-    expect(title.text()).toBe('Pro')
-    expect(title.attributes('title')).toBe('Pro')
-    expect(title.classes()).toEqual(
-      expect.arrayContaining(['text-base', 'font-semibold', 'sm:h-12']),
-    )
+    await wrapper.get('button').trigger('click')
+
+    expect(wrapper.emitted('select')).toEqual([[wrapper.props('plan')]])
   })
 })

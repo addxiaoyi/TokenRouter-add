@@ -1,72 +1,56 @@
 <template>
-  <article
-    :class="[
-      'card flex flex-col transition-colors',
-      isRenewal
-        ? 'border-primary-500/60 dark:border-primary-500/50'
-        : 'hover:border-black/20 dark:hover:border-dark-500',
-    ]"
-  >
-    <div class="flex flex-1 flex-col p-6">
-      <!-- Parallel plan cards reserve two title lines so prices align across a row; a single-column layout follows the title content height. -->
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 flex-1">
-          <h3
-            :title="plan.name"
-            class="min-w-0 break-words sm:h-12 [overflow-wrap:anywhere] text-base font-semibold leading-6 text-gray-900 dark:text-white line-clamp-2"
-          >
-            {{ plan.name }}
-          </h3>
-        </div>
-        <span
-          v-if="isRenewal"
-          class="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary-500/10 px-2 py-0.5 text-xs font-medium text-primary-600 dark:text-primary-400"
-        >
-          <Icon name="badge" size="xs" :animate-on-hover="false" />
-          {{ t('payment.planCard.current') }}
-        </span>
-        <span
-          v-else-if="discountText"
-          class="badge-success shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold"
-        >
-          {{ discountText }}
-        </span>
-      </div>
+  <article class="card subscription-plan-card" :class="{ 'subscription-plan-current': isRenewal }">
+    <div class="subscription-plan-heading">
+      <h3 :title="plan.name" class="subscription-plan-title">{{ plan.name }}</h3>
+      <span v-if="isRenewal" class="subscription-plan-badge inline-flex items-center gap-1">
+        <Icon name="badge" size="xs" :animate-on-hover="false" />
+        {{ t('payment.planCard.current') }}
+      </span>
+      <span
+        v-else-if="discountText"
+        class="badge-success shrink-0 rounded-compact px-2 py-1 text-xs font-semibold"
+      >
+        {{ discountText }}
+      </span>
+    </div>
+
+    <div class="subscription-plan-price">
+      <span class="subscription-plan-amount">{{ planCurrencySymbol }}{{ plan.price }}</span>
+      <span v-if="plan.currency" class="text-xs text-gray-500 dark:text-dark-400">{{
+        plan.currency
+      }}</span>
+      <span class="text-sm text-gray-500 dark:text-dark-400">/ {{ validitySuffix }}</span>
+      <span
+        v-if="plan.original_price"
+        class="text-sm text-gray-400 line-through dark:text-dark-500"
+      >
+        {{ planCurrencySymbol }}{{ plan.original_price
+        }}<template v-if="plan.currency"> {{ plan.currency }}</template>
+      </span>
+    </div>
+
+    <button
+      type="button"
+      :class="['btn subscription-plan-action', isRenewal ? 'btn-secondary' : 'btn-primary']"
+      @click="emit('select', plan)"
+    >
+      {{ isRenewal ? t('payment.renewNow') : t('payment.subscribeNow') }}
+    </button>
+
+    <div class="subscription-plan-details">
       <p
         v-if="plan.description"
-        class="mt-1 text-sm leading-relaxed text-gray-500 dark:text-dark-400 line-clamp-2"
+        class="break-words text-sm leading-relaxed text-gray-500 dark:text-dark-400"
       >
         {{ plan.description }}
       </p>
 
-      <!-- Current and original prices share one row, keeping quota sections aligned even when a plan omits its original price. -->
-      <div class="mt-5 flex flex-wrap items-baseline gap-x-1">
-        <span class="text-xl font-semibold text-gray-900 dark:text-white">{{
-          planCurrencySymbol
-        }}</span>
-        <span
-          class="text-4xl font-semibold tracking-tight tabular-nums text-gray-900 dark:text-white"
-          >{{ plan.price }}</span
-        >
-        <span v-if="plan.currency" class="text-xs font-medium text-gray-500 dark:text-dark-400">{{
-          plan.currency
-        }}</span>
-        <span class="ml-1 text-sm text-gray-500 dark:text-dark-400">/ {{ validitySuffix }}</span>
-        <span
-          v-if="plan.original_price"
-          class="ml-2 text-sm text-gray-400 line-through dark:text-dark-500"
-        >
-          {{ planCurrencySymbol }}{{ plan.original_price
-          }}<template v-if="plan.currency"> {{ plan.currency }}</template>
-        </span>
-      </div>
-
       <!-- Quota blocks show configured periods; plans with no positive limits display the unlimited state. -->
-      <dl v-if="quotaItems.length > 0" :class="['mt-5 grid gap-2', quotaGridClass]">
+      <dl v-if="quotaItems.length > 0" :class="['grid gap-2', quotaGridClass]">
         <div
           v-for="item in quotaItems"
           :key="item.key"
-          class="min-w-0 rounded-control bg-gray-50 px-3 py-2.5 dark:bg-dark-950"
+          class="min-w-0 rounded-control bg-gray-50 px-3 py-2 dark:bg-dark-950"
         >
           <dt class="truncate text-xs text-gray-500 dark:text-dark-400">{{ item.label }}</dt>
           <dd
@@ -78,7 +62,7 @@
       </dl>
       <div
         v-else
-        class="mt-5 flex items-center gap-3 rounded-control bg-gray-50 px-3 py-2.5 dark:bg-dark-950"
+        class="flex items-center gap-3 rounded-control bg-gray-50 px-3 py-2 dark:bg-dark-950"
       >
         <span class="text-xl leading-none text-primary-500" aria-hidden="true">∞</span>
         <div class="min-w-0">
@@ -90,7 +74,7 @@
       </div>
 
       <!-- Allowed model families. -->
-      <div v-if="modelScopeLabels.length > 0" class="mt-4 flex flex-wrap items-center gap-1.5">
+      <div v-if="modelScopeLabels.length > 0" class="flex flex-wrap items-center gap-2">
         <span class="mr-1 text-xs text-gray-500 dark:text-dark-400">{{
           t('payment.planCard.models')
         }}</span>
@@ -104,29 +88,16 @@
       </div>
 
       <!-- Plan feature list. -->
-      <ul
-        v-if="plan.features.length > 0"
-        class="mt-5 space-y-2.5 border-t border-gray-100 pt-5 dark:border-dark-700"
-      >
-        <li v-for="feature in plan.features" :key="feature" class="flex items-start gap-2.5">
+      <ul v-if="plan.features.length > 0" class="space-y-3">
+        <li v-for="feature in plan.features" :key="feature" class="flex items-start gap-2">
           <span
-            class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary-500/10 text-primary-600 dark:text-primary-400"
+            class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center text-gray-900 dark:text-dark-100"
           >
             <Icon name="check" size="xs" :stroke-width="3" :animate-on-hover="false" />
           </span>
           <span class="text-sm text-gray-600 dark:text-dark-200">{{ feature }}</span>
         </li>
       </ul>
-
-      <div class="flex-1" />
-
-      <button
-        type="button"
-        :class="['btn mt-6 w-full', isRenewal ? 'btn-secondary' : 'btn-primary']"
-        @click="emit('select', plan)"
-      >
-        {{ isRenewal ? t('payment.renewNow') : t('payment.subscribeNow') }}
-      </button>
     </div>
   </article>
 </template>

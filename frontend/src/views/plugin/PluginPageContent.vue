@@ -191,7 +191,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div>
+  <div
+    :class="{
+      'partner-subscription':
+        pluginId === 'helstare.partner' && subpath === 'subscribe' && audience === 'user',
+    }"
+  >
     <ContentSkeleton v-if="state === 'loading'" :rows="3" />
     <EmptyState
       v-else-if="state === 'missing'"
