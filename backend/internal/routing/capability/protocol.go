@@ -156,7 +156,7 @@ func NativeProtocolOptions(platform, providerType, authMode string) []ProtocolID
 	case PlatformOpenAI:
 		switch providerType {
 		case ProviderTypeAPIKey:
-			selected = []ProtocolID{ProtocolOpenAIResponses, ProtocolOpenAIChatCompletions, ProtocolEmbeddings, ProtocolImagesGenerations, ProtocolImagesEdits, ProtocolResponsesWebSocket, ProtocolResponsesCompact, ProtocolAlphaSearch}
+			selected = []ProtocolID{ProtocolOpenAIResponses, ProtocolOpenAIChatCompletions, ProtocolEmbeddings, ProtocolImagesGenerations, ProtocolImagesEdits, ProtocolMediaGenerate, ProtocolResponsesWebSocket, ProtocolResponsesCompact, ProtocolAlphaSearch}
 		case ProviderTypeOAuth:
 			selected = []ProtocolID{ProtocolOpenAIResponses, ProtocolResponsesWebSocket, ProtocolResponsesCompact}
 			if authMode != "personalAccessToken" {
