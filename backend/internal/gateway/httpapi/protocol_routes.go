@@ -27,6 +27,7 @@ const (
 	ProtocolImagesGenerations     = protocol.ProtocolImagesGenerations     // image generation request protocol
 	ProtocolImagesEdits           = protocol.ProtocolImagesEdits           // image editing request protocol
 	ProtocolImageBatches          = protocol.ProtocolImageBatches          // persistent image job protocol
+	ProtocolMediaGenerate         = protocol.ProtocolMediaGenerate         // async media task generation protocol
 	ProtocolVideosGenerations     = protocol.ProtocolVideosGenerations     // video generation request protocol
 	ProtocolVideosEdits           = protocol.ProtocolVideosEdits           // video editing request protocol
 	ProtocolVideosExtensions      = protocol.ProtocolVideosExtensions      // video extension request protocol
@@ -57,6 +58,7 @@ var protocolEndpoints = []ProtocolEndpoint{
 	httpProtocol(ProtocolImagesGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/images/generations"}),
 	httpProtocol(ProtocolImagesEdits, ProtocolRoute{Method: http.MethodPost, Path: "/images/edits"}),
 	httpProtocol(ProtocolImageBatches, ProtocolRoute{Method: http.MethodPost, Path: "/images/batches"}),
+	httpProtocol(ProtocolMediaGenerate, ProtocolRoute{Method: http.MethodPost, Path: "/media/generate"}),
 	httpProtocol(ProtocolVideosGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/videos/generations"}, ProtocolRoute{Method: http.MethodPost, Path: "/videos"}),
 	httpProtocol(ProtocolVideosEdits, ProtocolRoute{Method: http.MethodPost, Path: "/videos/edits"}),
 	httpProtocol(ProtocolVideosExtensions, ProtocolRoute{Method: http.MethodPost, Path: "/videos/extensions"}),

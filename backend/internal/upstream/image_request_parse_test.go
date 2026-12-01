@@ -12,6 +12,31 @@ import (
 // provider selection. Animation controls are shared by JSON and multipart input,
 // while malformed or ambiguous controls must not reach an authenticated upstream.
 
+// TestParseImageRequestMediaGenerate accepts the async media task endpoint
+// with the shared image request body shape. The endpoint is retained so
+// gateway consumers can distinguish media tasks from Images exchanges, the
+// explicit model survives parsing, and a missing model keeps the parser's
+// image default while recording that no model was supplied.
+func TestParseImageRequestMediaGenerate(t *testing.T) {
+	req, err := ParseImageRequest("/v1/media/generate", "application/json", []byte(`{"model":"vo3.1","prompt":"a red apple","size":"1024x1024"}`))
+	require.NoError(t, err)
+	require.Equal(t, OpenAIMediaGenerateEndpoint, req.Endpoint)
+	require.Equal(t, "vo3.1", req.Model)
+	require.True(t, req.ExplicitModel)
+	require.Equal(t, "a red apple", req.Prompt)
+	require.False(t, req.Multipart)
+
+	defaulted, err := ParseImageRequest("/v1/media/generate", "application/json", []byte(`{"prompt":"a red apple"}`))
+	require.NoError(t, err)
+	require.Equal(t, "gpt-image-2", defaulted.Model)
+	require.False(t, defaulted.ExplicitModel)
+
+	_, err = ParseImageRequest("/v1/media/generate/other", "application/json", []byte(`{"model":"vo3.1","prompt":"a red apple"}`))
+	require.NoError(t, err)
+	_, err = ParseImageRequest("/v1/media", "application/json", []byte(`{"model":"vo3.1","prompt":"a red apple"}`))
+	require.Error(t, err)
+}
+
 // TestParseImageRequestGIF rejects incompatible and ambiguous animation controls.
 // These failures occur before provider selection, including duplicate fields whose
 // effective value could otherwise differ between the gateway and upstream parser.

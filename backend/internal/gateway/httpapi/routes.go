@@ -103,6 +103,7 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	countTokensProtocolGate := func(c *gin.Context) { messagesProtocolGate(c) }
 	countTokensHandler := func(c *gin.Context) { countTokensHTTP.CountTokens(c) }
 	imagesHandler := func(c *gin.Context) { mediaHTTP.Images(c) }
+	mediaGenerateHandler := func(c *gin.Context) { mediaHTTP.MediaGenerate(c) }
 	videoGenerationHandler := func(c *gin.Context) { mediaHTTP.GrokVideoGeneration(c) }
 	videoStatusHandler := func(c *gin.Context) { mediaHTTP.GrokVideoStatus(c) }
 	videoContentHandler := func(c *gin.Context) { mediaHTTP.GrokVideoContent(c) }
@@ -179,6 +180,9 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		gateway.POST("/embeddings", textBodyLimit, func(c *gin.Context) { auxiliaryHTTP.Embeddings(c) })
 		gateway.POST("/images/generations", imagesHandler)
 		gateway.POST("/images/edits", imagesHandler)
+		// Async media task creation forwards to the provider's media endpoint
+		// and returns its task response; image and video models share it.
+		gateway.POST("/media/generate", mediaGenerateHandler)
 		registerBatchImages(gateway)
 
 		// OpenAI-compatible clients can create video tasks through /videos; the Grok forwarder

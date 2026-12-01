@@ -1,13 +1,16 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	forwardcore "github.com/TokenFlux/TokenRouter/internal/gateway/forward"
@@ -19,6 +22,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/logredact"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
+	protocolopenai "github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	upstreamopenai "github.com/TokenFlux/TokenRouter/internal/upstream/openai"
@@ -48,6 +52,9 @@ const (
 	// operations; OpenAIRequests.ImagesURL can instead use the configured provider base.
 	openAIImagesGenerationsURL = "https://api.openai.com/v1/images/generations"
 	openAIImagesEditsURL       = "https://api.openai.com/v1/images/edits"
+	// openAIMediaGenerateURL identifies the default async media task operation;
+	// OpenAIRequests.MediaGenerateURL can instead use the configured provider base.
+	openAIMediaGenerateURL = "https://api.openai.com/v1/media/generate"
 )
 
 // OpenAIImagesExecutor binds one selected image exchange with HTTP output and
@@ -88,6 +95,252 @@ func (s *OpenAIImagesExecutor) ForwardImages(
 		return s.forwardOpenAIImagesOAuth(ctx, c, provider, parsed, groupMappedModel)
 	}
 	return s.forwardOpenAIImagesAPIKey(ctx, c, provider, body, parsed, groupMappedModel)
+}
+
+// ForwardMediaGenerate executes one async media task exchange for the selected
+// API-key provider and returns retained media observations. Callers supply a
+// usable executor, HTTP context, selected provider, original JSON body,
+// parsed media request and group-mapped model; the parsed request must be
+// nonnil and JSON-encoded, and the provider must use API-key credentials
+// because OAuth and setup-token providers serve images through the Responses
+// image tool, which has no media task endpoint. A 2xx upstream response is
+// written to the client verbatim and bills as one image or video unit
+// according to the resolved model attributes; the upstream task identifier,
+// when present, is retained as the result response ID for completion.
+// Non-2xx exchanges use the same health and failover classification as image
+// exchanges, so retryable failures return a failover error for the media loop
+// while terminal failures are already presented to the client.
+func (s *OpenAIImagesExecutor) ForwardMediaGenerate(
+	ctx context.Context,
+	c *gin.Context,
+	provider *gatewayprovider.ExecutionProvider,
+	body []byte,
+	parsed *gatewaymedia.ImageRequest,
+	groupMappedModel string,
+	tlsRouterMatch ...egress.TLSFingerprintRouterMatchResult,
+) (*forwardcore.OpenAIResult, error) {
+	if parsed == nil {
+		return nil, fmt.Errorf("parsed media request is required")
+	}
+	oauth, err := gatewaymedia.ImageExecutionPath(provider.Record.Type)
+	if err != nil {
+		return nil, err
+	}
+	if oauth {
+		return nil, fmt.Errorf("media generation requires an API-key provider")
+	}
+	startTime := time.Now()
+	requestModel, upstreamModel, err := gatewaymedia.ResolveImageModels(parsed.Model, groupMappedModel, "", func(model string) string {
+		return gatewayprovider.ExecutionModelPolicy(provider).OpenAIUpstream(model, false)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.resolveMediaModelAttributes(ctx, provider, upstreamModel); err != nil {
+		return nil, err
+	}
+	SetOpsUpstreamModel(c, upstreamModel)
+	logging.LegacyPrintf(
+		"service.openai_gateway",
+		"[OpenAI] Media generate request routing request_model=%s upstream_model=%s provider_type=%s",
+		strings.TrimSpace(parsed.Model),
+		upstreamModel,
+		provider.Record.Type,
+	)
+	// A created task bills as one unit of its declared output modality. A
+	// model declaring both image and video output uses the video unit,
+	// matching the video cost path that takes precedence when both counts
+	// are present.
+	videoTask := mediaOutputIsVideo(provider)
+	forwardBody := protocolopenai.ReplaceModelInBody(body, upstreamModel)
+	// Continue the selected exchange after client departure so a created task
+	// and its billing evidence can still reach completion. A retained
+	// server-abort signal can stop this work; header waits also use the
+	// transport's configured budget.
+	upstreamCtx, releaseUpstreamCtx := gatewayprovider.DetachUpstreamContext(ctx)
+	defer releaseUpstreamCtx()
+
+	token, _, err := s.Requests.Credentials.Resolve(upstreamCtx, gatewayprovider.ExecutionRecord(provider))
+	if err != nil {
+		return nil, err
+	}
+	upstreamReq, err := s.buildOpenAIMediaGenerateRequest(upstreamCtx, c, provider, forwardBody, parsed.ContentType, token, tlsRouterMatch...)
+	if err != nil {
+		return nil, err
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	proxyURL := ""
+	if provider.Record.ProxyID != nil && provider.Record.Proxy != nil {
+		proxyURL = provider.Record.Proxy.URL()
+	}
+	upstreamStart := time.Now()
+	resp, err := s.Requests.Transport.DoWithTLS(upstreamReq, proxyURL, provider.Record.ID, provider.Record.Concurrency, s.Requests.TLSProfile(provider, tlsRouterMatch...))
+	// Ops upstream timing uses whole milliseconds measured around this exchange.
+	SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
+	if err != nil {
+		safeErr := logredact.SanitizeUpstreamQueries(err.Error())
+		SetOpsUpstreamError(c, 0, safeErr, "")
+		AppendOpsUpstreamError(c, ops.OpsUpstreamErrorEvent{
+			Platform:           provider.Record.Platform,
+			ProviderID:         provider.Record.ID,
+			ProviderName:       provider.Record.Name,
+			UpstreamStatusCode: 0,
+			UpstreamURL:        logredact.SafeUpstreamURL(upstreamReq.URL.String()),
+			Kind:               "request_error",
+			Message:            safeErr,
+		})
+		return nil, fmt.Errorf("upstream request failed: %s", safeErr)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return s.forwardMediaGenerateError(upstreamCtx, c, provider, upstreamReq, resp, forwardBody, upstreamModel)
+	}
+	responseBody, err := ReadUpstreamResponseBody(resp.Body, s.Output.Options.ReadLimit, c, OpenAIResponseTooLarge)
+	if err != nil {
+		return nil, err
+	}
+	taskID := extractMediaGenerateTaskID(responseBody)
+	// The upstream body is returned verbatim: task creation is asynchronous
+	// and the provider's task identifiers are the client's only handle on
+	// the created job. A 2xx means the provider accepted the task, so one
+	// billing unit is recorded even when the body carries no task_id.
+	c.Header("Content-Type", "application/json")
+	c.Status(resp.StatusCode)
+	if _, err := c.Writer.Write(responseBody); err != nil {
+		return nil, err
+	}
+	result := &forwardcore.OpenAIResult{
+		RequestID:       resp.Header.Get("x-request-id"),
+		ResponseID:      taskID,
+		UpstreamHeaders: resp.Header.Clone(),
+		Model:           requestModel,
+		BillingModel:    requestModel,
+		UpstreamModel:   upstreamModel,
+		Duration:        time.Since(startTime),
+	}
+	if videoTask {
+		result.VideoCount = 1
+	} else {
+		result.ImageCount = 1
+	}
+	return result, nil
+}
+
+// mediaOutputIsVideo reports whether a resolved media model bills as a video
+// task. Video output takes precedence when a model declares both image and
+// video output, matching the video cost path that wins when both counts are
+// present. Missing capability evidence defaults to an image unit; attribute
+// resolution already rejected models declaring neither modality.
+func mediaOutputIsVideo(provider *gatewayprovider.ExecutionProvider) bool {
+	if provider == nil || provider.Capabilities == nil {
+		return false
+	}
+	if supported := provider.Capabilities.Attributes.OutputSupport("video"); supported != nil && *supported {
+		return true
+	}
+	return false
+}
+
+// extractMediaGenerateTaskID reads a created media task identifier from an
+// upstream task response. LK888 nests the identifier under data.task_id; a
+// top-level task_id is accepted for providers that return it flat. Numeric
+// identifiers keep their literal text. Missing identifiers return empty,
+// leaving billing to the 2xx acceptance.
+func extractMediaGenerateTaskID(body []byte) string {
+	if taskID := strings.TrimSpace(gjson.GetBytes(body, "data.task_id").String()); taskID != "" {
+		return taskID
+	}
+	return strings.TrimSpace(gjson.GetBytes(body, "task_id").String())
+}
+
+// forwardMediaGenerateError classifies one non-2xx media task exchange with
+// the same health and failover policy as image exchanges. Callers supply the
+// detached upstream context, HTTP context, selected provider, outgoing
+// request, upstream response, forwarding body and resolved upstream model.
+// The error body is read once and installed as replay bytes before the
+// shared image failure resolver runs, so its final handler can present the
+// same evidence the classifier used. Failover-classified failures return a
+// failover error without client output; terminal failures are written to the
+// client by the shared image error handler.
+func (s *OpenAIImagesExecutor) forwardMediaGenerateError(
+	ctx context.Context,
+	c *gin.Context,
+	provider *gatewayprovider.ExecutionProvider,
+	upstreamReq *http.Request,
+	resp *http.Response,
+	requestBody []byte,
+	upstreamModel string,
+) (*forwardcore.OpenAIResult, error) {
+	respBody := s.Output.ReadErrorBody(resp)
+	// Native execution has closed the acquired body and installed redacted
+	// replay bytes. Preserve this HTTP failure path separately from successful
+	// task counting.
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(respBody))
+	upstreamMsg := logredact.SanitizeUpstreamQueries(strings.TrimSpace(upstream.ExtractErrorMessage(respBody)))
+	shouldDisable := false
+	_, err := gatewaymedia.ResolveImageFailure(gatewaymedia.ImageFailurePorts{
+		Failover: func() bool {
+			return gatewayprovider.ShouldFailoverOpenAIResponse(resp.StatusCode, upstreamMsg, respBody)
+		},
+		Observe: func() {
+			AppendOpsUpstreamError(c, ops.OpsUpstreamErrorEvent{
+				Platform:           provider.Record.Platform,
+				ProviderID:         provider.Record.ID,
+				ProviderName:       provider.Record.Name,
+				UpstreamStatusCode: resp.StatusCode,
+				UpstreamRequestID:  resp.Header.Get("x-request-id"),
+				UpstreamURL:        logredact.SafeUpstreamURL(upstreamReq.URL.String()),
+				Kind:               "failover",
+				Message:            upstreamMsg,
+			}, telemetry.RequestAttemptFromResponse(resp))
+		},
+		ApplyPolicy: func() bool {
+			shouldDisable = s.Output.ApplyHTTPFailure(ctx, resp, provider, respBody, upstreamModel).StopScheduling
+			return false
+		},
+		NewFailover: func() error {
+			retryableOnSameProvider := !shouldDisable && provider.View().IsPoolMode() && provider.View().IsPoolModeRetryableStatus(resp.StatusCode)
+			if provider.View().IsOpenAIOAuthLike() && resp.StatusCode == http.StatusTooManyRequests {
+				return (gatewayprovider.OpenAIFailoverPolicy{Health: s.Output.Health}).NewProviderFailure(provider, resp.StatusCode, resp.Header, respBody, upstreamMsg, shouldDisable, retryableOnSameProvider)
+			}
+			if gatewayprovider.IsOpenAIHTTPUpstreamAccessStateError(resp.StatusCode, upstreamMsg, respBody) {
+				return gatewayprovider.NewOpenAIUpstreamFailure(resp.StatusCode, resp.Header, respBody, upstreamMsg, retryableOnSameProvider)
+			}
+			return &forwardcore.UpstreamFailoverError{StatusCode: resp.StatusCode, ResponseBody: respBody, RetryableOnSameProvider: retryableOnSameProvider}
+		},
+		Handle: func() error {
+			var failure error
+			_, failure = s.handleOpenAIImagesErrorResponse(ctx, resp, c, provider, requestBody, upstreamModel)
+			return failure
+		},
+	})
+	return nil, err
+}
+
+// buildOpenAIMediaGenerateRequest creates an authenticated media task POST for
+// the selected provider's media endpoint. Invalid target resolution returns
+// before request construction. Native building applies allowed client
+// headers, User-Agent and enabled provider overrides while retaining the
+// supplied body content type. It mirrors buildOpenAIImagesRequest except the
+// target comes from MediaGenerateURL instead of ImagesURL.
+func (s *OpenAIImagesExecutor) buildOpenAIMediaGenerateRequest(
+	ctx context.Context,
+	c *gin.Context,
+	provider *gatewayprovider.ExecutionProvider,
+	body []byte,
+	contentType string,
+	token string,
+	tlsRouterMatch ...egress.TLSFingerprintRouterMatchResult,
+) (*http.Request, error) {
+	targetURL, err := s.Requests.MediaGenerateURL(provider)
+	if err != nil {
+		return nil, err
+	}
+
+	options := s.Requests.ResponseOptions(ctx, c, provider, token, targetURL, false, tlsRouterMatch...)
+	options.AllowHeader = AllowOpenAIPassthroughHeader
+	return upstreamopenai.BuildImagesRequest(ctx, body, contentType, options)
 }
 
 // forwardOpenAIImagesAPIKey executes direct Images for the selected target

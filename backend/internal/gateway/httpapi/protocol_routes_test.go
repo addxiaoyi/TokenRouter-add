@@ -28,6 +28,8 @@ func TestProtocolRouteMethodAndResourceBoundaries(t *testing.T) {
 		{http.MethodPost, "/images/batches", ProtocolImageBatches},
 		{http.MethodPost, "/images/batches/id/cancel", ""},
 		{http.MethodDelete, "/images/batches/id", ""},
+		{http.MethodPost, "/media/generate", ProtocolMediaGenerate},
+		{http.MethodGet, "/media/generate", ""},
 		{http.MethodPost, "/live", ProtocolLive},
 		{http.MethodGet, "/live/id", ""},
 		{http.MethodGet, "/custom-voices", ProtocolCustomVoices},

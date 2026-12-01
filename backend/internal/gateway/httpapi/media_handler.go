@@ -18,13 +18,15 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/upstream/grok"
 )
 
-// media_handler.go prepares image and Grok video requests, including admission
-// and saved video ownership resolution.
+// media_handler.go prepares image, async media task and Grok video requests,
+// including admission and saved video ownership resolution.
 // Image generation keeps its parsed model and original body beside the group
 // route used for provider selection. Permission and moderation run before
 // local image admission; user admission then precedes the funding check and
 // optional explicit-session isolation. The media loop receives those request
-// facts and owns subsequent provider attempts.
+// facts and owns subsequent provider attempts. Async media tasks share that
+// admission and loop, but forward to the provider's media endpoint and
+// return its task response verbatim.
 //
 // Grok video lookup starts from a saved task identifier, so it reads no
 // generation body and restores the task's provider ownership before
@@ -78,8 +80,9 @@ type MediaHTTPFailure struct {
 // GenerationHTTPInput retains entry facts used to construct request-local
 // media attempt adapters.
 type GenerationHTTPInput struct {
-	Grok    bool         // explicit Grok entry flag
-	Subject MediaSubject // authenticated user admission facts
+	Grok          bool         // explicit Grok entry flag
+	MediaGenerate bool         // async media task entry flag; shares Images selection and completion
+	Subject       MediaSubject // authenticated user admission facts
 	// Parsed and Body retain the parsed image input and original request
 	// bytes. The request adapter shares that storage across serial attempts
 	// and captures completion before request exit; callers keep it stable
@@ -357,6 +360,123 @@ func (h *MediaHandler) Images(c *gin.Context) {
 	}
 	ctx := h.ports.ImageContext(c)
 	input := GenerationHTTPInput{Subject: subject, ContentType: c.GetHeader("Content-Type"), Parsed: parsed, Body: body, RequestModel: requestModel, RoutingModel: routingModel, SessionHash: sessionHash, Mapping: mapping}
+	media.RunImages(ctx, media.GenerationRequest{Body: body, Stream: parsed.Stream, MaxSwitches: h.ports.MaxSwitches(), RoutingStarted: routingStarted}, h.ports.NewGenerationPorts(c, input, log, &streamStarted))
+}
+
+// MediaGenerate admits a parsed async media task request and delegates serial
+// provider attempts to media.RunImages. Authentication and required services
+// precede body reading; group mapping determines selection capability before
+// media permission and moderation. Entry registers image and user cleanup at
+// request exit; shared user admission also releases its reservation on
+// cancellation.
+//
+// The request must carry an explicit model and a JSON body: the model decides
+// whether the created task bills as one image or one video unit, and the
+// provider's media endpoint accepts only JSON. Parsed input, original bytes,
+// group mapping and the selection model remain separate in
+// GenerationHTTPInput, allowing forwarding and completion to use their
+// respective identities. ImageContext marks endpoint intent before the
+// attempt adapter is constructed, and the MediaGenerate input flag selects
+// the media endpoint exchange inside the shared attempt loop.
+func (h *MediaHandler) MediaGenerate(c *gin.Context) {
+	done, accepted := h.BeginRequest(c, "openai")
+	if !accepted {
+		return
+	}
+	defer done()
+
+	streamStarted := false
+	defer h.recoverMedia(c, &streamStarted)
+	started := time.Now()
+	access, ok := h.ports.Access(c)
+	if !ok {
+		h.ports.Error(c, 401, "authentication_error", "Invalid API key")
+		return
+	}
+	subject, ok := h.ports.Subject(c)
+	if !ok {
+		h.ports.Error(c, 500, "api_error", "User context not found")
+		return
+	}
+	log := h.ports.Logger(c, "handler.openai_gateway.media_generate", zap.Int64("user_id", subject.UserID), zap.Int64("api_key_id", access.ID), zap.Any("group_id", access.GroupID))
+	if !h.ports.Dependencies(c, log) {
+		return
+	}
+	body, ok := h.readBody(c)
+	if !ok {
+		return
+	}
+	h.ports.ObserveRequest(c, "", false, false)
+	parsed, err := media.ParseImageRequest(c.Request.URL.Path, c.GetHeader("Content-Type"), body, false)
+	if err != nil {
+		h.ports.Error(c, 400, "invalid_request_error", err.Error())
+		return
+	}
+	// Media task endpoints accept JSON only; multipart uploads belong to
+	// image editing, and the model-rewriting forwarder cannot patch them.
+	if parsed.Multipart {
+		h.ports.Error(c, 400, "invalid_request_error", "Media generation accepts JSON bodies only")
+		return
+	}
+	// A missing model has no meaningful media target: unlike Images, which
+	// defaults to gpt-image-2, a media task cannot infer its modality.
+	if !parsed.ExplicitModel {
+		h.ports.Error(c, 400, "invalid_request_error", "Media generation requires a model")
+		return
+	}
+	requestModel := parsed.Model
+	_, mapping := h.ports.Plan(c, requestModel, true)
+	routingModel := strings.TrimSpace(mapping.MappedModel)
+	if routingModel == "" {
+		routingModel = strings.TrimSpace(requestModel)
+	}
+	// The group-mapped name may still be a provider alias. Media
+	// eligibility is checked against each candidate's final upstream model.
+	routed := *parsed
+	routed.Model = routingModel
+	parsed.RequiredCapability = media.ClassifyImageCapability(&routed)
+	log = log.With(zap.String("model", requestModel), zap.Bool("stream", parsed.Stream), zap.Bool("multipart", parsed.Multipart), zap.String("capability", string(parsed.RequiredCapability)), zap.String("img_size", parsed.Size))
+	if !access.ImagesAllowed {
+		h.ports.ImagePolicyDenied(c)
+		h.ports.Error(c, 403, "permission_error", h.ports.ImagePermissionMessage())
+		return
+	}
+	if h.ports.Moderate(c, log, subject, requestModel, parsed.ModerationBody()) {
+		return
+	}
+	h.ports.CyberSnapshot(c, parsed.ModerationBody())
+	release, ok := h.ports.AcquireImage(c, streamStarted)
+	if !ok {
+		return
+	}
+	if release != nil {
+		defer release()
+	}
+	h.ports.ObserveRequest(c, requestModel, parsed.Stream, true)
+	h.ports.BindErrors(c)
+	h.ports.AuthLatency(c, time.Since(started))
+	routingStarted := time.Now()
+	userRelease, ok := h.ports.AcquireUser(c, subject, parsed.Stream, &streamStarted, log)
+	if !ok {
+		return
+	}
+	if userRelease != nil {
+		defer userRelease()
+	}
+	if failure := h.ports.Billing(c); failure != nil {
+		log.Info("openai.media_generate.billing_eligibility_check_failed", zap.Error(failure.Err))
+		if failure.RetryAfter > 0 {
+			c.Header("Retry-After", strconv.Itoa(failure.RetryAfter))
+		}
+		h.ports.StreamingError(c, failure.Status, failure.Code, failure.Message, streamStarted)
+		return
+	}
+	sessionHash := h.ports.ExplicitSession(c, body)
+	if sessionHash != "" && h.ports.Isolate(c, subject.UserID, sessionHash, streamStarted) {
+		return
+	}
+	ctx := h.ports.ImageContext(c)
+	input := GenerationHTTPInput{MediaGenerate: true, Subject: subject, ContentType: c.GetHeader("Content-Type"), Parsed: parsed, Body: body, RequestModel: requestModel, RoutingModel: routingModel, SessionHash: sessionHash, Mapping: mapping}
 	media.RunImages(ctx, media.GenerationRequest{Body: body, Stream: parsed.Stream, MaxSwitches: h.ports.MaxSwitches(), RoutingStarted: routingStarted}, h.ports.NewGenerationPorts(c, input, log, &streamStarted))
 }
 

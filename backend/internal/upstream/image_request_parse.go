@@ -43,7 +43,12 @@ import (
 const (
 	OpenAIImagesGenerationsEndpoint = "/v1/images/generations" // image generation endpoint path
 	OpenAIImagesEditsEndpoint       = "/v1/images/edits"       // image editing endpoint path
-	OpenAIImageMaxUploadPartSize    = 20 << 20                 // 20 MiB per named multipart part
+	// OpenAIMediaGenerateEndpoint is the async media task endpoint. Its JSON
+	// body shares the image request shape (model, prompt, size), so the same
+	// parser collects its evidence; forwarding and billing treat it as a
+	// media task instead of an Images exchange.
+	OpenAIMediaGenerateEndpoint  = "/v1/media/generate" // async media task endpoint path
+	OpenAIImageMaxUploadPartSize = 20 << 20             // 20 MiB per named multipart part
 )
 
 // ImageRequest retains parsed image options and shared input storage for
@@ -598,6 +603,8 @@ func ApplyOpenAIImagesDefaults(req *ImageRequest) {
 // NormalizeOpenAIImagesEndpointPath selects a supported endpoint by substring
 // in trimmed, case-sensitive path text. Generations wins when both substrings
 // occur; unrecognized paths return empty for the request parser to reject.
+// The media task endpoint shares the image request body shape, so it is
+// recognized here and gateway consumers distinguish it by its endpoint value.
 func NormalizeOpenAIImagesEndpointPath(path string) string {
 	trimmed := strings.TrimSpace(path)
 	switch {
@@ -605,6 +612,8 @@ func NormalizeOpenAIImagesEndpointPath(path string) string {
 		return OpenAIImagesGenerationsEndpoint
 	case strings.Contains(trimmed, "/images/edits"):
 		return OpenAIImagesEditsEndpoint
+	case strings.Contains(trimmed, "/media/generate"):
+		return OpenAIMediaGenerateEndpoint
 	default:
 		return ""
 	}

@@ -91,6 +91,29 @@ func (s *OpenAIImagesExecutor) resolveModelAttributes(ctx context.Context, value
 	return nil
 }
 
+// resolveMediaModelAttributes installs resolved media-model capabilities on
+// the execution provider. It mirrors resolveModelAttributes, except a media
+// task accepts image or video output, so RequireMediaOutput replaces the
+// image-only check. The caller supplies a nonnil provider, and an error
+// leaves the capability pointer unassigned by this helper. The executor
+// reads the installed attributes after this call to decide whether the
+// created task bills as one image or one video unit.
+func (s *OpenAIImagesExecutor) resolveMediaModelAttributes(ctx context.Context, value *gatewayprovider.ExecutionProvider, model string) error {
+	var service *routing.ModelAttributeService
+	if s.Requests != nil && s.Requests.Readers != nil {
+		service = s.Requests.Readers.Attributes
+	}
+	resolved, err := gatewayprovider.ResolveModelAttributes(ctx, value, model, service)
+	if err != nil {
+		return err
+	}
+	if err := routing.RequireMediaOutput(resolved.Attributes); err != nil {
+		return err
+	}
+	value.Capabilities = &resolved
+	return nil
+}
+
 // WriteOpenAIModelAttributeError presents known capability failures with their
 // structured reason and HTTP status. It records a local policy denial and
 // returns false for unrelated errors, leaving upstream failure classification

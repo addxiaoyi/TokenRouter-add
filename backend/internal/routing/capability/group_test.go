@@ -16,8 +16,9 @@ import (
 // retain their original catalogue order.
 func TestGroupClientProtocolMatrix(t *testing.T) {
 	supported := SupportedGroupClientProtocols("")
-	require.Len(t, supported, 22)
+	require.Len(t, supported, 23)
 	require.Contains(t, supported, ProtocolImageBatches)
+	require.Contains(t, supported, ProtocolMediaGenerate)
 	require.Contains(t, supported, ProtocolVoiceRealtime)
 	require.NotContains(t, supported, ProtocolQoderChat)
 	require.Equal(t, []ProtocolID{ProtocolAnthropicMessages, ProtocolOpenAIResponses, ProtocolOpenAIChatCompletions}, DefaultGroupClientProtocols(""))
@@ -46,6 +47,9 @@ func TestValidateGroupClientProtocols(t *testing.T) {
 	emptyOpenAI, err := ValidateGroupClientProtocols(PlatformOpenAI, []ProtocolID{})
 	require.NoError(t, err)
 	require.NotNil(t, emptyOpenAI)
+	media, err := ValidateGroupClientProtocols(PlatformOpenAI, []ProtocolID{ProtocolMediaGenerate})
+	require.NoError(t, err)
+	require.Equal(t, []ProtocolID{ProtocolMediaGenerate}, media)
 	_, err = ValidateGroupClientProtocols(PlatformAnthropic, []ProtocolID{ProtocolAnthropicMessages, ProtocolGeminiGenerateContent})
 	require.NoError(t, err)
 	_, err = ValidateGroupClientProtocols(PlatformQoder, []ProtocolID{ProtocolAnthropicMessages, ProtocolAnthropicMessages})

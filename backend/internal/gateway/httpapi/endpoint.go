@@ -39,6 +39,7 @@ const (
 	EndpointResponsesCompact     = "/v1/responses/compact"      // legacy compaction endpoint
 	EndpointImagesGenerations    = "/v1/images/generations"     // image generation endpoint
 	EndpointImagesEdits          = "/v1/images/edits"           // image editing endpoint
+	EndpointMediaGenerate        = "/v1/media/generate"         // async media task generation endpoint
 	EndpointVideosGenerations    = "/v1/videos/generations"     // video generation endpoint
 	EndpointVideosEdits          = "/v1/videos/edits"           // video editing endpoint
 	EndpointVideosExtensions     = "/v1/videos/extensions"      // video extension endpoint
@@ -102,6 +103,8 @@ func NormalizeInboundEndpoint(path string) string {
 		return EndpointImagesGenerations
 	case strings.Contains(path, EndpointImagesEdits) || strings.Contains(path, "/images/edits"):
 		return EndpointImagesEdits
+	case strings.Contains(path, EndpointMediaGenerate) || strings.Contains(path, "/media/generate"):
+		return EndpointMediaGenerate
 	case strings.Contains(path, EndpointVideosGenerations) || strings.Contains(path, "/videos/generations"):
 		return EndpointVideosGenerations
 	case strings.Contains(path, EndpointVideosEdits) || strings.Contains(path, "/videos/edits"):
@@ -184,7 +187,7 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 
 	switch platform {
 	case capability.PlatformOpenAI, capability.PlatformGrok:
-		if inbound == EndpointSystemOne || inbound == EndpointEmbeddings || inbound == EndpointAlphaSearch || inbound == EndpointResponsesInputTokens || inbound == EndpointImagesGenerations || inbound == EndpointImagesEdits || inbound == EndpointVideosGenerations || inbound == EndpointVideosEdits || inbound == EndpointVideosExtensions || inbound == EndpointVideos {
+		if inbound == EndpointSystemOne || inbound == EndpointEmbeddings || inbound == EndpointAlphaSearch || inbound == EndpointResponsesInputTokens || inbound == EndpointImagesGenerations || inbound == EndpointImagesEdits || inbound == EndpointMediaGenerate || inbound == EndpointVideosGenerations || inbound == EndpointVideosEdits || inbound == EndpointVideosExtensions || inbound == EndpointVideos {
 			return inbound
 		}
 		// Other OpenAI and Grok requests default to the Responses observation.

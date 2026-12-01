@@ -39,6 +39,25 @@ func (r *attributeSessionRepo) ForGroup(context.Context, int64) (*ModelAttribute
 	return r.config, r.err
 }
 
+// TestRequireMediaOutput accepts image-only, video-only and mixed output
+// declarations, while unknown declarations and explicit rejection of both
+// modalities fail with distinct local errors. Media tasks bill by declared
+// output, so either modality is sufficient and the unknown case must not be
+// confused with a known unsupported route.
+func TestRequireMediaOutput(t *testing.T) {
+	imageOnly := modelcatalog.Attributes{OutputModalities: &[]string{"text", "image"}}
+	require.NoError(t, RequireMediaOutput(imageOnly))
+	videoOnly := modelcatalog.Attributes{OutputModalities: &[]string{"text", "video"}}
+	require.NoError(t, RequireMediaOutput(videoOnly))
+	mixed := modelcatalog.Attributes{OutputModalities: &[]string{"image", "video"}}
+	require.NoError(t, RequireMediaOutput(mixed))
+
+	err := RequireMediaOutput(modelcatalog.Attributes{})
+	require.ErrorContains(t, err, "MODEL_CAPABILITY_UNKNOWN")
+	err = RequireMediaOutput(modelcatalog.Attributes{OutputModalities: &[]string{"text"}})
+	require.ErrorContains(t, err, "MODEL_CAPABILITY_UNSUPPORTED")
+}
+
 // TestModelAttributeSessionSnapshotAndConcurrentReads mutates stored limits
 // after the first resolution and starts concurrent cache readers. Existing
 // results must keep the captured limit, while renewed sessions read updates and

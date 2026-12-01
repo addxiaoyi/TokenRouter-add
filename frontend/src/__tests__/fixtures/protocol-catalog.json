@@ -90,6 +90,13 @@
       "platforms": ["openai", "grok"]
     },
     {
+      "id": "openai_media_generate",
+      "name": "Media Generations",
+      "endpoint": "POST /v1/media/generate",
+      "upstream_only": false,
+      "platforms": ["openai"]
+    },
+    {
       "id": "image_batches",
       "name": "Image Batches",
       "endpoint": "POST /v1/images/batches",
@@ -718,6 +725,7 @@
         "openai_embeddings",
         "openai_images_generations",
         "openai_images_edits",
+        "openai_media_generate",
         "image_batches",
         "grok_videos_generations",
         "grok_videos_edits",
@@ -763,6 +771,7 @@
         "openai_images_edits": ["openai_responses"],
         "openai_images_generations": ["openai_responses"],
         "openai_live": [],
+        "openai_media_generate": [],
         "openai_responses": [
           "openai_chat_completions",
           "anthropic_messages",

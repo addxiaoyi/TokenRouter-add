@@ -219,3 +219,22 @@ func (s *OpenAIRequests) ImagesURL(provider *gatewayprovider.ExecutionProvider, 
 
 	return targetURL, nil
 }
+
+// MediaGenerateURL selects the async media task target for the provider. The
+// default is the OpenAI media endpoint; a configured provider base is
+// validated and combined with the /v1/media/generate path, so providers such
+// as LK888 that serve media only on their own media endpoint receive the
+// request there. Validation failures are returned with base-URL context.
+func (s *OpenAIRequests) MediaGenerateURL(provider *gatewayprovider.ExecutionProvider) (string, error) {
+	targetURL := openAIMediaGenerateURL
+	baseURL := gatewayprovider.ExecutionProtocolTarget(provider).BaseURL()
+	if baseURL != "" {
+		validatedURL, err := s.ValidateBaseURL(baseURL)
+		if err != nil {
+			return "", err
+		}
+		targetURL = httpclient.BuildOpenAIEndpointURL(validatedURL, upstream.OpenAIMediaGenerateEndpoint)
+	}
+
+	return targetURL, nil
+}

@@ -707,6 +707,7 @@
   "POST /v1/images/edits",
   "POST /v1/images/generations",
   "POST /v1/live",
+  "POST /v1/media/generate",
   "POST /v1/messages",
   "POST /v1/messages/count_tokens",
   "POST /v1/responses",

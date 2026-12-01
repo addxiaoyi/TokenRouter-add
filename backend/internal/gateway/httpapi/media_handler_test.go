@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"errors"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,6 +90,58 @@ func TestImagesHTTPValidatesMappedModelBeforeFeatureDenial(t *testing.T) {
 	NewMediaHandler(p).Images(c)
 	require.Equal(t, 403, rec.Code)
 	require.Equal(t, []string{"auth", "plan", "denied"}, p.steps)
+}
+
+// TestMediaGenerateHTTPAuthenticationDoesNotReadBody invokes unauthenticated
+// media generation with an unreadable body. The expected authentication
+// response arrives before any read of the failing request body.
+func TestMediaGenerateHTTPAuthenticationDoesNotReadBody(t *testing.T) {
+	p := &mediaHTTPProbe{t: t}
+	body := &unreadableMediaBody{}
+	c, rec := mediaHTTPContext(http.MethodPost, "/v1/media/generate", nil)
+	c.Request.Body = body
+	NewMediaHandler(p).MediaGenerate(c)
+	require.Equal(t, 401, rec.Code)
+	require.Zero(t, body.reads)
+}
+
+// TestMediaGenerateHTTPValidatesMappedModelBeforeFeatureDenial supplies a
+// media alias with a group mapping while media permission is absent. The
+// recorded call order plans routing before presenting feature denial.
+func TestMediaGenerateHTTPValidatesMappedModelBeforeFeatureDenial(t *testing.T) {
+	p := &mediaHTTPProbe{t: t, access: &MediaAccess{ID: 2}, mapping: routing.GroupMappingResult{Mapped: true, MappedModel: "banana-2"}}
+	c, rec := mediaHTTPContext(http.MethodPost, "/v1/media/generate", strings.NewReader(`{"model":"alias","prompt":"cat"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	NewMediaHandler(p).MediaGenerate(c)
+	require.Equal(t, 403, rec.Code)
+	require.Equal(t, []string{"auth", "plan", "denied"}, p.steps)
+}
+
+// TestMediaGenerateHTTPRequiresExplicitModelAndJSONBody submits a model-free
+// JSON body and a multipart body to the media endpoint. Both fail with a
+// client error before routing or funding can start work that would later
+// fail provider selection or model rewriting.
+func TestMediaGenerateHTTPRequiresExplicitModelAndJSONBody(t *testing.T) {
+	p := &mediaHTTPProbe{t: t, access: &MediaAccess{ID: 2, ImagesAllowed: true}}
+	c, rec := mediaHTTPContext(http.MethodPost, "/v1/media/generate", strings.NewReader(`{"prompt":"cat"}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	NewMediaHandler(p).MediaGenerate(c)
+	require.Equal(t, 400, rec.Code)
+	require.Contains(t, rec.Body.String(), "requires a model")
+	require.Equal(t, []string{"auth"}, p.steps)
+
+	var multipartBody bytes.Buffer
+	writer := multipart.NewWriter(&multipartBody)
+	require.NoError(t, writer.WriteField("model", "vo3.1"))
+	require.NoError(t, writer.WriteField("prompt", "cat"))
+	require.NoError(t, writer.Close())
+	p = &mediaHTTPProbe{t: t, access: &MediaAccess{ID: 2, ImagesAllowed: true}}
+	c, rec = mediaHTTPContext(http.MethodPost, "/v1/media/generate", &multipartBody)
+	c.Request.Header.Set("Content-Type", writer.FormDataContentType())
+	NewMediaHandler(p).MediaGenerate(c)
+	require.Equal(t, 400, rec.Code)
+	require.Contains(t, rec.Body.String(), "JSON bodies only")
+	require.Equal(t, []string{"auth"}, p.steps)
 }
 
 // TestGrokVideoLookupSkipsBodyAndRequiresTaskID invokes video status with a

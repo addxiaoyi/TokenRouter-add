@@ -53,7 +53,11 @@ type generationRequestAdapter struct {
 	// grok restricts explicit Grok entry selection. Ordinary Images instead use
 	// SelectImages, and usesGrok reads each current target to select execution.
 	grok bool
-	h    *Runtime // shared application media bindings
+	// mediaGenerate selects the async media task entry. It shares Images
+	// provider selection and completion, but forwards to the provider's
+	// /v1/media/generate endpoint instead of /v1/images/generations.
+	mediaGenerate bool
+	h             *Runtime // shared application media bindings
 	// c, apiKey, subject and subscription retain authenticated request state.
 	// Completion captures their recording values before enqueueing, so asynchronous
 	// work does not read the Gin context or these request-local pointers.
@@ -200,7 +204,14 @@ func (p *generationRequestAdapter) ForwardGeneration(ctx context.Context, _ gate
 		match := p.h.bindings.Common.Forward.MatchOpenAITLSFingerprintRouterForRequest(p.c, provider)
 		err = p.h.bindings.Common.Forward.EnforceOpenAIClientPolicyForRequest(ctx, p.c, provider, body, match)
 		if err == nil {
-			result, err = p.h.bindings.Platform.Images(ctx, p.c, provider, body, p.parsed, p.routingModel, match)
+			if p.mediaGenerate {
+				// Media task requests share Images selection and client policy,
+				// but the exchange targets the provider's media endpoint and
+				// returns its task response verbatim instead of an Images payload.
+				result, err = p.h.bindings.Platform.MediaGenerate(ctx, p.c, provider, body, p.parsed, p.routingModel, match)
+			} else {
+				result, err = p.h.bindings.Platform.Images(ctx, p.c, provider, body, p.parsed, p.routingModel, match)
+			}
 		}
 	}
 	after := gatewayhttp.HeartbeatAdjustedWrittenSize(p.c)

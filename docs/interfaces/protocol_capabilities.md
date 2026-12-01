@@ -5,7 +5,7 @@
 <a id="protocol_catalog"></a>
 ## 能力目录
 
-25 项能力目录只在后端 `routing/capability.ProtocolCatalog` 维护。管理员接口 `GET /api/v1/admin/protocol-capabilities` 返回 `protocols`、`providers`、`groups` 和 `auxiliary_operations`：
+26 项能力目录只在后端 `routing/capability.ProtocolCatalog` 维护。管理员接口 `GET /api/v1/admin/protocol-capabilities` 返回 `protocols`、`providers`、`groups` 和 `auxiliary_operations`：
 
 - `providers`：按平台、类型和认证方式列出原生协议选项。
 - `groups`：单元素数组，包含一个不带 `platform` 的通用 profile，列出所有分组可用入口、默认集合、转换目标和默认映射。`defaults` 只含 Messages、Responses、Chat 三个文本入口，`default_fallbacks` 为 `{}`。
@@ -18,7 +18,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 - 路由校验与稳定性：路由层只规范化别名前缀，各文本入口按原生错误格式和动作校验，Compact 在 Responses 子路径校验后检查。内部路由元数据不出现在管理员 API 响应中，协议 ID、JSON 字段和持久化格式保持稳定。
 - 前端加载状态：表单共用目录的加载、错误和重试状态。创建分组时，默认准入集合和转换映射在目录加载完成后一起初始化；编辑时回显值和管理员明确清空的集合在加载完成后保持原样。目录不可用时禁止提交分组，任一协议选择器重试成功后共享状态恢复。目录测试在普通运行中核对前端 JSON 夹具与 `ProtocolID` 联合类型；表单测试按需准备目录，不依赖全局预热。
 
-### 客户端协议控制项（22 项）
+### 客户端协议控制项（23 项）
 
 | ID | 界面名称 | 主要入口 | 候选提供商的适配器范围 |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 | `openai_embeddings` | Embeddings | `POST /v1/embeddings` | OpenAI |
 | `openai_images_generations` | Images 图片生成 | `POST /v1/images/generations` | OpenAI、Grok |
 | `openai_images_edits` | Images 图片编辑 | `POST /v1/images/edits` | OpenAI、Grok |
+| `openai_media_generate` | 媒体任务生成 | `POST /v1/media/generate` | OpenAI |
 | `image_batches` | 批量图片作业 | `POST /v1/images/batches` | Gemini，包括 Vertex Service Account |
 | `grok_videos_generations` | 视频生成 | `POST /v1/videos/generations` | Grok |
 | `grok_videos_edits` | 视频编辑 | `POST /v1/videos/edits` | Grok |
@@ -51,7 +52,7 @@ Responses WebSocket 的客户端许可在分组协议控制中设置，提供商
 
 ### 上游专用协议（3 项）
 
-以下三项仅出现在提供商原生支持集合中，无公共客户端 URL，与上述 22 项合计组成 25 项能力目录：
+以下三项仅出现在提供商原生支持集合中，无公共客户端 URL，与上述 23 项合计组成 26 项能力目录：
 
 | ID | 界面名称 | 实际的上游接口 | 适用的提供商 |
 | --- | --- | --- | --- |

@@ -35,10 +35,12 @@ import (
 	gatewaytestkit "github.com/TokenFlux/TokenRouter/internal/gateway/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
+	"github.com/TokenFlux/TokenRouter/internal/modelcatalog"
 	"github.com/TokenFlux/TokenRouter/internal/moderation"
 	"github.com/TokenFlux/TokenRouter/internal/ops"
 	"github.com/TokenFlux/TokenRouter/internal/protocol/openai"
 	providerimages "github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/provider/modelrules"
 	provideradapter "github.com/TokenFlux/TokenRouter/internal/provider/provider"
 	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 	settingscore "github.com/TokenFlux/TokenRouter/internal/settings"
@@ -3768,4 +3770,30 @@ func TestForwardImagesGIFBothCredentials(t *testing.T) {
 			require.Len(t, transport.requests, 1)
 		})
 	}
+}
+
+// TestExtractMediaGenerateTaskID reads nested numeric, flat string and missing
+// task identifiers. LK888 nests a numeric task_id under data, while other
+// providers may return a flat string; both shapes identify the created task,
+// and a missing identifier leaves billing to the 2xx acceptance.
+func TestExtractMediaGenerateTaskID(t *testing.T) {
+	require.Equal(t, "250640011", extractMediaGenerateTaskID([]byte(`{"code":200,"data":{"task_id":250640011,"task_ids":[250640011]},"msg":"任务创建成功"}`)))
+	require.Equal(t, "task-abc", extractMediaGenerateTaskID([]byte(`{"task_id":"task-abc"}`)))
+	require.Equal(t, "", extractMediaGenerateTaskID([]byte(`{"code":200,"data":{}}`)))
+	require.Equal(t, "", extractMediaGenerateTaskID([]byte(`{}`)))
+}
+
+// TestMediaOutputIsVideo compares video, image-only and missing capability
+// evidence. Video output selects the video billing unit even when image
+// output is also declared, while image-only and missing evidence default to
+// the image unit.
+func TestMediaOutputIsVideo(t *testing.T) {
+	video := &gatewayprovider.ExecutionProvider{Capabilities: &modelrules.Resolution{Attributes: modelcatalog.Attributes{OutputModalities: &[]string{"text", "video"}}}}
+	require.True(t, mediaOutputIsVideo(video))
+	mixed := &gatewayprovider.ExecutionProvider{Capabilities: &modelrules.Resolution{Attributes: modelcatalog.Attributes{OutputModalities: &[]string{"image", "video"}}}}
+	require.True(t, mediaOutputIsVideo(mixed))
+	image := &gatewayprovider.ExecutionProvider{Capabilities: &modelrules.Resolution{Attributes: modelcatalog.Attributes{OutputModalities: &[]string{"text", "image"}}}}
+	require.False(t, mediaOutputIsVideo(image))
+	require.False(t, mediaOutputIsVideo(&gatewayprovider.ExecutionProvider{}))
+	require.False(t, mediaOutputIsVideo(nil))
 }

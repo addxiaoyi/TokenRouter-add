@@ -35,6 +35,8 @@ func TestNormalizeInboundEndpoint(t *testing.T) {
 		{"/v1/responses/compact/detail", EndpointResponsesCompact},
 		{"/v1/images/generations", EndpointImagesGenerations},
 		{"/v1/images/edits", EndpointImagesEdits},
+		{"/v1/media/generate", EndpointMediaGenerate},
+		{"/openai/v1/media/generate", EndpointMediaGenerate},
 		{"/v1/videos/generations", EndpointVideosGenerations},
 		{"/v1/videos/edits", EndpointVideosEdits},
 		{"/v1/videos/extensions", EndpointVideosExtensions},

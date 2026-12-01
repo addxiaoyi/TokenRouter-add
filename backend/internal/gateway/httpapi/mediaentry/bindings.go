@@ -56,6 +56,10 @@ type PlatformPorts struct {
 	SelectImages func(context.Context, *int64, string, string, map[int64]struct{}, provider.OpenAIImagesCapability) (*gatewayadapter.SelectionResult, scheduler.PlatformDecision, error)
 	// selected-provider image request execution
 	Images func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, []byte, *media.ImageRequest, string, ...egress.TLSFingerprintRouterMatchResult) (*forward.OpenAIResult, error)
+	// selected-provider async media task execution; same arguments as Images,
+	// but the exchange targets the provider's /v1/media/generate endpoint
+	// and returns the upstream task response verbatim
+	MediaGenerate func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, []byte, *media.ImageRequest, string, ...egress.TLSFingerprintRouterMatchResult) (*forward.OpenAIResult, error)
 	// selected-provider Grok media execution
 	GrokMedia func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, grok.GrokMediaEndpoint, string, []byte, string) (*forward.OpenAIResult, error)
 	// selected-provider Embeddings request execution

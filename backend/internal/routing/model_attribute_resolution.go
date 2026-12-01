@@ -344,6 +344,25 @@ func RequireImageOutput(attributes modelcatalog.Attributes) error {
 	return nil
 }
 
+// RequireMediaOutput validates declared image or video output before a media
+// task operation. A media task can produce either modality, so a model that
+// declares at least one is accepted; missing declarations and explicit
+// rejection of both use the same local error separation as RequireImageOutput,
+// letting callers distinguish incomplete configuration from a known
+// unsupported route. Callers read the same attributes afterwards to decide
+// whether the created task bills as one image or one video unit.
+func RequireMediaOutput(attributes modelcatalog.Attributes) error {
+	image := attributes.OutputSupport("image")
+	video := attributes.OutputSupport("video")
+	if image == nil && video == nil {
+		return apperror.BadRequest("MODEL_CAPABILITY_UNKNOWN", "media output capability is unknown; configure model attributes before requesting media generation")
+	}
+	if (image == nil || !*image) && (video == nil || !*video) {
+		return apperror.BadRequest("MODEL_CAPABILITY_UNSUPPORTED", "the selected model route does not support image or video output")
+	}
+	return nil
+}
+
 // Unavailable reports whether the session retains any group profile loading or
 // copying error. A nil session returns false, and the mutex provides a
 // consistent inspection while route resolution continues.

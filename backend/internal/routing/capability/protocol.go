@@ -40,6 +40,8 @@ const (
 	ProtocolImagesGenerations = protocol.ProtocolImagesGenerations
 	// image editing entry identity.
 	ProtocolImagesEdits = protocol.ProtocolImagesEdits
+	// async media task generation entry identity.
+	ProtocolMediaGenerate = protocol.ProtocolMediaGenerate
 	// batch image job entry.
 	ProtocolImageBatches = protocol.ProtocolImageBatches
 	// video generation entry identity.
@@ -111,6 +113,7 @@ func buildProtocolCatalog() []Protocol {
 		{ID: ProtocolEmbeddings, Name: "Embeddings", Platforms: openai},
 		{ID: ProtocolImagesGenerations, Name: "Images Generations", Platforms: both},
 		{ID: ProtocolImagesEdits, Name: "Images Edits", Platforms: both},
+		{ID: ProtocolMediaGenerate, Name: "Media Generations", Platforms: openai},
 		{ID: ProtocolImageBatches, Name: "Image Batches", Platforms: []string{PlatformGemini}},
 		{ID: ProtocolVideosGenerations, Name: "Video Generations", Platforms: grok},
 		{ID: ProtocolVideosEdits, Name: "Video Edits", Platforms: grok},
