@@ -157,6 +157,32 @@ func TestConfigPricingTimeRoundTrip(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
+// TestBatchLoadIntervalsNullTierLabel loads one interval row whose tier label
+// is SQL null. It checks the label decodes as an empty string instead of
+// failing the whole interval load.
+func TestBatchLoadIntervalsNullTierLabel(t *testing.T) {
+	repo, mock := newConfigPricingTimeRepo(t)
+	mock.ExpectQuery(`(?s)SELECT id, pricing_id, min_tokens, max_tokens, tier_label,.*FROM pricing_config_pricing_intervals.*`).
+		WithArgs(sqlmock.AnyArg()).
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "pricing_id", "min_tokens", "max_tokens", "tier_label",
+			"input_price", "output_price", "cache_write_price", "cache_write_5m_price", "cache_write_1h_price", "cache_write_30m_price", "cache_write_12h_price", "cache_read_price",
+			"input_multiplier", "output_multiplier", "cache_write_multiplier", "cache_read_multiplier",
+			"per_request_price", "sort_order", "created_at", "updated_at",
+		}).AddRow(
+			int64(60), int64(8520), 200000, nil, nil,
+			nil, nil, nil, nil, nil, nil, nil, nil,
+			nil, nil, nil, nil,
+			nil, 0, time.Time{}, time.Time{},
+		))
+
+	intervalMap, err := repo.batchLoadIntervals(context.Background(), []int64{8520})
+	require.NoError(t, err)
+	require.Len(t, intervalMap[int64(8520)], 1)
+	require.Equal(t, "", intervalMap[int64(8520)][0].TierLabel)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
 // TestConfigPricingTimeCreateWritesJSON creates a price with a timezone and
 // daily multiplier while leaving billing mode empty. SQL expectations require
 // the token default and the exact time-pricing JSON argument.

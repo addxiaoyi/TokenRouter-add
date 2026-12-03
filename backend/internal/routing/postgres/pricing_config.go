@@ -138,6 +138,7 @@ func (r *PricingConfigStore) Create(ctx context.Context, pricingConfig *routing.
 // share a transaction snapshot.
 func (r *PricingConfigStore) GetByID(ctx context.Context, id int64) (*routing.PricingConfig, error) {
 	ch := &routing.PricingConfig{}
+	var description, billingModelSource sql.NullString
 
 	err := r.db.QueryRowContext(ctx,
 		`SELECT id, name, description, status, billing_model_source,
@@ -148,7 +149,7 @@ func (r *PricingConfigStore) GetByID(ctx context.Context, id int64) (*routing.Pr
           audio_realtime_price_per_min, audio_tts_price_per_million_chars, audio_stt_price_per_hour,
           created_at, updated_at
 		 FROM pricing_configs WHERE id = $1`, id,
-	).Scan(&ch.ID, &ch.Name, &ch.Description, &ch.Status, &ch.BillingModelSource,
+	).Scan(&ch.ID, &ch.Name, &description, &ch.Status, &billingModelSource,
 		&ch.PeakRateEnabled, &ch.PeakStart, &ch.PeakEnd, &ch.PeakRateMultiplier,
 		&ch.LongContextPricingEnabled, &ch.FreeOpenAIFast,
 		&ch.BatchImageDiscountMultiplier, &ch.BatchImageHoldMultiplier,
@@ -161,6 +162,10 @@ func (r *PricingConfigStore) GetByID(ctx context.Context, id int64) (*routing.Pr
 	if err != nil {
 		return nil, fmt.Errorf("get price configuration: %w", err)
 	}
+	// Stored null descriptions and billing sources decode as empty strings,
+	// matching the domain's empty-means-absent convention.
+	ch.Description = description.String
+	ch.BillingModelSource = billingModelSource.String
 
 	groupIDs, err := r.GetGroupIDs(ctx, id)
 	if err != nil {
@@ -325,8 +330,9 @@ func (r *PricingConfigStore) List(ctx context.Context, params pagination.Paginat
 	var pricingConfigIDs []int64
 	for rows.Next() {
 		var ch routing.PricingConfig
+		var description, billingModelSource sql.NullString
 
-		if err := rows.Scan(&ch.ID, &ch.Name, &ch.Description, &ch.Status, &ch.BillingModelSource,
+		if err := rows.Scan(&ch.ID, &ch.Name, &description, &ch.Status, &billingModelSource,
 			&ch.PeakRateEnabled, &ch.PeakStart, &ch.PeakEnd, &ch.PeakRateMultiplier,
 			&ch.LongContextPricingEnabled, &ch.FreeOpenAIFast,
 			&ch.BatchImageDiscountMultiplier, &ch.BatchImageHoldMultiplier,
@@ -335,6 +341,10 @@ func (r *PricingConfigStore) List(ctx context.Context, params pagination.Paginat
 			&ch.CreatedAt, &ch.UpdatedAt); err != nil {
 			return nil, nil, fmt.Errorf("scan price configuration: %w", err)
 		}
+		// Stored null descriptions and billing sources decode as empty
+		// strings, matching the domain's empty-means-absent convention.
+		ch.Description = description.String
+		ch.BillingModelSource = billingModelSource.String
 
 		pricingConfigs = append(pricingConfigs, ch)
 		pricingConfigIDs = append(pricingConfigIDs, ch.ID)
@@ -412,6 +422,8 @@ func pricingConfigListOrderBy(params pagination.PaginationParams) string {
 // ListAll reads every configuration in ascending ID order with associated
 // groups and both price trees. Empty tables return a nil slice, and any
 // child-read failure discards the result used for service cache building.
+// Null descriptions and billing sources load as empty strings, so one null
+// column cannot discard the whole configuration list.
 func (r *PricingConfigStore) ListAll(ctx context.Context) ([]routing.PricingConfig, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, name, description, status, billing_model_source,
@@ -431,8 +443,9 @@ func (r *PricingConfigStore) ListAll(ctx context.Context) ([]routing.PricingConf
 	var pricingConfigIDs []int64
 	for rows.Next() {
 		var ch routing.PricingConfig
+		var description, billingModelSource sql.NullString
 
-		if err := rows.Scan(&ch.ID, &ch.Name, &ch.Description, &ch.Status, &ch.BillingModelSource,
+		if err := rows.Scan(&ch.ID, &ch.Name, &description, &ch.Status, &billingModelSource,
 			&ch.PeakRateEnabled, &ch.PeakStart, &ch.PeakEnd, &ch.PeakRateMultiplier,
 			&ch.LongContextPricingEnabled, &ch.FreeOpenAIFast,
 			&ch.BatchImageDiscountMultiplier, &ch.BatchImageHoldMultiplier,
@@ -441,6 +454,10 @@ func (r *PricingConfigStore) ListAll(ctx context.Context) ([]routing.PricingConf
 			&ch.CreatedAt, &ch.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan price configuration: %w", err)
 		}
+		// Stored null descriptions and billing sources decode as empty
+		// strings, matching the domain's empty-means-absent convention.
+		ch.Description = description.String
+		ch.BillingModelSource = billingModelSource.String
 
 		pricingConfigs = append(pricingConfigs, ch)
 		pricingConfigIDs = append(pricingConfigIDs, ch.ID)

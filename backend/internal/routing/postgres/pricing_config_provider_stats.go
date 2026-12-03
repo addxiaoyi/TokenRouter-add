@@ -269,7 +269,9 @@ func createProviderStatsIntervalTx(ctx context.Context, tx *sql.Tx, iv *routing.
 
 // batchLoadProviderStatsIntervals reads provider-cost intervals in sort_order
 // and ID order, grouped by price ID. Empty IDs return nil, and prices with no
-// intervals have no entry in the result map.
+// intervals have no entry in the result map. A stored null tier label loads as
+// an empty label, matching the stored empty-string convention for unlabeled
+// intervals, so one null row cannot fail the provider-cost load.
 func (r *PricingConfigStore) batchLoadProviderStatsIntervals(ctx context.Context, pricingIDs []int64) (map[int64][]routing.PricingInterval, error) {
 	if len(pricingIDs) == 0 {
 		return nil, nil
@@ -290,13 +292,17 @@ func (r *PricingConfigStore) batchLoadProviderStatsIntervals(ctx context.Context
 	result := make(map[int64][]routing.PricingInterval)
 	for rows.Next() {
 		var iv routing.PricingInterval
+		var tierLabel sql.NullString
 		if err := rows.Scan(
-			&iv.ID, &iv.PricingID, &iv.MinTokens, &iv.MaxTokens, &iv.TierLabel,
+			&iv.ID, &iv.PricingID, &iv.MinTokens, &iv.MaxTokens, &tierLabel,
 			&iv.InputPrice, &iv.OutputPrice, &iv.CacheWritePrice, &iv.CacheWrite5mPrice, &iv.CacheWrite1hPrice, &iv.CacheWrite30mPrice, &iv.CacheWrite12hPrice, &iv.CacheReadPrice,
 			&iv.PerRequestPrice, &iv.SortOrder, &iv.CreatedAt, &iv.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan provider stats pricing interval: %w", err)
 		}
+		// A stored null tier label decodes as an empty label, matching the
+		// stored empty-string convention for unlabeled intervals.
+		iv.TierLabel = tierLabel.String
 		result[iv.PricingID] = append(result[iv.PricingID], iv)
 	}
 	return result, rows.Err()

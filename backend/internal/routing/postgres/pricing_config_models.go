@@ -184,7 +184,9 @@ func (r *PricingConfigStore) batchLoadModelPricing(ctx context.Context, pricingC
 
 // batchLoadIntervals groups context intervals by price ID in sort-order and ID
 // order. Prices without intervals have no map entry, and query, scan, or
-// iteration errors return no usable interval map.
+// iteration errors return no usable interval map. A stored null tier label
+// loads as an empty label, matching the stored empty-string convention for
+// unlabeled intervals, so one null row cannot fail the whole price load.
 func (r *PricingConfigStore) batchLoadIntervals(ctx context.Context, pricingIDs []int64) (map[int64][]routing.PricingInterval, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, pricing_id, min_tokens, max_tokens, tier_label,
@@ -203,14 +205,18 @@ func (r *PricingConfigStore) batchLoadIntervals(ctx context.Context, pricingIDs 
 	intervalMap := make(map[int64][]routing.PricingInterval, len(pricingIDs))
 	for rows.Next() {
 		var iv routing.PricingInterval
+		var tierLabel sql.NullString
 		if err := rows.Scan(
-			&iv.ID, &iv.PricingID, &iv.MinTokens, &iv.MaxTokens, &iv.TierLabel,
+			&iv.ID, &iv.PricingID, &iv.MinTokens, &iv.MaxTokens, &tierLabel,
 			&iv.InputPrice, &iv.OutputPrice, &iv.CacheWritePrice, &iv.CacheWrite5mPrice, &iv.CacheWrite1hPrice, &iv.CacheWrite30mPrice, &iv.CacheWrite12hPrice, &iv.CacheReadPrice,
 			&iv.InputMultiplier, &iv.OutputMultiplier, &iv.CacheWriteMultiplier, &iv.CacheReadMultiplier,
 			&iv.PerRequestPrice, &iv.SortOrder, &iv.CreatedAt, &iv.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan interval: %w", err)
 		}
+		// A stored null tier label decodes as an empty label, matching the
+		// stored empty-string convention for unlabeled intervals.
+		iv.TierLabel = tierLabel.String
 		intervalMap[iv.PricingID] = append(intervalMap[iv.PricingID], iv)
 	}
 	if err := rows.Err(); err != nil {
