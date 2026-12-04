@@ -1,10 +1,220 @@
-// quality.ts provides Chinese assessment labels and operational explanations.
-// Complete scores describe only the fixed question set; incomplete responses
-// retain a separate status, and administrator controls disclose upstream cost
-// before a test starts.
+// quality.ts provides Chinese assessment, fingerprint, and directory explanations.
+// Capability scores and statistical attribution have separate meanings. Text
+// discloses reference provenance, direct-request costs, and external credential
+// handling before users choose a detector or start an upstream request.
 export default {
-  title: '模型能力检测',
-  description: '查看固定题集的实测结果与历史变化。',
+  title: '模型检测',
+  description: '比对模型指纹、查看能力记录和外部检测工具。',
+  sections: '检测方式',
+  tabs: {
+    fingerprint: '模型指纹',
+    cctest: 'CCTest 检测',
+    directory: '外部工具',
+    assessment: '能力检测',
+  },
+  cctest: {
+    title: 'CCTest 官方 API',
+    description:
+      '使用 CCTest 的 Claude 检测服务，查看协议检查、模型归因与性能结果。此服务由 CCTest 独立提供。',
+    privacy:
+      'CCTest 服务 Key 与待测 Key 分开填写。两者经本站后端发送至固定的 cctest.ai，不写入本站数据库；浏览器仅在当前页面内存保存，断开、切换页签或离开时清除。CCTest 如何保留凭据以其条款为准，建议使用临时限额 Key。',
+    costNotice:
+      '每次新建任务消耗 1 次 CCTest 检测额度，同时会产生待测接口的真实用量费用。读取已有任务不新建检测。',
+    docs: '查看 CCTest 官方文档和账户额度',
+    loginRequired: '请先登录本站，再填写你自己的 CCTest 授权。本站登录与 CCTest 授权相互独立。',
+    login: '登录本站',
+    serviceKey: 'CCTest 服务 API Key',
+    separateAuth:
+      '在 CCTest 账户中申请服务 Key。这里填写的不是本站登录令牌，也不是待测接口的 Key。',
+    targetURL: '待测接口地址',
+    model: '待测 Claude 模型 ID',
+    targetKey: '待测接口 API Key',
+    auditOption: '启用 Token 审计：官方说明会额外消耗约 7 轮对话，增加待测接口费用。',
+    review: '核对费用并检测',
+    submitting: '正在提交，请勿重复操作…',
+    disconnect: '断开并清除凭据',
+    remoteContinues:
+      '暂停查询、断开或离开页面只停止本站操作；CCTest 已受理的任务仍可能执行和计费。',
+    historyChecked: '我已在 CCTest 核对任务记录，允许重新填写并确认',
+    taskID: 'CCTest 任务 ID',
+    keepTask: '请保留任务 ID。刷新或离开会清除本页状态，之后可用相同 CCTest 授权恢复查询。',
+    progress: '检测进度',
+    polling: '正在查询进度；页面隐藏时暂停，返回立即刷新。',
+    paused: '进度查询已暂停。',
+    pause: '暂停查询',
+    resume: '继续查询',
+    recoverTitle: '恢复已有任务',
+    recoverNotice:
+      '填写上方 CCTest 服务 Key 和已知任务 ID 即可。无需待测 Key，不会创建收费检测；若提交结果不明，请先到 CCTest 核对任务记录。',
+    recover: '查询已有任务',
+    confirmTitle: '确认第三方检测与费用',
+    confirmCost:
+      '本次将消耗 1 次 CCTest 检测额度，并调用指定模型产生上游费用。费用由 CCTest 和待测服务各自计算，不从本站另扣检测费。',
+    balanceNotice:
+      '当前接入未提供账户额度查询，本站无法核实 CCTest 余额或预估上游总费用，请先在 CCTest 和待测服务确认额度与价格。',
+    consent:
+      '我授权本站向 CCTest 发送服务 Key、待测地址、模型及待测 Key，并同意本次检测额度和上游费用。',
+    back: '返回修改',
+    confirmSubmit: '确认并提交一次检测',
+    result: 'CCTest 返回结果',
+    resultNotice:
+      '以下判定来自 CCTest，仅作为复核线索。它不是本站或模型厂商的真实性认证，分数也不是真伪概率。',
+    unavailable: '未提供',
+    taskFailed:
+      'CCTest 任务执行失败。请到 CCTest 核对详情与额度；为保护凭据，本页不展示上游原始错误正文。',
+    expected: '声称模型',
+    observed: '响应模型',
+    stream: '流式渠道',
+    nonStream: '非流式渠道',
+    scores: '分项评分',
+    latency: '延迟',
+    ttfb: '首字时间',
+    speed: '输出速度',
+    input: '输入 Token',
+    output: '输出 Token',
+    audit: 'Token 审计汇总',
+    auditNotice:
+      '金额及比例为 CCTest 报告值，不作为本站账单或实际扣款凭证；币种与计算口径请以 CCTest 报告说明为准。',
+    cost: '报告消耗',
+    baseline: '参考消耗',
+    ratio: '消耗比率',
+    cache: '缓存命中率',
+    statuses: { pending: '等待检测', running: '检测中', done: '检测完成', error: '检测失败' },
+    verdicts: {
+      official: 'CCTest 判定：官方特征',
+      official_flawed: 'CCTest 判定：官方特征存在缺项',
+      unofficial: 'CCTest 判定：非官方',
+      reversed: 'CCTest 判定：逆向渠道',
+      not_claude: 'CCTest 判定：非 Claude',
+      unknown: 'CCTest 未提供已知判定',
+    },
+    checks: {
+      tag_check: '模型标签',
+      stream_structure: '流式结构',
+      non_stream: '非流式响应',
+      websearch: '网页搜索',
+      signature_proto: '签名协议',
+      output_config: '输出配置',
+      server_tool: '服务端工具',
+      knowledge: '知识检查',
+      model_attribution: '模型归因',
+      doc_recognition: '文档识别',
+      image_recognition: '图片识别',
+    },
+    errors: {
+      CCTEST_INVALID_INPUT: '请核对独立服务 Key、HTTPS 公网地址、待测 Key、模型 ID 和费用确认。',
+      CCTEST_AUTH: 'CCTest 拒绝了服务授权，请在 CCTest 核对 Key 及权限。本站登录不受影响。',
+      CCTEST_QUOTA: 'CCTest 检测额度不足，请到 CCTest 账户核对。',
+      CCTEST_RATE_LIMIT: 'CCTest 当前限流，请稍后手动操作。',
+      CCTEST_REJECTED: 'CCTest 拒绝了请求，请核对参数或任务访问权限。',
+      CCTEST_INVALID_REPORT: 'CCTest 返回了无法识别的任务格式，请稍后重新查询已有任务。',
+      CCTEST_SUBMISSION_UNKNOWN:
+        '未能确认提交结果，CCTest 可能已受理并扣除额度。已停止后续提交，请先在 CCTest 查询任务记录；有任务 ID 时使用恢复查询。',
+      CCTEST_READ_FAILED:
+        '进度读取失败，已暂停查询。保留任务 ID 后继续查询即可，无需重新创建检测。',
+      CCTEST_LOGIN_REQUIRED: '本站登录已失效，请重新登录后使用任务 ID 恢复查询。',
+    },
+  },
+  fingerprint: {
+    title: '三题模型指纹比对',
+    explanation:
+      '分析模型生成整数时的统计偏好，在参考库中查找相近分布。指纹只能提供归因线索，不能单独证明模型真假。',
+    provenance:
+      '引擎采用 MIT 开源 ModelTrace v6。上游说明：GPT 样本来自 Codex 订阅，Claude 样本来自第三方 OAIPro。参考标签及采集来源以该项目为准。',
+    license: '来源与授权',
+    mode: '采集方式',
+    manual: '手动粘贴，浏览器本地分析',
+    api: 'API 浏览器直连',
+    reference: '声称型号（参考库标签，可选）',
+    noReference: '未收录或暂不比较声称型号',
+    referenceNotice:
+      '当前参考库有 {count} 个标签，覆盖 GPT / Claude。库外模型、系统提示词、推理强度和混合路由可能影响结论；这些标签并非官方型号认证。',
+    bankBuilt: '参考库构建日期：{time}',
+    regenerate: '生成新三题',
+    instructions:
+      '将每题分别发到同一模型的新对话，保持相同参数，关闭工具和搜索；每题粘贴完整回复。三题数字数量均需与题目一致。手动回答仅在本地分析。',
+    protocol: '接口协议',
+    requestModel: '请求模型 ID',
+    privacy:
+      'Key 仅在当前组件内存中使用，直连你填写的接口，结束或离开时清除。本页不保存 Key、不经本站后端或其他检测站代理。仅支持完整 JSON 回复；跨域失败时可改用手动模式。',
+    cost: '最多顺序发起 3 个真实请求，每次限时 90 秒、请求最多 4096 个输出 token。上游按其价格和推理规则计费；本页不自动重试，取消也可能已产生上游费用。',
+    destination: '实际请求地址：',
+    consent: '我确认此地址和模型，并同意向该接口发送 Key、三条挑战及支付相应上游费用。',
+    request: '直连采集并分析',
+    progress: '已收到 {done} / 3 份回复',
+    working: '正在处理，请保持当前参数。',
+    cancel: '停止本轮',
+    cancelled: '本轮已停止，已收到的回答保留。请求已送达时，上游仍可能计费。',
+    challenge: '第 {number} 题 · {count} 个整数',
+    copy: '复制题目',
+    viewPrompt: '查看完整题目',
+    answer: '第 {number} 题的完整回复',
+    paste: '粘贴模型原始回答，不要自行补齐、删改或生成随机数。',
+    analyze: '本地分析这三份回答',
+    verdicts: {
+      uncertain: '证据不足，拒绝归因',
+      attributed: '参考库归因结果',
+      consistent: '与所选参考标签一致',
+      different: '与所选参考标签不同，建议交叉复核',
+    },
+    resultNotice:
+      '权重由此算法和参考库计算，并非真伪准确率。相近版本可能混淆，第三方基准也可能存在偏差。请结合独立复测、协议证据和供应商记录判断。',
+    unknown: '库外模型权重：{value}',
+    candidates: '最相近的 5 个参考标签及算法权重',
+    errors: {
+      engineFailed: '本地引擎或参考库加载失败，请重试生成三题。',
+      engineTimeout: '本地分析超时，请重试。',
+      incompleteSamples: '证据不足：请保证三题均为完整整数序列，数字数量与各题要求完全一致。',
+      duplicateSamples: '三份回答包含重复序列，请分别采集三题的独立回复。',
+      invalidEndpoint:
+        '请填写 HTTPS 接口地址（本机可用 HTTP），并移除 URL 中的账号、查询参数和片段。',
+      missingConfig: '请填写 API Key 与请求模型 ID。',
+      invalidReply: '接口未返回可用的完整 JSON 文本回复，本轮无法判断模型身份。',
+      incompleteReply: '接口返回截断、拒答或非文本结果，本轮无法判断模型身份。',
+      requestTimeout: '接口响应超过 90 秒，已停止本轮。此超时不代表模型为假。',
+      networkFailed:
+        '浏览器无法直连接口，可能是 CORS、网络或重定向限制。可改用手动模式；此错误不代表模型为假。',
+      http: '上游接口返回 HTTP {status}，已停止本轮。请核对额度、权限或限流后再测。',
+    },
+    directory: {
+      title: '外部工具目录 · {count} 个入口',
+      notice:
+        '收录范围为本次检索，持续变化的网站无法保证穷尽。以下是外链及源码入口；本站的自动采集使用上方直连功能，不会把 Key 群发给这些网站。',
+      disclosure:
+        '核对日期：2026-12-04。“已读原站说明”仅表示核对过站方自述，不代表准确率或隐私审计。“目录线索”尚需核对原站条款、费用及接口。多个网站可能共用同一引擎，结论不能当成独立投票。',
+      source: '查看补充检索目录 GetTokens365',
+      search: '搜索网站、工具或域名',
+      filter: '筛选接入方式',
+      empty: '没有匹配的工具。',
+      visit: '打开网站或源码',
+      apiDocs: 'API 文档',
+      modes: {
+        all: '全部入口',
+        manual: '支持手动比对',
+        direct: '浏览器直连',
+        hosted: '站方服务端检测',
+        source: '开源项目',
+        listed: '目录线索，方式待核对',
+      },
+      reviews: {
+        primary: '已读原站说明',
+        directory: '来自检索目录，原站能力待核对',
+        search: '来自搜索结果，原站详情待核对',
+      },
+      notes: {
+        accessLimited:
+          '原站访问触发防护，当前无法核实接口、费用或隐私规则。此入口尚未接入自动调用。',
+        reference: '本站已自托管其引擎与参考库，MIT 授权；统计归因保留库外拒绝。',
+        paidApi:
+          '正式付费 API 已接入 CCTest 检测页签。需要独立服务 Key、检测额度和逐次费用确认，待测 Key 会经本站发送给 CCTest。',
+        thirdPartyKey:
+          '自动模式可能把待测 Key 交给该站服务端或代理；请核对隐私条款，优先使用临时限额 Key。',
+        retainedKey:
+          '目录提示该工具会将 URL 和 Key 保存到数据库供排障。使用前请到原站确认保留规则。',
+        localOnly: '原站说明支持手动或浏览器直连，跨域失败时改用手动模式。',
+      },
+    },
+  },
   explanation:
     '8 道固定题目覆盖计算、逻辑、代码和指令遵循。分数仅代表这组题目的表现；网络错误或截断回复不算答错，未完成整套检测不生成分数。',
   search: '搜索模型或公开名称',

@@ -97,6 +97,9 @@ func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 ) authRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity) {
 		v1.GET("/model-quality", security.Panel.PublicIP(), eQuality.List)
+		// Third-party keys stay out of mutation audit bodies; JWT and panel
+		// admission still apply before the fixed-origin CCTest relay receives them.
+		qualityhttp.RegisterCCTest(v1.Group("/model-quality/cctest", security.JWT, security.BackendUser, security.Panel.Global()))
 		guards := identityhttp.AuthRouteMiddleware{JWT: security.JWT, Audit: security.Audit, BackendAuth: security.BackendAuth, BackendUser: security.BackendUser, Panel: security.Panel.Global(), Limit: func(key string, n int, window time.Duration) gin.HandlerFunc {
 			return security.AuthLimiter.LimitWithOptions(key, n, window, servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose})
 		}}

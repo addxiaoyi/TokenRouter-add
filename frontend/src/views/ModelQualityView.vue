@@ -7,6 +7,9 @@ import AppHeader from '@/components/layout/AppHeader.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import ModelFingerprintPanel from './model-quality/ModelFingerprintPanel.vue'
+import FingerprintDirectory from './model-quality/FingerprintDirectory.vue'
+import CCTestPanel from './model-quality/CCTestPanel.vue'
 import { useAuthStore } from '@/stores'
 import {
   listQuality,
@@ -17,10 +20,11 @@ import {
   type QualityTarget,
 } from '@/api/modelQuality'
 
-// ModelQualityView.vue presents fixed-suite model assessments and administrator
-// execution progress. Public visitors see sanitized outcomes without provider
-// identity or raw answers. Administration offers explicit paid test submission
-// and recovers active jobs from the server after a page reload.
+// ModelQualityView.vue presents local model fingerprints, external tool links,
+// paid CCTest reports, and fixed-suite administrator assessments as separate panels. Public visitors
+// see sanitized capability outcomes without provider identity or raw answers.
+// Fingerprint answers and temporary API credentials stay inside their own panel;
+// administration recovers server-owned capability jobs after a page reload.
 //
 // One polling timer follows a running job and is cleared on unmount. Account or
 // route changes invalidate outstanding requests before replacing private target
@@ -33,6 +37,9 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const route = useRoute()
 const admin = computed(() => route.meta.requiresAdmin === true)
+// The administrator view keeps its assessment workflow; public visitors start with local fingerprint analysis and can browse the other panels.
+const panel = ref(admin.value ? 'assessment' : 'fingerprint')
+const panels = ['fingerprint', 'cctest', 'directory', 'assessment']
 const reports = ref<QualityReport[]>([])
 const targets = ref<QualityTarget[]>([])
 const providerID = ref<number | null>(null)
@@ -190,112 +197,138 @@ onBeforeUnmount(() => {
         ><h1 class="page-title">{{ t('quality.title') }}</h1
         ><p class="page-description">{{ t('quality.description') }}</p></div
       >
-      <div class="card space-y-3 p-5"
-        ><p class="text-sm leading-6 text-gray-500">{{ t('quality.explanation') }}</p
-        ><div class="flex flex-wrap items-center gap-3"
-          ><label class="min-w-0 flex-1"
-            ><span class="sr-only">{{ t('quality.search') }}</span
-            ><input
-              v-model="search"
-              class="input w-full"
-              :placeholder="t('quality.search')" /></label
-          ><button class="btn btn-secondary" :disabled="loading" @click="load"
-            ><Icon name="refresh" size="sm" />{{ t('quality.refresh') }}</button
-          ><RouterLink
-            v-if="auth.user?.role === 'admin' && !admin"
-            class="btn btn-primary"
-            to="/admin/model-quality"
-            >{{ t('quality.manage') }}</RouterLink
-          ></div
-        ></div
-      >
-      <p v-if="error" role="alert" class="card p-4 text-sm text-red-600 dark:text-red-400">{{
-        error
-      }}</p>
-      <form v-if="admin" class="card space-y-4 p-5" @submit.prevent="start"
-        ><h2 class="font-semibold">{{ t('quality.newTest') }}</h2
-        ><div class="grid grid-cols-1 gap-4 lg:grid-cols-2"
-          ><label class="min-w-0 space-y-2"
-            ><span class="text-sm">{{ t('quality.provider') }}</span
-            ><Select
-              v-model="providerID"
-              :options="providerOptions"
-              searchable
-              :disabled="busy || loading" /></label
-          ><label class="min-w-0 space-y-2"
-            ><span class="text-sm">{{ t('quality.model') }}</span
-            ><Select
-              v-model="model"
-              :options="modelOptions"
-              searchable
-              :disabled="busy || loading" /></label></div
-        ><label class="block space-y-2"
-          ><span class="text-sm">{{ t('quality.label') }}</span
-          ><input
-            v-model="label"
-            class="input w-full"
-            maxlength="80"
-            :placeholder="model"
-            :disabled="busy" /></label
-        ><p class="text-xs leading-6 text-gray-500">{{ t('quality.costNotice') }}</p
-        ><p v-if="!loading && !targets.length" class="text-sm text-gray-500">{{
-          t('quality.noTargets')
-        }}</p
-        ><button
-          class="btn btn-primary"
-          :disabled="
-            busy || loading || !model || (!!active && ['queued', 'running'].includes(active.status))
-          "
-          >{{ busy ? t('quality.starting') : t('quality.start') }}</button
-        ></form
-      >
-      <section v-if="active" class="card space-y-3 p-5" aria-live="polite"
-        ><div class="flex flex-wrap justify-between gap-3"
-          ><h2 class="font-semibold">{{ active.label }}</h2
-          ><span class="text-sm">{{ t(`quality.${active.status}`) }}</span></div
-        ><progress class="w-full" :value="active.probes.length" :max="active.total" /><p
-          class="text-sm text-gray-500"
-          >{{ t('quality.progress', { done: active.probes.length, total: active.total }) }}</p
-        ><button class="btn btn-secondary" type="button" @click="selected = active">{{
-          t('quality.details')
-        }}</button></section
-      >
-      <div v-if="loading" role="status" class="card p-10 text-center text-sm text-gray-500">{{
-        t('common.loading')
-      }}</div>
-      <div v-else-if="!visible.length" class="card p-12 text-center text-sm text-gray-500">{{
-        t('quality.empty')
-      }}</div>
-      <div v-else class="space-y-3"
-        ><article
-          v-for="report in visible"
-          :key="report.id"
-          class="card flex flex-wrap items-center justify-between gap-5 p-5"
-          ><div class="min-w-0 flex-1"
-            ><h2 class="break-words font-semibold">{{ report.label }}</h2
-            ><p class="mt-1 break-words text-xs text-gray-500"
-              >{{ report.model }} · {{ report.suite_version }}</p
-            ><p class="mt-2 text-xs text-gray-500">{{
-              new Date(report.checked_at).toLocaleString()
-            }}</p></div
-          ><div class="text-right"
-            ><p class="text-2xl font-semibold tabular-nums">{{
-              report.score == null ? '—' : `${report.score}/100`
-            }}</p
-            ><p class="mt-1 text-xs text-gray-500">{{ t(`quality.${report.status}`) }}</p
-            ><p v-if="report.delta != null" class="mt-1 text-xs">{{
-              t('quality.delta', { value: report.delta > 0 ? `+${report.delta}` : report.delta })
-            }}</p
-            ><p
-              v-if="report.signal === 'retest_needed'"
-              class="mt-1 text-xs text-amber-600 dark:text-amber-400"
-              >{{ t('quality.retest') }}</p
+      <nav class="tabs flex-wrap" :aria-label="t('quality.sections')">
+        <button
+          v-for="entry in panels"
+          :key="entry"
+          type="button"
+          class="tab"
+          :class="{ 'tab-active': panel === entry }"
+          :aria-pressed="panel === entry"
+          @click="panel = entry"
+          >{{ t(`quality.tabs.${entry}`) }}</button
+        >
+      </nav>
+      <ModelFingerprintPanel
+        v-if="panel === 'fingerprint'"
+        :key="`${route.path}:${auth.user?.id ?? 'public'}`"
+      />
+      <FingerprintDirectory v-else-if="panel === 'directory'" />
+      <CCTestPanel
+        v-else-if="panel === 'cctest'"
+        :key="`${route.path}:${auth.user?.id ?? 'public'}`"
+      />
+      <template v-else>
+        <div class="card space-y-3 p-5"
+          ><p class="text-sm leading-6 text-gray-500">{{ t('quality.explanation') }}</p
+          ><div class="flex flex-wrap items-center gap-3"
+            ><label class="min-w-0 flex-1"
+              ><span class="sr-only">{{ t('quality.search') }}</span
+              ><input
+                v-model="search"
+                class="input w-full"
+                :placeholder="t('quality.search')" /></label
+            ><button class="btn btn-secondary" :disabled="loading" @click="load"
+              ><Icon name="refresh" size="sm" />{{ t('quality.refresh') }}</button
+            ><RouterLink
+              v-if="auth.user?.role === 'admin' && !admin"
+              class="btn btn-primary"
+              to="/admin/model-quality"
+              >{{ t('quality.manage') }}</RouterLink
             ></div
-          ><button class="btn btn-secondary" @click="selected = report">{{
+          ></div
+        >
+        <p v-if="error" role="alert" class="card p-4 text-sm text-red-600 dark:text-red-400">{{
+          error
+        }}</p>
+        <form v-if="admin" class="card space-y-4 p-5" @submit.prevent="start"
+          ><h2 class="font-semibold">{{ t('quality.newTest') }}</h2
+          ><div class="grid grid-cols-1 gap-4 lg:grid-cols-2"
+            ><label class="min-w-0 space-y-2"
+              ><span class="text-sm">{{ t('quality.provider') }}</span
+              ><Select
+                v-model="providerID"
+                :options="providerOptions"
+                searchable
+                :disabled="busy || loading" /></label
+            ><label class="min-w-0 space-y-2"
+              ><span class="text-sm">{{ t('quality.model') }}</span
+              ><Select
+                v-model="model"
+                :options="modelOptions"
+                searchable
+                :disabled="busy || loading" /></label></div
+          ><label class="block space-y-2"
+            ><span class="text-sm">{{ t('quality.label') }}</span
+            ><input
+              v-model="label"
+              class="input w-full"
+              maxlength="80"
+              :placeholder="model"
+              :disabled="busy" /></label
+          ><p class="text-xs leading-6 text-gray-500">{{ t('quality.costNotice') }}</p
+          ><p v-if="!loading && !targets.length" class="text-sm text-gray-500">{{
+            t('quality.noTargets')
+          }}</p
+          ><button
+            class="btn btn-primary"
+            :disabled="
+              busy ||
+              loading ||
+              !model ||
+              (!!active && ['queued', 'running'].includes(active.status))
+            "
+            >{{ busy ? t('quality.starting') : t('quality.start') }}</button
+          ></form
+        >
+        <section v-if="active" class="card space-y-3 p-5" aria-live="polite"
+          ><div class="flex flex-wrap justify-between gap-3"
+            ><h2 class="font-semibold">{{ active.label }}</h2
+            ><span class="text-sm">{{ t(`quality.${active.status}`) }}</span></div
+          ><progress class="w-full" :value="active.probes.length" :max="active.total" /><p
+            class="text-sm text-gray-500"
+            >{{ t('quality.progress', { done: active.probes.length, total: active.total }) }}</p
+          ><button class="btn btn-secondary" type="button" @click="selected = active">{{
             t('quality.details')
-          }}</button></article
-        ></div
-      >
+          }}</button></section
+        >
+        <div v-if="loading" role="status" class="card p-10 text-center text-sm text-gray-500">{{
+          t('common.loading')
+        }}</div>
+        <div v-else-if="!visible.length" class="card p-12 text-center text-sm text-gray-500">{{
+          t('quality.empty')
+        }}</div>
+        <div v-else class="space-y-3"
+          ><article
+            v-for="report in visible"
+            :key="report.id"
+            class="card flex flex-wrap items-center justify-between gap-5 p-5"
+            ><div class="min-w-0 flex-1"
+              ><h2 class="break-words font-semibold">{{ report.label }}</h2
+              ><p class="mt-1 break-words text-xs text-gray-500"
+                >{{ report.model }} · {{ report.suite_version }}</p
+              ><p class="mt-2 text-xs text-gray-500">{{
+                new Date(report.checked_at).toLocaleString()
+              }}</p></div
+            ><div class="text-right"
+              ><p class="text-2xl font-semibold tabular-nums">{{
+                report.score == null ? '—' : `${report.score}/100`
+              }}</p
+              ><p class="mt-1 text-xs text-gray-500">{{ t(`quality.${report.status}`) }}</p
+              ><p v-if="report.delta != null" class="mt-1 text-xs">{{
+                t('quality.delta', { value: report.delta > 0 ? `+${report.delta}` : report.delta })
+              }}</p
+              ><p
+                v-if="report.signal === 'retest_needed'"
+                class="mt-1 text-xs text-amber-600 dark:text-amber-400"
+                >{{ t('quality.retest') }}</p
+              ></div
+            ><button class="btn btn-secondary" @click="selected = report">{{
+              t('quality.details')
+            }}</button></article
+          ></div
+        >
+      </template>
     </section>
     <BaseDialog
       :show="!!selected"
