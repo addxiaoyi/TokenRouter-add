@@ -320,6 +320,7 @@ describe('CreateProviderModal OpenAI provider options', () => {
       'openai_embeddings',
       'openai_images_generations',
       'openai_images_edits',
+      'openai_media_generate',
       'openai_responses_websocket',
       'openai_responses_compact',
       'openai_alpha_search',

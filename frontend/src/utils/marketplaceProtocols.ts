@@ -34,6 +34,7 @@ export const MARKETPLACE_PROTOCOLS: readonly MarketplaceProtocol[] = [
   { id: 'openai_embeddings', brand: 'openai', endpoint: 'POST /v1/embeddings' },
   { id: 'openai_images_generations', brand: 'openai', endpoint: 'POST /v1/images/generations' },
   { id: 'openai_images_edits', brand: 'openai', endpoint: 'POST /v1/images/edits' },
+  { id: 'openai_media_generate', brand: 'openai', endpoint: 'POST /v1/media/generate' },
   { id: 'image_batches', brand: 'google', endpoint: 'POST /v1/images/batches' },
   { id: 'grok_videos_generations', brand: 'xai', endpoint: 'POST /v1/videos/generations' },
   { id: 'grok_videos_edits', brand: 'xai', endpoint: 'POST /v1/videos/edits' },
