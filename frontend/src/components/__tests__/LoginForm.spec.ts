@@ -16,7 +16,11 @@ const mockLogin = vi.fn() // test-controlled mock login fixture
 const mockLogin2FA = vi.fn() // test-controlled mock login2fa fixture
 const mockPush = vi.fn() // test-controlled mock push fixture
 
-vi.mock('@/api', () => ({
+vi.mock('@/api/admin/system', () => ({
+  checkUpdates: vi.fn(),
+}))
+
+vi.mock('@/api/auth', () => ({
   authAPI: {
     // login forwards submitted password credentials to the configured
     // authentication mock.
@@ -29,16 +33,11 @@ vi.mock('@/api', () => ({
     register: vi.fn(),
     refreshToken: vi.fn(),
   },
+  // isSMSRegistrationRequired reports whether the mocked login requires SMS registration.
+  isSMSRegistrationRequired: (response: any) => response?.requires_sms_registration === true,
   // isTotp2FARequired returns the fixture result used to select authentication
   // behavior.
   isTotp2FARequired: (response: any) => response?.requires_2fa === true,
-}))
-
-vi.mock('@/api/admin/system', () => ({
-  checkUpdates: vi.fn(),
-}))
-
-vi.mock('@/api/auth', () => ({
   getPublicSettings: vi.fn().mockResolvedValue({}),
 }))
 

@@ -6,6 +6,7 @@
 export default {
   // Common
   common: {
+    login: '登录',
     submitting: '提交中…',
     sending: '发送中…',
     tryAgain: '重试',
@@ -62,6 +63,7 @@ export default {
     more: '更多',
     close: '关闭',
     toggleMenu: '切换菜单',
+    skipToContent: '跳至主要内容',
     userMenu: '用户菜单',
     enabled: '已启用',
     disabled: '已禁用',
@@ -226,6 +228,10 @@ export default {
   },
   // Auth
   auth: {
+    heroTitle: '一个入口，连接主流 AI',
+    gatewayBadge: '统一 AI 网关',
+    lanePrimary: '主路由',
+    laneStandby: '备用',
     welcomeBack: '欢迎回来',
     signInToAccount: '登录您的账户以继续',
     signIn: '登录',
@@ -250,6 +256,8 @@ export default {
     passwordPlaceholder: '请输入密码',
     createPasswordPlaceholder: '创建一个安全的密码',
     passwordHint: '至少 6 个字符',
+    showPassword: '显示密码',
+    hidePassword: '隐藏密码',
     emailRequired: '请输入邮箱',
     invalidEmail: '请输入有效的邮箱地址',
     passwordRequired: '请输入密码',

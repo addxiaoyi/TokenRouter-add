@@ -33,11 +33,17 @@
               autofocus
               autocomplete="email"
               :disabled="authActionDisabled"
+              :aria-invalid="Boolean(errors.email)"
+              :aria-describedby="errors.email ? 'login-email-error' : undefined"
               class="input input-has-icon"
               :class="{ 'input-error': errors.email }"
               :placeholder="t('auth.emailPlaceholder')"
+              @input="errors.email = ''"
             />
           </div>
+          <p v-if="errors.email" id="login-email-error" role="alert" class="input-error-text">
+            {{ errors.email }}
+          </p>
         </div>
 
         <div>
@@ -55,27 +61,30 @@
               required
               autocomplete="current-password"
               :disabled="authActionDisabled"
+              :aria-invalid="Boolean(errors.password)"
+              :aria-describedby="errors.password ? 'login-password-error' : undefined"
               class="input input-has-icon input-has-icon-right"
               :class="{ 'input-error': errors.password }"
               :placeholder="t('auth.passwordPlaceholder')"
+              @input="errors.password = ''"
             />
             <button
               type="button"
               @click="showPassword = !showPassword"
               :disabled="authActionDisabled"
-              class="input-icon-right text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
+              :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
+              :aria-pressed="showPassword"
+              class="input-icon-right input-icon-action cursor-pointer rounded-compact text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-dark-400 dark:hover:text-dark-200"
             >
               <Icon v-if="showPassword" name="eyeOff" size="sm" />
               <Icon v-else name="eye" size="sm" />
             </button>
           </div>
-          <div class="mt-1 flex items-center justify-between">
-            <span></span>
-            <router-link
-              v-if="passwordResetEnabled && !backendModeEnabled"
-              to="/forgot-password"
-              class="text-sm font-medium text-link"
-            >
+          <p v-if="errors.password" id="login-password-error" role="alert" class="input-error-text">
+            {{ errors.password }}
+          </p>
+          <div v-if="passwordResetEnabled && !backendModeEnabled" class="mt-1.5 flex justify-end">
+            <router-link to="/forgot-password" class="text-sm font-medium text-link">
               {{ t('auth.forgotPassword') }}
             </router-link>
           </div>
@@ -124,9 +133,9 @@
             size="sm"
             :animate-on-hover="false"
             v-if="isLoading"
-            class="-ml-1 mr-2 h-4 w-4 animate-spin text-white"
+            class="h-4 w-4 animate-spin"
           />
-          <Icon v-else name="login" size="sm" class="mr-2" />
+          <Icon v-else name="login" size="sm" />
           {{ isLoading ? t('auth.signingIn') : t('auth.signIn') }}
         </button>
       </form>
@@ -134,7 +143,7 @@
       <div v-if="showPasskeyLogin || showOAuthLogin" class="space-y-4">
         <div class="flex items-center gap-3">
           <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
-          <span class="text-xs text-gray-500 dark:text-dark-400">
+          <span class="text-xs text-gray-600 dark:text-dark-300">
             {{ t('auth.oauthOrContinue') }}
           </span>
           <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
@@ -146,7 +155,7 @@
           :disabled="authActionDisabled"
           @click="handlePasskeyLogin"
         >
-          <Icon name="key" size="sm" class="mr-2" />
+          <Icon name="key" size="sm" />
           {{ passkeyLoading ? t('auth.passkeySigningIn') : t('auth.passkeySignIn') }}
         </button>
         <EmailOAuthButtons
@@ -219,7 +228,7 @@
     </div>
 
     <template v-if="!backendModeEnabled" #footer>
-      <p class="text-gray-500 dark:text-dark-400">
+      <p class="text-gray-600 dark:text-dark-300">
         {{ t('auth.dontHaveAccount') }}
         <router-link to="/register" class="font-medium text-link">
           {{ t('auth.signUp') }}

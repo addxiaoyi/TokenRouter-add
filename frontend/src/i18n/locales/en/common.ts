@@ -6,6 +6,7 @@
 export default {
   // Common
   common: {
+    login: 'Log in',
     submitting: 'Submitting…',
     sending: 'Sending…',
     tryAgain: 'Try again',
@@ -62,6 +63,7 @@ export default {
     more: 'More',
     close: 'Close',
     toggleMenu: 'Toggle menu',
+    skipToContent: 'Skip to content',
     userMenu: 'User menu',
     enabled: 'Enabled',
     disabled: 'Disabled',
@@ -226,6 +228,10 @@ export default {
   },
   // Auth
   auth: {
+    heroTitle: 'One API for leading AI models',
+    gatewayBadge: 'Unified AI Gateway',
+    lanePrimary: 'Primary',
+    laneStandby: 'Standby',
     welcomeBack: 'Welcome Back',
     signInToAccount: 'Sign in to your account to continue',
     signIn: 'Sign In',
@@ -251,6 +257,8 @@ export default {
     passwordPlaceholder: 'Enter your password',
     createPasswordPlaceholder: 'Create a strong password',
     passwordHint: 'At least 6 characters',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
     emailRequired: 'Email is required',
     invalidEmail: 'Please enter a valid email address',
     passwordRequired: 'Password is required',

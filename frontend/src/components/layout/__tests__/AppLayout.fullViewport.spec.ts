@@ -12,6 +12,11 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ meta: { hideSidebar: true } }),
 }))
 
+vi.mock('vue-i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('vue-i18n')>()),
+  useI18n: () => ({ t: (key: string) => key }),
+}))
+
 vi.mock('@/stores', () => ({
   useAppStore: () => ({ sidebarCollapsed: false }),
 }))
@@ -122,7 +127,7 @@ describe('AppLayout 全屏视口模式', () => {
     const wrapper = mountLayout(false)
     const shell = wrapper.element
 
-    expect(shell.classList).toContain('min-h-screen')
+    expect(shell.classList).toContain('min-h-dvh')
     expect(shell.classList).not.toContain('fixed')
     expect(document.documentElement.style.overflowY).toBe('')
     expect(document.body.style.overflowY).toBe('')
@@ -131,8 +136,7 @@ describe('AppLayout 全屏视口模式', () => {
   })
 
   // Full and ordinary layouts render the same main-column flex chain. Full viewport mode
-  // must remove padding, while ordinary mode must retain the standard page padding
-  // classes.
+  // must remove padding, while ordinary mode centers reading content within 1440px.
   it('空间分配契约:主区始终 flex-1 flex-col,全屏模式无内边距,普通模式保留标准内边距链', () => {
     const full = mountLayout(true)
     const fullMain = full.element.querySelector('main.app-main')
@@ -147,13 +151,14 @@ describe('AppLayout 全屏视口模式', () => {
     expect(normalMain?.classList).toContain('flex-1')
     expect(normalMain?.classList).toContain('flex-col')
     expect(normalMain?.classList).toContain('px-4')
+    expect(normalMain?.classList).toContain('max-w-[1440px]')
     expect(normalMain?.classList).not.toContain('p-0')
     normal.unmount()
   })
 
   // Desktop fitting is enabled without full viewport mode. Responsive classes must lock
-  // height at lg, retain padding, and leave root scrolling styles unchanged for
-  // document- flow use.
+  // height at lg, retain full-width table padding, and leave root scrolling styles
+  // unchanged for document-flow use.
   it('宽屏锁定模式只在 lg 及以上锁定高度，保留内边距且不改写文档滚动', () => {
     const wrapper = mount(AppLayout, {
       props: { fitViewport: true },
@@ -166,7 +171,7 @@ describe('AppLayout 全屏视口模式', () => {
 
     // Responsive classes retain natural document height below lg and apply viewport
     // locking only when the desktop breakpoint is active.
-    expect(shell.classList).toContain('min-h-screen')
+    expect(shell.classList).toContain('min-h-dvh')
     expect(shell.classList).toContain('lg:h-[100dvh]')
     expect(shell.classList).toContain('lg:overflow-hidden')
     expect(shell.classList).not.toContain('fixed')
@@ -174,6 +179,7 @@ describe('AppLayout 全屏视口模式', () => {
     expect(contentWrapper?.classList).toContain('lg:min-h-0')
     expect(main?.classList).toContain('px-4')
     expect(main?.classList).toContain('lg:min-h-0')
+    expect(main?.classList).not.toContain('max-w-[1440px]')
     expect(document.documentElement.style.overflowY).toBe('')
     expect(document.body.style.overflowY).toBe('')
 

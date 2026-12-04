@@ -66,7 +66,7 @@ describe('Shared control sizing', () => {
         ['inline-flex', 'h-9', 'w-9', 'items-center', 'justify-center', 'rounded-control', 'p-0'],
       ],
       ['.input', ['w-full', 'rounded-control', 'px-3.5', 'py-2', 'text-sm', 'min-h-9']],
-      ['.sidebar-link', ['flex', 'h-8', 'items-center', 'gap-2.5', 'rounded-control', 'py-1']],
+      ['.sidebar-link', ['flex', 'h-9', 'items-center', 'gap-2.5', 'rounded-control', 'py-1.5']],
     ] as const) {
       expect(cssRules(style, selector).flatMap(applyTokens)).toEqual(
         expect.arrayContaining(expected),

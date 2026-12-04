@@ -1,7 +1,7 @@
 <template>
   <header
-    class="site-header fixed top-0 z-header border-b border-black/[0.07] transition-[left] duration-layout dark:border-white/[0.08]"
-    :class="
+    class="site-header fixed top-0 z-header border-b border-black/[0.07] dark:border-white/[0.08]"
+    :class="[
       consoleMode
         ? [
             'left-0 right-0',
@@ -9,351 +9,363 @@
               ? 'lg:left-[var(--sidebar-w-collapsed)]'
               : 'lg:left-[var(--sidebar-w)]',
           ]
-        : 'inset-x-0'
-    "
+        : 'inset-x-0',
+      { 'site-header-scrolled': isScrolled },
+    ]"
   >
     <!--
-      Header padding follows the same breakpoint sequence as the main content so their
-      left and right edges stay aligned.
+      Header outer gutter and inner max-width mirror the active page shell so brand and
+      trailing actions align pixel-for-pixel with the hero, marketplace sheet, or console.
     -->
-    <div class="flex h-[var(--header-h)] items-center justify-between gap-3 px-4 md:px-6 lg:px-8">
-      <!-- Console mode shows mobile drawer toggle + Codex breadcrumb; public mode owns full brand. -->
-      <div class="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
-        <!-- The sidebar toggle stays square at widths where navigation labels begin to show. -->
-        <button
-          v-if="!publicPage && !isCreativeStudio"
-          @click="appStore.toggleMobileSidebar()"
-          class="header-nav-link md:w-9 md:px-0 lg:hidden"
-          :aria-label="t('common.toggleMenu')"
-          :title="t('common.toggleMenu')"
-        >
-          <Icon name="menu" size="md" />
-        </button>
-
-        <!-- Codex contextual breadcrumb in console mode -->
-        <nav
-          v-if="consoleMode"
-          aria-label="Breadcrumb"
-          class="flex min-w-0 items-center gap-1.5 text-[13px]"
-        >
-          <span class="hidden text-gray-500 sm:inline dark:text-dark-400">
-            {{ consoleSectionLabel }}
-          </span>
-          <span class="hidden text-gray-400/70 sm:inline dark:text-dark-500">/</span>
-          <span class="truncate font-medium text-gray-950 dark:text-white">
-            {{ consolePageTitle }}
-          </span>
-        </nav>
-
-        <!-- Version details and the homepage link remain separate controls on public/standalone pages. -->
-        <div v-else class="header-brand group/brand flex min-w-0 items-center gap-2.5 px-1.5 py-1">
-          <router-link
-            :to="homePath"
-            class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-control bg-gray-100 dark:bg-dark-800"
-            :aria-label="siteName"
+    <div :class="headerOuterClass">
+      <div
+        class="flex h-[var(--header-h)] items-center justify-between gap-3"
+        :class="headerInnerClass"
+      >
+        <!-- Console mode shows mobile drawer toggle + contextual breadcrumb; public mode owns full brand. -->
+        <div class="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
+          <!-- The sidebar toggle stays square at widths where navigation labels begin to show. -->
+          <button
+            v-if="!publicPage && !isCreativeStudio"
+            @click="appStore.toggleMobileSidebar()"
+            class="header-nav-link md:w-9 md:px-0 lg:hidden"
+            :aria-label="t('common.toggleMenu')"
+            :title="t('common.toggleMenu')"
           >
-            <img
-              :src="siteLogo || '/logo.svg'"
-              :alt="siteName"
-              class="h-full w-full object-contain"
+            <Icon name="menu" size="md" />
+          </button>
+
+          <!-- Contextual breadcrumb in console mode -->
+          <nav
+            v-if="consoleMode"
+            aria-label="Breadcrumb"
+            class="flex min-w-0 items-center gap-1.5 text-sm"
+          >
+            <span class="hidden text-gray-600 sm:inline dark:text-dark-300">
+              {{ consoleSectionLabel }}
+            </span>
+            <Icon
+              name="chevronRight"
+              size="xs"
+              class="hidden shrink-0 text-gray-400 sm:inline dark:text-dark-500"
             />
-          </router-link>
-          <span class="hidden min-w-0 sm:block">
+            <span class="truncate font-medium tracking-[-0.01em] text-gray-950 dark:text-white">
+              {{ consolePageTitle }}
+            </span>
+          </nav>
+
+          <!-- Version details and the homepage link remain separate controls on public/standalone pages. -->
+          <div v-else class="header-brand group/brand flex min-w-0 items-center gap-2.5 py-1">
             <router-link
               :to="homePath"
-              class="block max-w-44 truncate text-base font-bold leading-tight text-gray-900 transition-colors duration-fast focus-visible:text-primary-600 group-hover/brand:text-primary-600 dark:text-white dark:focus-visible:text-primary-500 dark:group-hover/brand:text-primary-500"
-              >{{ siteName }}</router-link
+              class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/80 p-0.5 shadow-sm dark:border-white/[0.12] dark:bg-white/[0.08]"
+              :aria-label="siteName"
             >
-            <VersionBadge v-if="siteVersion" :version="siteVersion" />
-          </span>
+              <img
+                :src="siteLogo || '/logo.svg'"
+                :alt="siteName"
+                class="h-full w-full object-contain"
+              />
+            </router-link>
+            <span class="hidden min-w-0 sm:block">
+              <router-link
+                :to="homePath"
+                class="block max-w-44 truncate text-base font-medium leading-tight tracking-[-0.015em] text-gray-950 transition-colors duration-fast focus-visible:text-primary-600 group-hover/brand:text-primary-600 dark:text-white dark:focus-visible:text-primary-500 dark:group-hover/brand:text-primary-500"
+                >{{ siteName }}</router-link
+              >
+              <VersionBadge v-if="siteVersion" :version="siteVersion" />
+            </span>
+          </div>
+
+          <!-- The workspace dashboard return link sits beside the brand homepage link. -->
+          <router-link
+            v-if="isCreativeStudio"
+            to="/dashboard"
+            class="btn-ghost btn-icon shrink-0"
+            :aria-label="t('creative.canvas.backToDashboard')"
+            :title="t('creative.canvas.backToDashboard')"
+          >
+            <Icon name="home" size="md" />
+          </router-link>
         </div>
 
-        <!-- The workspace dashboard return link sits beside the brand homepage link. -->
-        <router-link
-          v-if="isCreativeStudio"
-          to="/dashboard"
-          class="btn-ghost btn-icon shrink-0"
-          :aria-label="t('creative.canvas.backToDashboard')"
-          :title="t('creative.canvas.backToDashboard')"
-        >
-          <Icon name="home" size="md" />
-        </router-link>
-      </div>
-
-      <!--
+        <!--
         The global search entry leads the right-hand group, followed by labeled
         navigation entries and the language switcher, the guest theme toggle, and the
         balance and avatar that form the trailing account group.
       -->
-      <div class="header-status-actions">
-        <GlobalSearchTrigger />
+        <div class="header-status-actions">
+          <GlobalSearchTrigger />
 
-        <!-- Navigation entries show text labels from md upward and icons below md. -->
-        <div class="header-nav-group">
-          <router-link
-            v-if="publicPage"
-            to="/models"
-            class="header-nav-link hidden sm:flex"
-            :aria-label="t('nav.modelMarketplace')"
-          >
-            <Icon name="modelMarketplace" size="md" class="md:hidden" />
-            <span class="hidden md:inline">{{ t('nav.modelMarketplace') }}</span>
-          </router-link>
+          <!-- Navigation entries show text labels from md upward and icons below md. -->
+          <div class="header-nav-group">
+            <router-link
+              v-if="publicPage"
+              to="/models"
+              active-class="header-nav-link-active"
+              class="header-nav-link hidden sm:flex"
+              :aria-label="t('nav.modelMarketplace')"
+            >
+              <Icon name="modelMarketplace" size="md" class="md:hidden" />
+              <span class="hidden md:inline">{{ t('nav.modelMarketplace') }}</span>
+            </router-link>
 
-          <div v-if="user" class="hidden sm:block">
-            <AnnouncementBell variant="text" />
+            <div v-if="user" class="hidden sm:block">
+              <AnnouncementBell variant="text" />
+            </div>
+
+            <a
+              v-if="docUrl"
+              :href="docUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="header-nav-link hidden sm:flex"
+              :aria-label="t('nav.docs')"
+            >
+              <Icon name="book" size="md" class="md:hidden" />
+              <span class="hidden md:inline">{{ t('nav.docs') }}</span>
+            </a>
+            <router-link
+              v-else
+              to="/docs"
+              active-class="header-nav-link-active"
+              class="header-nav-link hidden sm:flex"
+              :aria-label="t('nav.docs')"
+            >
+              <Icon name="book" size="md" class="md:hidden" />
+              <span class="hidden md:inline">{{ t('nav.docs') }}</span>
+            </router-link>
+
+            <HeaderContactSupport />
+
+            <LocaleSwitcher variant="text" />
           </div>
 
-          <a
-            v-if="docUrl"
-            :href="docUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="header-nav-link hidden sm:flex"
-            :aria-label="t('nav.docs')"
-          >
-            <Icon name="book" size="md" class="md:hidden" />
-            <span class="hidden md:inline">{{ t('nav.docs') }}</span>
-          </a>
-          <router-link
-            v-else
-            to="/docs"
-            class="header-nav-link hidden sm:flex"
-            :aria-label="t('nav.docs')"
-          >
-            <Icon name="book" size="md" class="md:hidden" />
-            <span class="hidden md:inline">{{ t('nav.docs') }}</span>
-          </router-link>
-
-          <HeaderContactSupport />
-
-          <LocaleSwitcher variant="text" />
-        </div>
-
-        <!--
+          <!--
           Authenticated users select themes inside the account menu; guests retain a
           header theme toggle.
         -->
-        <button
-          v-if="!user"
-          type="button"
-          data-testid="theme-toggle"
-          class="header-status-icon-button"
-          :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
-          :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
-          @click="toggleTheme"
-        >
-          <Icon :name="isDark ? 'sun' : 'moon'" size="md" />
-        </button>
+          <button
+            v-if="!user"
+            type="button"
+            data-testid="theme-toggle"
+            class="header-status-icon-button"
+            :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+            :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+            @click="toggleTheme"
+          >
+            <Icon :name="isDark ? 'sun' : 'moon'" size="md" />
+          </button>
 
-        <template v-if="user && !consoleMode">
-          <div class="header-status-divider hidden sm:block"></div>
+          <template v-if="user && !consoleMode">
+            <div class="header-status-divider hidden sm:block"></div>
 
-          <!--
+            <!--
             The balance control opens subscription details; narrow screens show the
             balance inside the account menu.
           -->
-          <SubscriptionProgressMini variant="status" class="hidden sm:block">
-            <span class="text-primary-900/60 dark:text-dark-400">{{ balanceUnitSymbol }}</span>
-            <span class="font-semibold tabular-nums text-primary-900 dark:text-dark-100">
-              {{ formatHeaderMoney(availableBalance, false) }}
-            </span>
-            <span
-              v-if="frozenBalance > 0"
-              class="ml-1 text-xs font-medium text-amber-600 dark:text-amber-300"
-              :title="balanceFrozenLabel"
+            <SubscriptionProgressMini variant="status" class="hidden sm:block">
+              <span class="text-primary-900/60 dark:text-dark-400">{{ balanceUnitSymbol }}</span>
+              <span class="font-semibold tabular-nums text-primary-900 dark:text-dark-100">
+                {{ formatHeaderMoney(availableBalance, false) }}
+              </span>
+              <span
+                v-if="frozenBalance > 0"
+                class="ml-1 text-xs font-medium text-amber-600 dark:text-amber-300"
+                :title="balanceFrozenLabel"
+              >
+                {{ balanceFrozenLabel }}
+              </span>
+            </SubscriptionProgressMini>
+          </template>
+
+          <!-- The avatar opens the user menu on public/standalone headers; console mode hosts it in the sidebar footer. -->
+          <div v-if="user && !consoleMode" class="relative" ref="dropdownRef">
+            <button
+              @click="toggleDropdown"
+              class="header-status-user-button"
+              :aria-label="t('common.userMenu')"
             >
-              {{ balanceFrozenLabel }}
-            </span>
-          </SubscriptionProgressMini>
-        </template>
+              <UserAvatar
+                :avatar-url="avatarUrl"
+                :user-id="user.id"
+                :alt="displayName"
+                size-class="h-9 w-9"
+              />
+            </button>
 
-        <!-- The avatar opens the user menu on public/standalone headers; console mode hosts it in the sidebar footer. -->
-        <div v-if="user && !consoleMode" class="relative" ref="dropdownRef">
-          <button
-            @click="toggleDropdown"
-            class="header-status-user-button"
-            :aria-label="t('common.userMenu')"
-          >
-            <UserAvatar
-              :avatar-url="avatarUrl"
-              :user-id="user.id"
-              :alt="displayName"
-              size-class="h-9 w-9"
-            />
-          </button>
-
-          <!--
+            <!--
             Account details, navigation, administrator actions, logout, and theme
             controls occupy separate inset menu sections.
           -->
-          <MotionTransition name="dropdown-fade">
-            <div
-              v-if="dropdownOpen"
-              class="dropdown user-menu-panel right-0 z-50 mt-2 w-72 origin-top-right py-0"
-            >
-              <div class="menu-section">
-                <!--
+            <MotionTransition name="dropdown-fade">
+              <div
+                v-if="dropdownOpen"
+                class="dropdown user-menu-panel right-0 z-50 mt-2 w-72 origin-top-right py-0"
+              >
+                <div class="menu-section">
+                  <!--
                   The account card links to profile settings, indicated by its
                   trailing gear icon.
                 -->
-                <router-link to="/profile" @click="closeDropdown" class="user-menu-card">
-                  <UserAvatar
-                    :avatar-url="avatarUrl"
-                    :user-id="user.id"
-                    :alt="displayName"
-                    size-class="h-9 w-9 shrink-0"
-                  />
-                  <span class="min-w-0 flex-1">
-                    <span
-                      class="block truncate text-sm font-medium text-primary-900 dark:text-dark-50"
-                    >
-                      {{ displayName }}
+                  <router-link to="/profile" @click="closeDropdown" class="user-menu-card">
+                    <UserAvatar
+                      :avatar-url="avatarUrl"
+                      :user-id="user.id"
+                      :alt="displayName"
+                      size-class="h-9 w-9 shrink-0"
+                    />
+                    <span class="min-w-0 flex-1">
+                      <span
+                        class="block truncate text-sm font-medium text-primary-900 dark:text-dark-50"
+                      >
+                        {{ displayName }}
+                      </span>
+                      <span class="block truncate text-xs text-primary-900/60 dark:text-dark-400">
+                        {{ user.email }}
+                      </span>
                     </span>
-                    <span class="block truncate text-xs text-primary-900/60 dark:text-dark-400">
-                      {{ user.email }}
-                    </span>
-                  </span>
-                  <Icon
-                    name="cog"
-                    size="sm"
-                    class="shrink-0 text-primary-900/45 dark:text-dark-400"
-                  />
-                </router-link>
+                    <Icon
+                      name="cog"
+                      size="sm"
+                      class="shrink-0 text-primary-900/45 dark:text-dark-400"
+                    />
+                  </router-link>
 
-                <!-- Below sm, show the balance beneath the account card. -->
-                <div class="flex items-baseline justify-between gap-3 px-2.5 pb-1 pt-2 sm:hidden">
-                  <span class="text-xs text-primary-900/60 dark:text-dark-400">{{
-                    t('common.balance')
-                  }}</span>
-                  <span class="text-right">
-                    <span
-                      class="block text-sm font-semibold tabular-nums text-primary-900 dark:text-dark-50"
-                    >
-                      {{ formatHeaderMoney(availableBalance) }}
+                  <!-- Below sm, show the balance beneath the account card. -->
+                  <div class="flex items-baseline justify-between gap-3 px-2.5 pb-1 pt-2 sm:hidden">
+                    <span class="text-xs text-primary-900/60 dark:text-dark-400">{{
+                      t('common.balance')
+                    }}</span>
+                    <span class="text-right">
+                      <span
+                        class="block text-sm font-semibold tabular-nums text-primary-900 dark:text-dark-50"
+                      >
+                        {{ formatHeaderMoney(availableBalance) }}
+                      </span>
+                      <span
+                        v-if="frozenBalance > 0"
+                        class="block text-xs text-amber-600 dark:text-amber-300"
+                      >
+                        {{ balanceFrozenLabel }}
+                      </span>
                     </span>
-                    <span
-                      v-if="frozenBalance > 0"
-                      class="block text-xs text-amber-600 dark:text-amber-300"
-                    >
-                      {{ balanceFrozenLabel }}
-                    </span>
-                  </span>
+                  </div>
                 </div>
-              </div>
 
-              <!--
+                <!--
                 Account navigation uses the same destination icons and public feature
                 settings as the sidebar.
               -->
-              <div v-for="group in menuNavGroups" :key="group.key" class="menu-section">
-                <router-link
-                  v-for="item in group.items"
-                  :key="item.path"
-                  :to="item.path"
-                  @click="closeDropdown"
-                  class="menu-item"
-                >
-                  <Icon :name="item.icon" size="md" class="shrink-0" />
-                  {{ item.label }}
-                </router-link>
-              </div>
-
-              <!-- Administrator actions expose the repository and guide replay. -->
-              <div v-if="authStore.isAdmin" class="menu-section">
-                <a
-                  href="https://github.com/TokenFlux/TokenRouter"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  @click="closeDropdown"
-                  class="menu-item"
-                >
-                  <svg class="h-5 w-5 shrink-0" fill="currentColor" viewBox="0 0 24 24">
-                    <path
-                      fill-rule="evenodd"
-                      clip-rule="evenodd"
-                      d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.17 6.839 9.49.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.604-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0112 6.836c.85.004 1.705.114 2.504.336 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.167 22 16.418 22 12c0-5.523-4.477-10-10-10z"
-                    />
-                  </svg>
-                  {{ t('nav.github') }}
-                </a>
-
-                <button
-                  v-if="showOnboardingButton"
-                  type="button"
-                  @click="handleReplayGuide"
-                  class="menu-item"
-                >
-                  <Icon name="questionCircle" size="md" class="shrink-0" />
-                  {{ t('onboarding.restartTour') }}
-                </button>
-              </div>
-
-              <div class="menu-section">
-                <button type="button" @click="handleLogout" class="menu-item menu-item-danger">
-                  <Icon name="logout" size="md" />
-                  {{ t('nav.logout') }}
-                </button>
-              </div>
-
-              <!-- Theme choices use the shared segmented control plus live editorial palette swatches. -->
-              <div class="menu-section space-y-2.5">
-                <div
-                  v-segmented
-                  class="segmented grid grid-cols-3 gap-1"
-                  role="radiogroup"
-                  :aria-label="t('nav.theme')"
-                >
-                  <button
-                    v-for="option in themeOptions"
-                    :key="option.mode"
-                    type="button"
-                    role="radio"
-                    :aria-checked="themeMode === option.mode"
-                    :aria-label="option.label"
-                    :title="option.label"
-                    :data-testid="`theme-mode-${option.mode}`"
-                    :class="[
-                      'segmented-item flex items-center justify-center py-1.5',
-                      themeMode === option.mode && 'segmented-item-active',
-                    ]"
-                    @click="setThemeMode(option.mode)"
+                <div v-for="group in menuNavGroups" :key="group.key" class="menu-section">
+                  <router-link
+                    v-for="item in group.items"
+                    :key="item.path"
+                    :to="item.path"
+                    @click="closeDropdown"
+                    class="menu-item"
                   >
-                    <Icon :name="option.icon" size="sm" />
+                    <Icon :name="item.icon" size="md" class="shrink-0" />
+                    {{ item.label }}
+                  </router-link>
+                </div>
+
+                <!-- Administrator actions expose the repository and guide replay. -->
+                <div v-if="authStore.isAdmin" class="menu-section">
+                  <a
+                    href="https://github.com/TokenFlux/TokenRouter"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    @click="closeDropdown"
+                    class="menu-item"
+                  >
+                    <svg class="h-5 w-5 shrink-0" fill="currentColor" viewBox="0 0 24 24">
+                      <path
+                        fill-rule="evenodd"
+                        clip-rule="evenodd"
+                        d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.17 6.839 9.49.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.604-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.464-1.11-1.464-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0112 6.836c.85.004 1.705.114 2.504.336 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.167 22 16.418 22 12c0-5.523-4.477-10-10-10z"
+                      />
+                    </svg>
+                    {{ t('nav.github') }}
+                  </a>
+
+                  <button
+                    v-if="showOnboardingButton"
+                    type="button"
+                    @click="handleReplayGuide"
+                    class="menu-item"
+                  >
+                    <Icon name="questionCircle" size="md" class="shrink-0" />
+                    {{ t('onboarding.restartTour') }}
                   </button>
                 </div>
 
-                <!-- Live editorial Liquid Glass palette selector -->
-                <div class="flex items-center justify-between gap-1.5 px-1">
-                  <button
-                    v-for="item in paletteOptions"
-                    :key="item.id"
-                    type="button"
-                    :aria-pressed="themePalette === item.id"
-                    :title="item.label"
-                    class="flex flex-1 items-center justify-center gap-1.5 rounded-control border px-2 py-1 text-xs font-medium transition-colors duration-fast"
-                    :class="
-                      themePalette === item.id
-                        ? 'border-gray-900/25 bg-white text-gray-900 dark:border-white/25 dark:bg-white/[0.12] dark:text-white'
-                        : 'border-transparent text-gray-900/55 hover:bg-black/[0.04] hover:text-gray-900 dark:text-dark-50/55 dark:hover:bg-white/[0.06] dark:hover:text-white'
-                    "
-                    @click="setThemePalette(item.id)"
-                  >
-                    <span
-                      class="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/25"
-                      :style="{ backgroundColor: item.swatch }"
-                    ></span>
-                    <span class="truncate">{{ item.label }}</span>
+                <div class="menu-section">
+                  <button type="button" @click="handleLogout" class="menu-item menu-item-danger">
+                    <Icon name="logout" size="md" />
+                    {{ t('nav.logout') }}
                   </button>
                 </div>
+
+                <!-- Theme choices use the shared segmented control plus live editorial palette swatches. -->
+                <div class="menu-section space-y-2.5">
+                  <div
+                    v-segmented
+                    class="segmented grid grid-cols-3 gap-1"
+                    role="radiogroup"
+                    :aria-label="t('nav.theme')"
+                  >
+                    <button
+                      v-for="option in themeOptions"
+                      :key="option.mode"
+                      type="button"
+                      role="radio"
+                      :aria-checked="themeMode === option.mode"
+                      :aria-label="option.label"
+                      :title="option.label"
+                      :data-testid="`theme-mode-${option.mode}`"
+                      :class="[
+                        'segmented-item flex items-center justify-center py-1.5',
+                        themeMode === option.mode && 'segmented-item-active',
+                      ]"
+                      @click="setThemeMode(option.mode)"
+                    >
+                      <Icon :name="option.icon" size="sm" />
+                    </button>
+                  </div>
+
+                  <!-- Live editorial Liquid Glass palette selector -->
+                  <div class="flex items-center justify-between gap-1.5 px-1">
+                    <button
+                      v-for="item in paletteOptions"
+                      :key="item.id"
+                      type="button"
+                      :aria-pressed="themePalette === item.id"
+                      :title="item.label"
+                      class="flex flex-1 items-center justify-center gap-1.5 rounded-control border px-2 py-1 text-xs font-medium transition-colors duration-fast"
+                      :class="
+                        themePalette === item.id
+                          ? 'border-gray-900/25 bg-white text-gray-900 dark:border-white/25 dark:bg-white/[0.12] dark:text-white'
+                          : 'border-transparent text-gray-900/55 hover:bg-black/[0.04] hover:text-gray-900 dark:text-dark-50/55 dark:hover:bg-white/[0.06] dark:hover:text-white'
+                      "
+                      @click="setThemePalette(item.id)"
+                    >
+                      <span
+                        class="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/25"
+                        :style="{ backgroundColor: item.swatch }"
+                      ></span>
+                      <span class="truncate">{{ item.label }}</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
-          </MotionTransition>
+            </MotionTransition>
+          </div>
+
+          <router-link v-else-if="publicPage" to="/login" class="btn btn-primary rounded-full px-5">
+            {{ t('home.login') }}
+          </router-link>
         </div>
-
-        <router-link v-else-if="publicPage" to="/login" class="btn btn-primary rounded-full px-5">
-          {{ t('home.login') }}
-        </router-link>
       </div>
     </div>
   </header>
@@ -392,7 +404,7 @@ import { useTheme, type ThemeMode, type ThemePalette } from '@/composables/useTh
 // publicPage hides the sidebar toggle and enables marketplace and guest login links;
 // consoleMode offsets the header to the main column and shows a Codex breadcrumb while
 // brand and account controls live in the full-height sidebar.
-withDefaults(
+const props = withDefaults(
   defineProps<{
     publicPage?: boolean /* Public page navigation */
     consoleMode?: boolean /* Contextual console header paired with full-height sidebar */
@@ -416,6 +428,23 @@ const { formatBalanceAmount, balanceUnitSymbol } = useBalanceDisplay()
 const { isDark, themeMode, themePalette, setThemeMode, setThemePalette, toggleTheme } = useTheme()
 
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
+// headerOuterClass and headerInnerClass mirror each public or console page's padding
+// and max-width nesting so header edges align flush with content columns at every width.
+const headerOuterClass = computed(() =>
+  props.publicPage && route.path !== '/models' ? 'px-6 md:px-10' : '',
+)
+const headerInnerClass = computed(() => {
+  if (props.publicPage && route.path === '/models') {
+    return 'mx-auto w-full max-w-[1800px] px-4 sm:px-6'
+  }
+  if (props.publicPage) {
+    return 'mx-auto w-full max-w-7xl'
+  }
+  return 'w-full px-4 md:px-6 lg:px-8'
+})
+// isScrolled activates elevated glass opacity and hairline depth once page content
+// scrolls beneath the fixed header.
+const isScrolled = ref(false)
 const consoleSectionLabel = computed(() => {
   const isZh = String(locale.value || '')
     .toLowerCase()
@@ -596,16 +625,24 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-// Register document click and Escape listeners for this mounted header and remove the
-// same callbacks before unmount so stale menus stop observing events.
+// handleScroll updates header elevation once the viewport moves past the top threshold.
+function handleScroll() {
+  isScrolled.value = typeof window !== 'undefined' && window.scrollY > 8
+}
+
+// Register document click, Escape, and passive scroll listeners for this mounted header
+// and remove the same callbacks before unmount so stale menus stop observing events.
 onMounted(() => {
+  handleScroll()
   document.addEventListener('click', handleClickOutside)
   document.addEventListener('keydown', handleKeydown)
+  window.addEventListener('scroll', handleScroll, { passive: true })
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleClickOutside)
   document.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('scroll', handleScroll)
 })
 </script>
 

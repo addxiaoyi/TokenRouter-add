@@ -56,12 +56,14 @@ describe('TablePageLayout responsive table scrolling', () => {
   })
 
   // Sticky table headers cover body rows while scrolling. Their owning rule
-  // uses opaque warm-sand and obsidian backgrounds and does not introduce backdrop
-  // blur, so theme changes preserve a readable barrier above moving body rows.
+  // uses the opaque palette header variable and does not introduce backdrop blur,
+  // so theme and palette switches preserve a readable barrier above moving rows.
   it('keeps shared sticky table headers opaque', () => {
-    expect(cssRules(styles, '.table-scroll-container :deep(thead)').flatMap(applyTokens)).toEqual(
-      expect.arrayContaining(['bg-[#f0eee6]', 'dark:bg-[#222220]']),
-    )
+    expect(
+      cssRules(styles, '.table-scroll-container :deep(thead)').flatMap((rule) =>
+        declarations(rule, 'background-color'),
+      ),
+    ).toContain('var(--table-header-bg)')
     styles.walkAtRules('apply', (rule) => {
       expect(rule.params.split(/\s+/)).not.toContain('backdrop-blur-sm')
     })

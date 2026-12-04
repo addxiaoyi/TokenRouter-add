@@ -58,11 +58,11 @@ function amount(value: number | null, scale = 1): string {
       >{{ t(`marketplace.catalogUnit.${price.kind}`) }}</span
     >
   </div>
-  <div v-else-if="price.kind === 'unpriced'" class="text-sm text-gray-500 dark:text-dark-300">{{
+  <div v-else-if="price.kind === 'unpriced'" class="text-sm text-gray-600 dark:text-dark-300">{{
     t('marketplace.pricingUnavailable')
   }}</div>
   <div v-else class="space-y-2">
-    <p class="text-xs text-gray-500 dark:text-dark-300"
+    <p class="text-xs text-gray-600 dark:text-dark-300"
       >{{ t(price.varies ? 'marketplace.catalogStartingPrice' : 'marketplace.catalogPrice') }} ·
       {{
         price.kind === 'token'
@@ -72,11 +72,11 @@ function amount(value: number | null, scale = 1): string {
     >
     <dl v-if="price.kind === 'token'" class="grid grid-cols-2 gap-3 text-sm">
       <div
-        ><dt class="text-xs text-gray-500 dark:text-dark-300">{{ t('marketplace.input') }}</dt
+        ><dt class="text-xs text-gray-600 dark:text-dark-300">{{ t('marketplace.input') }}</dt
         ><dd class="mt-1 font-semibold tabular-nums">{{ amount(price.input, tokenScale) }}</dd></div
       >
       <div
-        ><dt class="text-xs text-gray-500 dark:text-dark-300">{{ t('marketplace.output') }}</dt
+        ><dt class="text-xs text-gray-600 dark:text-dark-300">{{ t('marketplace.output') }}</dt
         ><dd class="mt-1 font-semibold tabular-nums">{{
           amount(price.output, tokenScale)
         }}</dd></div
@@ -90,9 +90,9 @@ function amount(value: number | null, scale = 1): string {
 /* Compact rows keep billing amounts and their units adjacent while allowing
    long currencies and token scales to reflow inside narrow comparison cards. */
 .price-inline {
-  @apply flex flex-wrap gap-x-3 gap-y-1 text-sm leading-6 text-gray-500 dark:text-dark-300;
+  @apply flex flex-wrap gap-x-3 gap-y-1 text-sm leading-6 text-gray-600 dark:text-dark-300;
 }
 .price-inline strong {
-  @apply font-mono text-gray-950 dark:text-white;
+  @apply font-mono tabular-nums text-gray-950 dark:text-white;
 }
 </style>

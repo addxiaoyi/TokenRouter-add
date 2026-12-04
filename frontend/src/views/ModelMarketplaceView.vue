@@ -571,7 +571,7 @@ watch(
    and aligned controls. Dark mode changes surrounding surfaces while selections
    retain the designated brand foreground rather than borrowing an accent shade. */
 .reference-shell {
-  @apply min-h-screen bg-white pt-[var(--header-h)] text-gray-950 dark:bg-dark-900 dark:text-white;
+  @apply min-h-dvh bg-white pt-[var(--header-h)] text-gray-950 dark:bg-dark-900 dark:text-white;
 }
 .reference-header :deep(a[href='/login']) {
   white-space: nowrap;
@@ -590,7 +590,7 @@ watch(
   @apply inline-flex gap-1;
 }
 .reference-model-count span {
-  @apply inline-flex h-9 min-w-8 items-center justify-center border border-gray-100 bg-gray-50 font-mono text-lg font-semibold dark:border-dark-600 dark:bg-dark-800;
+  @apply inline-flex h-9 min-w-8 items-center justify-center border border-gray-100 bg-gray-50 font-mono text-lg font-semibold tabular-nums dark:border-dark-600 dark:bg-dark-800;
 }
 .reference-billing {
   @apply mb-6 border border-gray-200 bg-gray-50 dark:border-dark-600 dark:bg-dark-800;
@@ -608,13 +608,13 @@ watch(
   @apply block text-sm font-semibold;
 }
 .reference-billing-copy {
-  @apply mt-1 block text-sm leading-6 text-gray-500 dark:text-dark-300;
+  @apply mt-1 block text-sm leading-6 text-gray-600 dark:text-dark-300;
 }
 .reference-billing-toggle {
   @apply ml-auto inline-flex shrink-0 items-center gap-1 text-xs;
 }
 .reference-billing p {
-  @apply border-t border-gray-200 px-4 py-3 text-sm leading-6 text-gray-500 dark:border-dark-600 dark:text-dark-300;
+  @apply border-t border-gray-200 px-4 py-3 text-sm leading-6 text-gray-600 dark:border-dark-600 dark:text-dark-300;
 }
 .catalog-workspace {
   @apply grid min-w-0 grid-cols-1 items-start gap-4;
@@ -632,20 +632,20 @@ watch(
   @apply text-base font-semibold;
 }
 .reference-filter-heading p {
-  @apply mt-1 text-xs leading-5 text-gray-500 dark:text-dark-300;
+  @apply mt-1 text-xs leading-5 text-gray-600 dark:text-dark-300;
 }
 .reference-reset {
-  @apply ml-auto min-h-9 shrink-0 text-xs text-gray-500 disabled:opacity-50 dark:text-dark-300;
+  @apply ml-auto min-h-9 shrink-0 cursor-pointer text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 disabled:cursor-not-allowed disabled:opacity-50 dark:text-dark-300 dark:hover:text-white;
 }
 .catalog-filter-title {
   @apply mb-3 text-sm font-semibold;
 }
 .reference-group-list {
   @apply min-w-0 overflow-y-auto;
-  max-height: calc(100vh - var(--header-h) - 16rem);
+  max-height: calc(100dvh - var(--header-h) - 16rem);
 }
 .catalog-filter {
-  @apply flex min-h-11 w-full items-center gap-2 px-2.5 py-2.5 text-left text-sm text-gray-600 hover:bg-gray-50 dark:text-dark-200 dark:hover:bg-dark-800;
+  @apply flex min-h-11 w-full cursor-pointer items-center gap-2 px-2.5 py-2.5 text-left text-sm text-gray-600 transition-colors duration-fast ease-standard hover:bg-gray-50 hover:text-gray-950 dark:text-dark-200 dark:hover:bg-dark-800 dark:hover:text-white;
 }
 .catalog-filter-active {
   @apply bg-gray-100 font-semibold dark:bg-dark-700;
@@ -673,7 +673,7 @@ watch(
   @apply bg-gray-300 dark:bg-dark-500;
 }
 .reference-group-ratio {
-  @apply shrink-0 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-500 dark:bg-dark-800 dark:text-dark-300;
+  @apply shrink-0 bg-gray-50 px-1.5 py-0.5 text-xs tabular-nums text-gray-600 dark:bg-dark-800 dark:text-dark-300;
 }
 .reference-exclusive {
   @apply shrink-0 text-xs text-amber-700 dark:text-amber-400;
@@ -692,7 +692,7 @@ watch(
   border-radius: 0;
 }
 .reference-monitor-link {
-  @apply mt-4 flex min-h-10 w-full items-center justify-between border-t border-gray-100 pt-3 text-xs dark:border-dark-600;
+  @apply mt-4 flex min-h-10 w-full items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 dark:border-dark-600 dark:text-dark-200 dark:hover:text-white;
 }
 .reference-results {
   @apply min-w-0 space-y-4;
@@ -701,10 +701,10 @@ watch(
   @apply flex min-w-0 flex-wrap items-center gap-2 border border-gray-200 bg-white p-3 dark:border-dark-600 dark:bg-dark-900;
 }
 .reference-result-count {
-  @apply shrink-0 text-sm;
+  @apply shrink-0 text-sm tabular-nums;
 }
 .catalog-search {
-  @apply flex min-w-0 flex-1 basis-48 items-center gap-2 border border-gray-200 px-3 py-2 text-gray-400 dark:border-dark-600;
+  @apply flex min-w-0 flex-1 basis-48 items-center gap-2 border border-gray-200 px-3 py-2 text-gray-500 transition-colors duration-fast ease-standard hover:border-gray-300 dark:border-dark-600 dark:text-dark-400 dark:hover:border-dark-500;
 }
 .catalog-search input {
   @apply min-w-0 flex-1 bg-transparent text-base text-gray-950 outline-none dark:text-white;
@@ -719,14 +719,14 @@ watch(
   @apply inline-flex border border-gray-200 bg-gray-50 p-0.5 dark:border-dark-600 dark:bg-dark-800;
 }
 .reference-segment button {
-  @apply min-h-9 px-2 text-xs;
+  @apply min-h-9 cursor-pointer px-2 text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 dark:text-dark-300 dark:hover:text-white;
 }
 .reference-active {
   @apply bg-white shadow-sm dark:bg-dark-700;
   color: var(--tr-color-brand);
 }
 .offer-toolbar-button {
-  @apply inline-flex min-h-9 items-center justify-center gap-1 border border-gray-200 bg-transparent px-2 text-xs dark:border-dark-600;
+  @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 border border-gray-200 bg-transparent px-2 text-xs text-gray-700 transition-colors duration-fast ease-standard hover:border-gray-300 hover:bg-gray-50 hover:text-gray-950 dark:border-dark-600 dark:text-dark-200 dark:hover:border-dark-500 dark:hover:bg-dark-800 dark:hover:text-white;
 }
 .reference-sort {
   @apply w-32;
@@ -744,8 +744,14 @@ watch(
 .reference-table td {
   @apply border-b border-gray-100 p-4 dark:border-dark-600;
 }
+.reference-table td {
+  @apply tabular-nums;
+}
+.reference-table tbody tr {
+  @apply transition-colors duration-fast ease-standard hover:bg-gray-50/80 dark:hover:bg-dark-800/60;
+}
 .reference-table th {
-  @apply bg-gray-50 text-xs text-gray-500 dark:bg-dark-800 dark:text-dark-300;
+  @apply bg-gray-50 text-xs text-gray-600 dark:bg-dark-800 dark:text-dark-300;
 }
 .reference-table td:first-child {
   @apply font-mono;
@@ -757,7 +763,7 @@ watch(
   @apply font-semibold;
 }
 .reference-empty p {
-  @apply mb-4 mt-2 text-sm text-gray-500 dark:text-dark-300;
+  @apply mb-4 mt-2 text-sm text-gray-600 dark:text-dark-300;
 }
 .catalog-group-grid {
   @apply grid grid-cols-1 gap-4 sm:grid-cols-2;

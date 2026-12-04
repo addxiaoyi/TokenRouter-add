@@ -3,9 +3,9 @@
     <!-- Skip link lets keyboard users jump directly past fixed header and sidebar chrome. -->
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-tooltip focus:rounded-control focus:bg-[#141413] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-[#faf9f5] focus:shadow-lg dark:focus:bg-[#faf9f5] dark:focus:text-[#141413]"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-tooltip focus:rounded-control focus:bg-gray-950 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-gray-50 focus:shadow-lg dark:focus:bg-dark-50 dark:focus:text-dark-950"
     >
-      Skip to content
+      {{ t('common.skipToContent') }}
     </a>
 
     <!-- Non-home architectural topography backdrop with slow ambient motion and a soft glow. -->
@@ -77,7 +77,8 @@
         -->
         <div
           v-if="pageTitle && !hidePageHeading"
-          class="page-heading mb-4 flex flex-shrink-0 flex-wrap items-end justify-between gap-3"
+          class="page-heading flex flex-shrink-0 flex-wrap items-end justify-between gap-3"
+          :class="fitViewport ? 'mb-4' : 'mb-5 lg:mb-6'"
         >
           <div>
             <h1 class="page-title">{{ pageTitle }}</h1>
@@ -105,6 +106,7 @@ import { vContentReveal } from '@/directives/contentReveal'
 
 import '@/styles/onboarding.css'
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores'
 import { useAuthStore } from '@/stores/auth'
@@ -155,6 +157,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 // Application, authentication, and route state determine sidebar spacing, page metadata,
 // and which onboarding guide is selected during component setup.
+const { t } = useI18n()
 const appStore = useAppStore()
 const authStore = useAuthStore()
 const route = useRoute()
@@ -180,23 +183,27 @@ const fullViewport = computed(() => props.fullViewport)
 const shellClass = computed(() => {
   if (fullViewport.value) return 'fixed inset-0 h-[100dvh] overflow-hidden'
   if (props.fitViewport === 'all') return 'h-[100dvh] min-h-0 overflow-hidden'
-  if (props.fitViewport) return 'min-h-screen lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden'
-  return 'min-h-screen'
+  if (props.fitViewport) return 'min-h-dvh lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden'
+  return 'min-h-dvh'
 })
 // columnClass carries the shell height into the content column, retaining document-flow
 // sizing below lg when desktop-only fitting is selected.
 const columnClass = computed(() => {
   if (fullViewport.value || props.fitViewport === 'all') return 'h-full min-h-0'
-  if (props.fitViewport) return 'min-h-screen lg:h-full lg:min-h-0'
-  return 'min-h-screen'
+  if (props.fitViewport) return 'min-h-dvh lg:h-full lg:min-h-0'
+  return 'min-h-dvh'
 })
-// mainClass preserves standard page padding for fitted modes and removes it for full
-// workspaces; minimum height lets child scroll areas shrink.
+// mainClass keeps fitted table workspaces full-width for dense columns while centering
+// document-flow console pages inside a 1440px reading container with generous top rhythm.
 const mainClass = computed(() => {
   if (fullViewport.value) return 'min-h-0 p-0'
-  const padding = 'px-4 pb-4 pt-4 md:px-6 md:pb-6 lg:px-8 lg:pb-8'
-  if (props.fitViewport === 'all') return `${padding} min-h-0`
-  return props.fitViewport ? `${padding} lg:min-h-0` : padding
+  if (props.fitViewport === 'all') {
+    return 'w-full px-4 pb-4 pt-4 md:px-6 md:pb-6 lg:px-8 lg:pb-6 min-h-0'
+  }
+  if (props.fitViewport) {
+    return 'w-full px-4 pb-4 pt-4 md:px-6 md:pb-6 lg:px-8 lg:pb-6 lg:min-h-0'
+  }
+  return 'mx-auto w-full max-w-[1440px] px-4 pb-8 pt-5 md:px-6 md:pb-10 md:pt-6 lg:px-8 lg:pb-12 lg:pt-7'
 })
 // isAdmin selects the onboarding storage key at setup, while saved overflow values below
 // belong to this mounted layout instance.

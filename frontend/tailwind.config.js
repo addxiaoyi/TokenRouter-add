@@ -164,12 +164,13 @@ export default {
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
-        'gradient-primary': 'linear-gradient(135deg, #00D2FF 0%, #0B8FD8 100%)',
+        'gradient-primary':
+          'linear-gradient(135deg, rgb(var(--color-primary-400)) 0%, rgb(var(--color-primary-600)) 100%)',
         'gradient-dark': 'linear-gradient(135deg, #17171A 0%, #0A0A0B 100%)',
         'gradient-glass':
           'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)',
         'mesh-gradient':
-          'radial-gradient(at 40% 20%, rgba(0, 210, 255, 0.14) 0px, transparent 50%), radial-gradient(at 80% 0%, rgba(139, 221, 248, 0.12) 0px, transparent 50%), radial-gradient(at 0% 50%, rgba(18, 167, 232, 0.1) 0px, transparent 50%)',
+          'radial-gradient(at 40% 20%, rgb(var(--color-primary-400) / 0.14) 0px, transparent 50%), radial-gradient(at 80% 0%, rgb(var(--color-primary-300) / 0.12) 0px, transparent 50%), radial-gradient(at 0% 50%, rgb(var(--color-primary-500) / 0.1) 0px, transparent 50%)',
       },
       // Transition utilities read the shared root timing variables also used by handwritten motion styles.
       transitionDuration: {
@@ -219,8 +220,8 @@ export default {
           '100%': { backgroundPosition: '200% 0' },
         },
         glow: {
-          '0%': { boxShadow: '0 0 20px rgba(0, 210, 255, 0.28)' },
-          '100%': { boxShadow: '0 0 30px rgba(18, 167, 232, 0.4)' },
+          '0%': { boxShadow: '0 0 20px rgb(var(--color-primary-500) / 0.24)' },
+          '100%': { boxShadow: '0 0 30px rgb(var(--color-primary-400) / 0.36)' },
         },
       },
       backdropBlur: {

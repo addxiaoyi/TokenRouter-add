@@ -1,5 +1,5 @@
 <template>
-  <div class="ba-theme-shell relative min-h-screen text-gray-900 dark:text-dark-50">
+  <div class="ba-theme-shell relative min-h-dvh text-gray-900 dark:text-dark-50">
     <!-- Non-home architectural topography backdrop with slow ambient motion and a soft glow. -->
     <LazyVisual class="pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]">
       <Topography
@@ -75,7 +75,7 @@
     <!-- Full-bleed Seamless Editorial Canvas split: sculptural optical stage on left, gallery form on right -->
     <div
       v-content-reveal="motionRoute?.path"
-      class="relative z-10 grid min-h-screen pt-[var(--header-h)] lg:grid-cols-12"
+      class="relative z-10 grid min-h-dvh pt-[var(--header-h)] lg:grid-cols-12"
     >
       <!-- Left 7 columns: open gallery typography + floating translucent Liquid Glass routing showcase -->
       <section
@@ -83,15 +83,15 @@
       >
         <div class="relative z-10 max-w-xl pt-4">
           <span
-            class="inline-flex items-center gap-2 rounded-full border border-white/75 bg-white/55 px-3 py-1 font-mono text-xs text-gray-900/65 backdrop-blur-md dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-dark-50/70"
+            class="inline-flex items-center gap-2 rounded-full border border-white/75 bg-white/55 px-3 py-1 font-mono text-xs text-gray-900/75 backdrop-blur-md dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-dark-50/75"
           >
             <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>
-            {{ siteName }} · Unified AI Gateway
+            {{ siteName }} · {{ t('auth.gatewayBadge') }}
           </span>
           <h1
             class="mt-7 text-balance text-4xl font-light leading-[1.1] tracking-[-0.038em] text-gray-900 xl:text-[3.1rem] dark:text-dark-50"
           >
-            {{ siteSubtitle }}
+            {{ t('auth.heroTitle') }}
           </h1>
         </div>
 
@@ -136,7 +136,7 @@
                 <span class="font-mono font-medium">{{ lane.model }}</span>
               </div>
               <div class="flex items-center gap-3">
-                <span class="font-mono tabular-nums text-gray-900/50 dark:text-dark-50/50">
+                <span class="font-mono tabular-nums text-gray-900/65 dark:text-dark-50/65">
                   {{ lane.latency }}
                 </span>
                 <span
@@ -144,10 +144,10 @@
                   :class="
                     lane.active
                       ? 'bg-gray-900 text-gray-50 dark:bg-dark-50 dark:text-dark-950'
-                      : 'bg-black/[0.05] text-gray-900/55 dark:bg-white/[0.07] dark:text-dark-50/55'
+                      : 'bg-black/[0.05] text-gray-900/70 dark:bg-white/[0.07] dark:text-dark-50/70'
                   "
                 >
-                  {{ lane.active ? 'Primary' : 'Standby' }}
+                  {{ lane.active ? t('auth.lanePrimary') : t('auth.laneStandby') }}
                 </span>
               </div>
             </div>
@@ -155,13 +155,11 @@
         </div>
       </section>
 
-      <!-- Right 5 columns: airy gallery form workspace -->
+      <!-- Right 5 columns: translucent glass form workspace keeping inputs crisp over the topography -->
       <section
-        class="flex flex-col justify-between px-6 py-10 sm:px-10 lg:col-span-5 lg:px-14 lg:py-12"
+        class="flex flex-col justify-between px-6 py-10 sm:px-10 lg:col-span-5 lg:px-12 lg:py-12"
       >
-        <div
-          class="glass-card mx-auto my-auto w-full max-w-md p-8 sm:p-10 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none lg:backdrop-blur-none dark:lg:bg-transparent"
-        >
+        <div class="glass-card mx-auto my-auto w-full max-w-md p-8 sm:p-10">
           <!-- Mobile/tablet brand lockup -->
           <div class="mb-7 flex items-center gap-2.5 lg:hidden">
             <span
@@ -184,7 +182,7 @@
             <div class="text-left text-sm">
               <slot name="footer" />
             </div>
-            <div class="text-left text-xs text-gray-900/40 dark:text-dark-50/40">
+            <div class="text-left text-xs text-gray-900/65 dark:text-dark-50/65">
               &copy; {{ currentYear }} {{ siteName }}. {{ t('common.rightsReserved') }}
             </div>
           </div>
@@ -211,9 +209,9 @@ import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
 
 // AuthLayout.vue frames authentication forms with site branding, a minimal top bar,
-// a background, and footer slots. Public settings determine the displayed name,
-// sanitized logo, and optional subtitle override, while mounting requests settings
-// so custom branding replaces the default fallback when available.
+// a background, and footer slots. Public settings supply the site name and sanitized
+// logo. The localized heading keeps authentication copy concise, and mounting
+// requests current branding so custom settings replace defaults when available.
 
 // t supplies authentication layout translations using the installed application locale;
 // form content and footer links arrive through the component slots.
@@ -239,16 +237,11 @@ const topographyColor = computed(() => {
   return '#87867f'
 })
 
-// Branding values use configured public settings; the logo passes URL sanitization and
-// the subtitle honors an explicit empty override when one is present.
+// Branding values use configured public settings, while the logo passes URL sanitization
+// before the shared authentication header displays it.
 const siteName = computed(() => appStore.siteName || 'TokenRouter')
 const siteLogo = computed(() =>
   sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }),
-)
-const siteSubtitle = computed(() =>
-  appStore.cachedPublicSettings?.site_text_overrides?.includes('site_subtitle')
-    ? appStore.cachedPublicSettings.site_subtitle || ''
-    : t('home.heroDescription'),
 )
 
 // currentYear evaluates the local calendar year when the computed value is first read

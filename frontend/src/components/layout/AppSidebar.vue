@@ -6,7 +6,7 @@
       { '-translate-x-full lg:translate-x-0': !mobileOpen },
     ]"
   >
-    <!-- Full-height Codex sidebar top header: brand identity and rail collapse toggle. -->
+    <!-- Full-height sidebar top header: frosted brand identity and rail collapse toggle. -->
     <div
       class="flex h-[var(--header-h)] shrink-0 items-center border-b border-black/[0.07] px-2.5 dark:border-white/[0.08]"
       :class="sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'"
@@ -14,11 +14,11 @@
       <router-link
         v-if="!sidebarCollapsed"
         to="/home"
-        class="group/brand flex min-w-0 items-center gap-2 rounded-control px-1 py-1 transition-colors duration-fast hover:bg-black/[0.04] dark:hover:bg-white/[0.05]"
+        class="group/brand flex min-w-0 items-center gap-2 rounded-control px-1 py-1 transition-colors duration-fast hover:bg-black/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:hover:bg-white/[0.05]"
         :aria-label="siteName"
       >
         <span
-          class="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-compact bg-gray-100 dark:bg-dark-800"
+          class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/80 p-0.5 shadow-sm dark:border-white/[0.12] dark:bg-white/[0.08]"
         >
           <img
             :src="siteLogo || '/logo.svg'"
@@ -26,27 +26,46 @@
             class="h-full w-full object-contain"
           />
         </span>
-        <span
-          class="min-w-0 truncate text-sm font-semibold tracking-[-0.015em] text-gray-950 dark:text-white"
-        >
-          {{ siteName }}
+        <span class="min-w-0">
+          <span
+            class="block truncate text-sm font-medium leading-tight tracking-[-0.015em] text-gray-950 dark:text-white"
+          >
+            {{ siteName }}
+          </span>
+          <VersionBadge v-if="siteVersion" :version="siteVersion" />
         </span>
-        <VersionBadge v-if="siteVersion" :version="siteVersion" class="shrink-0" />
       </router-link>
 
       <button
         type="button"
-        class="hidden h-7 w-7 shrink-0 items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 lg:inline-flex dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
+        class="group/collapse hidden shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 lg:inline-flex dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
+        :class="sidebarCollapsed ? 'relative h-8 w-8' : 'h-7 w-7'"
         :title="sidebarCollapsed ? t('common.expand') : t('common.collapse')"
         :aria-label="sidebarCollapsed ? t('common.expand') : t('common.collapse')"
         @click="appStore.toggleSidebar()"
       >
-        <Icon :name="sidebarCollapsed ? 'chevronRight' : 'chevronLeft'" size="sm" />
+        <template v-if="sidebarCollapsed">
+          <span
+            class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/80 p-0.5 shadow-sm transition-opacity duration-fast group-hover/collapse:opacity-0 group-focus-visible/collapse:opacity-0 dark:border-white/[0.12] dark:bg-white/[0.08]"
+          >
+            <img
+              :src="siteLogo || '/logo.svg'"
+              :alt="siteName"
+              class="h-full w-full object-contain"
+            />
+          </span>
+          <Icon
+            name="chevronRight"
+            size="sm"
+            class="absolute opacity-0 transition-opacity duration-fast group-hover/collapse:opacity-100 group-focus-visible/collapse:opacity-100"
+          />
+        </template>
+        <Icon v-else name="chevronLeft" size="sm" />
       </button>
 
       <button
         type="button"
-        class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 lg:hidden dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
+        class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 lg:hidden dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
         :aria-label="t('common.close')"
         @click="closeMobile"
       >
@@ -65,7 +84,7 @@
           :class="{ 'mt-0': sectionIndex === 0 }"
         >
           <div
-            class="sidebar-section-title mb-1 px-2.5 text-xs font-medium tracking-[0.04em] text-gray-500/85 dark:text-dark-400/85"
+            class="sidebar-section-title"
             :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }"
             :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
           >
@@ -90,7 +109,7 @@
                 :title="sidebarCollapsed ? item.label : undefined"
                 :aria-expanded="!sidebarCollapsed && isGroupExpanded(item)"
                 :aria-controls="`sidebar-group-${item.path}`"
-                @click="sidebarCollapsed ? undefined : toggleGroup(item)"
+                @click="handleGroupClick(item)"
               >
                 <Icon :name="item.icon ?? 'home'" size="sm" class="h-4 w-4 flex-shrink-0" />
                 <span
@@ -119,7 +138,7 @@
                     v-for="child in item.children"
                     :key="child.path"
                     :to="child.path"
-                    class="sidebar-link mb-0.5 h-7 py-1 text-xs"
+                    class="sidebar-link mb-0.5 h-8 py-1 text-xs"
                     :class="{ 'sidebar-link-active': route.path === child.path }"
                     @click="handleMenuItemClick(child.path)"
                   >
@@ -174,7 +193,7 @@
         <!-- Personal account destinations for administrators. -->
         <div class="sidebar-section">
           <div
-            class="sidebar-section-title mb-1 px-2.5 text-xs font-medium tracking-[0.04em] text-gray-500/85 dark:text-dark-400/85"
+            class="sidebar-section-title"
             :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }"
             :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
           >
@@ -260,11 +279,11 @@
       </template>
     </nav>
 
-    <!-- Pinned Codex bottom account footer: avatar, balance, theme toggle, and upward account menu. -->
+    <!-- Pinned bottom account footer: avatar, balance, theme toggle, and upward account menu. -->
     <div
       v-if="user"
       ref="accountMenuRef"
-      class="relative shrink-0 border-t border-black/[0.07] p-2 dark:border-white/[0.08]"
+      class="relative shrink-0 border-t border-black/[0.07] bg-black/[0.02] p-2 dark:border-white/[0.08] dark:bg-white/[0.02]"
     >
       <div
         class="flex items-center gap-1.5"
@@ -272,7 +291,7 @@
       >
         <button
           type="button"
-          class="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-1.5 py-1.5 text-left transition-colors duration-fast hover:bg-black/[0.045] dark:hover:bg-white/[0.06]"
+          class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-black/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:hover:bg-white/[0.06]"
           :class="sidebarCollapsed ? 'justify-center px-0' : ''"
           :title="sidebarCollapsed ? `${displayName} · ${formattedBalance}` : undefined"
           :aria-expanded="accountMenuOpen"
@@ -292,7 +311,7 @@
               {{ displayName }}
             </span>
             <span
-              class="mt-0.5 block truncate font-mono text-xs tabular-nums text-gray-500 dark:text-dark-400"
+              class="mt-0.5 block truncate font-mono text-xs tabular-nums text-gray-600 dark:text-dark-300"
             >
               {{ formattedBalance }}
             </span>
@@ -301,7 +320,7 @@
 
         <button
           type="button"
-          class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
+          class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-600 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-dark-300 dark:hover:bg-white/[0.07] dark:hover:text-white"
           :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
           :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
           @click="toggleTheme"
@@ -582,6 +601,24 @@ function toggleGroup(item: NavItem) {
   groupExpandOverrides.value.set(item.path, !isGroupExpanded(item))
 }
 
+// handleGroupClick expands a collapsed rail before opening the requested group so
+// clicking a parent item from icon-only mode reveals its child routes immediately.
+function handleGroupClick(item: NavItem) {
+  if (sidebarCollapsed.value) {
+    appStore.toggleSidebar()
+    groupExpandOverrides.value.set(item.path, true)
+    return
+  }
+  toggleGroup(item)
+}
+
+// handleDocumentKeydown closes the footer account menu when the user presses Escape.
+function handleDocumentKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && accountMenuOpen.value) {
+    accountMenuOpen.value = false
+  }
+}
+
 watch(
   isAdmin,
   (v) => {
@@ -594,6 +631,7 @@ watch(
 
 onMounted(() => {
   document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleDocumentKeydown)
   if (isAdmin.value) {
     adminSettingsStore.fetch()
   }
@@ -608,6 +646,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('keydown', handleDocumentKeydown)
   if (sidebarNavRef.value) {
     appStore.sidebarScrollTop = sidebarNavRef.value.scrollTop
   }

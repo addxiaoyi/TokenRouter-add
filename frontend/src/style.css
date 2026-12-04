@@ -113,6 +113,8 @@
     --tr-color-surface: #faf9f5;
     --tr-color-surface-muted: #e8e6dc;
     --tr-color-border: #e8e6dc;
+    --table-header-bg: #f0eee6;
+    --table-footer-bg: rgb(240 238 230 / 0.72);
     --tr-color-text: #141413;
     --tr-color-text-muted: #5e5d59;
     --tr-color-success: theme('colors.emerald.700');
@@ -123,6 +125,11 @@
   /* Alternate palette: Monochrome Pearl (Vercel / Apple gallery minimalism). */
   html[data-palette='pearl'] {
     --page-bg: #f7f8f8;
+    --tr-color-surface: #ffffff;
+    --tr-color-surface-muted: #f1f2f4;
+    --tr-color-border: #e4e4e7;
+    --table-header-bg: #f4f4f5;
+    --table-footer-bg: rgb(244 244 245 / 0.76);
     --color-primary-50: 250 250 249;
     --color-primary-100: 244 244 245;
     --color-primary-200: 228 228 231;
@@ -142,6 +149,11 @@
   /* Alternate palette: Linear Indigo (#5e6ad2 / #7170ff precision engineering). */
   html[data-palette='indigo'] {
     --page-bg: #f5f6f8;
+    --tr-color-surface: #fcfcfd;
+    --tr-color-surface-muted: #eef0f6;
+    --tr-color-border: #e2e5ef;
+    --table-header-bg: #eff1f7;
+    --table-footer-bg: rgb(239 241 247 / 0.76);
     --color-primary-50: 238 240 255;
     --color-primary-100: 224 228 254;
     --color-primary-200: 199 205 252;
@@ -170,6 +182,8 @@
     --tr-color-surface: #1c1c1a;
     --tr-color-surface-muted: #30302e;
     --tr-color-border: rgb(255 255 255 / 0.08);
+    --table-header-bg: #222220;
+    --table-footer-bg: #191917;
     --tr-color-text: #faf9f5;
     --tr-color-text-muted: #b0aea5;
     --tr-color-success: #10b981;
@@ -181,6 +195,10 @@
 
   html.dark[data-palette='pearl'] {
     --page-bg: #08090a;
+    --tr-color-surface: #131416;
+    --tr-color-surface-muted: #1e2024;
+    --table-header-bg: #181a1e;
+    --table-footer-bg: #111215;
     --color-primary-500: 244 244 245;
     --color-primary-600: 228 228 231;
     --glass-orb-1: rgb(255 255 255 / 0.08);
@@ -190,6 +208,10 @@
 
   html.dark[data-palette='indigo'] {
     --page-bg: #08090a;
+    --tr-color-surface: #12141a;
+    --tr-color-surface-muted: #1c1f29;
+    --table-header-bg: #171a24;
+    --table-footer-bg: #101219;
     --glass-orb-1: rgb(94 106 210 / 0.22);
     --glass-orb-2: rgb(113 112 255 / 0.14);
     --glass-orb-3: rgb(56 189 248 / 0.1);
@@ -448,7 +470,7 @@
       .sidebar-nav,
       .code-block
     ):focus-within {
-      scrollbar-color: rgba(0, 210, 255, 0.35) transparent;
+      scrollbar-color: rgb(var(--color-primary-500) / 0.35) transparent;
     }
 
     .dark
@@ -717,7 +739,7 @@
     @apply border border-[#e8e6dc] dark:border-white/[0.09];
     box-shadow: 0 1px 2px rgb(20 20 19 / 0.04);
     @apply hover:bg-[#e8e6dc]/80 hover:border-[#d1cfc5] hover:text-[#141413] dark:hover:bg-white/[0.08] dark:hover:border-white/[0.16] dark:hover:text-white;
-    @apply focus:border-[#c96442]/45 focus:ring-2 focus:ring-primary-500/15 dark:focus:border-white/25 dark:focus:ring-white/10;
+    @apply focus-visible:border-primary-500/45 focus-visible:ring-2 focus-visible:ring-primary-500/15 dark:focus-visible:border-white/25 dark:focus-visible:ring-white/10;
   }
 
   .btn-ghost,
@@ -953,7 +975,8 @@
   /*
    * Global console cards use ultra-light 22% translucent liquid glass with a razor-thin
    * 1px border and top specular lip, dropping heavy shadows so tables and subpages float
-   * effortlessly over the Topography background.
+   * effortlessly over the Topography background. Dark smoked-glass overrides live in a
+   * single utility block after the global dark shadow reset.
    */
   .card {
     @apply rounded-surface;
@@ -966,24 +989,13 @@
     @apply transition-colors duration-fast;
   }
 
-  .dark .card {
-    border-color: rgb(255 255 255 / 0.08);
-    background: linear-gradient(155deg, rgb(255 255 255 / 0.032) 0%, rgb(255 255 255 / 0.012) 100%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
-  }
-
   .card-hover {
-    @apply transition duration-fast hover:-translate-y-0.5;
+    @apply transition-[transform,border-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5;
   }
 
   .card-hover:hover {
     border-color: rgb(20 20 19 / 0.14);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8);
-  }
-
-  .dark .card-hover:hover {
-    border-color: rgb(255 255 255 / 0.15);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15);
   }
 
   .card-glass {
@@ -1072,7 +1084,7 @@
   }
 
   .table td {
-    @apply px-4 py-3.5;
+    @apply px-4 py-3.5 tabular-nums;
     @apply text-[#141413] dark:text-[#f5f4ed];
     @apply border-b border-[#f0eee6] dark:border-white/[0.055];
   }
@@ -1189,25 +1201,46 @@
    * size and interaction styling so the utility group stays aligned.
    */
   .header-status-icon-button {
-    @apply flex h-9 w-9 items-center justify-center rounded-control text-gray-600 transition-colors hover:bg-black/[0.05] hover:text-gray-950 dark:text-dark-300 dark:hover:bg-white/[0.08] dark:hover:text-white;
+    @apply flex h-9 w-9 cursor-pointer items-center justify-center rounded-control text-gray-600 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-dark-300 dark:hover:bg-white/[0.08] dark:hover:text-white;
   }
 
   /*
    * Header navigation entries show text labels from md upward and collapse to the
    * 36px icon-button square below md, so callers swap label and icon with md
    * utilities. They follow the .text-link colors without its underline: black or white
-   * at rest, and the brand color while hovered, keyboard focused, or holding an open
-   * dropdown. No background is painted in any state.
+   * at rest, and the brand color while hovered, keyboard focused, active, or holding an
+   * open dropdown. Active public routes display a quiet bottom indicator bar from md up.
    */
   .header-nav-link {
-    @apply flex h-9 w-9 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-control text-sm font-medium transition-colors duration-fast;
+    @apply relative flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-control text-sm font-medium transition-colors duration-fast;
     @apply text-black dark:text-white;
     @apply md:w-auto md:px-3;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40;
     @apply disabled:cursor-not-allowed disabled:opacity-60;
   }
 
-  .header-nav-link:is(:hover, :focus-visible, [aria-expanded='true']) {
+  .header-nav-link:is(:hover, :focus-visible, [aria-expanded='true']),
+  .header-nav-link-active {
     @apply text-primary-600 dark:text-primary-500;
+  }
+
+  .header-nav-link-active::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0.25rem;
+    width: 1rem;
+    height: 2px;
+    border-radius: 9999px;
+    background-color: rgb(var(--color-primary-500));
+    transform: translateX(-50%);
+    opacity: 0;
+  }
+
+  @media (min-width: 768px) {
+    .header-nav-link-active::after {
+      opacity: 1;
+    }
   }
 
   /*
@@ -1531,21 +1564,60 @@
     transform: none;
   }
 
-  .btn:active {
+  .btn:active,
+  .card-hover:hover {
     transform: none;
+  }
+}
+
+/*
+ * Provide opaque surface fallbacks when operating-system reduced transparency is enabled
+ * so glassmorphic chrome and cards remain legible without backdrop blur.
+ */
+@media (prefers-reduced-transparency: reduce) {
+  .card,
+  .glass,
+  .glass-card,
+  .card-glass,
+  .table-container,
+  .dropdown,
+  .action-menu {
+    background: var(--tr-color-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .site-header,
+  .sidebar {
+    background-color: var(--page-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }
 
 @layer components {
   /*
-   * Translucent navigation surfaces use high-opacity frosted canvas fills so
-   * underlying scrolled content and drawer overlays never compromise text legibility.
+   * Translucent navigation surfaces establish a three-tier frosted hierarchy:
+   * airy canvas-tinted header at rest, elevated glass header once scrolled, and a
+   * subtly distinct frosted sidebar rail anchoring the workspace.
    */
   .site-header {
-    background-color: color-mix(in srgb, var(--page-bg) 88%, transparent);
-    backdrop-filter: blur(12px) saturate(140%);
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    background-color: color-mix(in srgb, var(--page-bg) 78%, transparent);
+    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
     box-shadow: none;
+    transition:
+      left var(--motion-layout) var(--motion-ease),
+      background-color var(--motion-normal) var(--motion-ease),
+      border-color var(--motion-normal) var(--motion-ease),
+      box-shadow var(--motion-normal) var(--motion-ease);
+  }
+
+  .site-header-scrolled {
+    background-color: color-mix(in srgb, var(--page-bg) 92%, transparent);
+    box-shadow:
+      0 1px 0 rgb(20 20 19 / 0.04),
+      0 8px 24px -18px rgb(20 20 19 / 0.16);
   }
 
   /* Dark navigation shares the same frosted editorial canvas with a whisper-quiet hairline. */
@@ -1555,20 +1627,27 @@
   }
 
   .dark .site-header {
-    background-color: color-mix(in srgb, var(--page-bg) 88%, transparent);
+    background-color: color-mix(in srgb, var(--page-bg) 80%, transparent);
     box-shadow: none;
   }
 
+  .dark .site-header-scrolled {
+    background-color: color-mix(in srgb, var(--page-bg) 93%, transparent);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.06),
+      0 10px 28px -16px rgb(0 0 0 / 0.55);
+  }
+
   .dark .sidebar {
-    background-color: color-mix(in srgb, var(--page-bg) 88%, transparent);
+    background-color: color-mix(in srgb, var(--page-bg) 92%, #000000);
   }
 
   .sidebar {
     @apply fixed bottom-0 left-0 top-0 z-sidebar;
     width: var(--sidebar-w);
-    background-color: color-mix(in srgb, var(--page-bg) 88%, transparent);
-    backdrop-filter: blur(12px) saturate(140%);
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    background-color: color-mix(in srgb, var(--tr-color-surface) 74%, var(--page-bg));
+    backdrop-filter: blur(16px) saturate(145%);
+    -webkit-backdrop-filter: blur(16px) saturate(145%);
     @apply border-r border-black/[0.08] dark:border-white/[0.08];
     @apply flex flex-col;
     @apply transition-transform duration-layout;
@@ -1617,38 +1696,66 @@
   }
 
   .sidebar-link {
-    @apply flex h-8 items-center gap-2.5 rounded-control py-1;
+    @apply relative flex h-9 cursor-pointer items-center gap-2.5 rounded-control py-1.5;
     /*
-     * Expanded sidebar links use compact Codex horizontal rhythm; the component's
-     * collapsed-link rule overrides it to center icons in the narrower rail.
+     * Expanded sidebar links use a 36px touch-friendly editorial rhythm; the component's
+     * collapsed-link rule overrides horizontal padding to center icons in the narrow rail.
      */
     @apply px-2.5;
     @apply overflow-hidden;
     @apply text-[13px] font-normal leading-none;
     @apply text-gray-800/85 dark:text-dark-200/85;
     @apply transition-colors duration-fast;
-    @apply hover:bg-black/[0.045] hover:text-gray-950 dark:hover:bg-white/[0.055] dark:hover:text-white;
+    @apply hover:bg-black/[0.045] hover:text-gray-950 dark:hover:bg-white/[0.06] dark:hover:text-white;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40;
   }
 
   .sidebar-link-active {
     /*
-     * Codex monochrome active surface: subtle neutral fill with crisp high-contrast ink
-     * and zero gradients or glow.
+     * Frosted active capsule with a crisp left brand-accent pill that adapts cleanly
+     * across Terracotta, Pearl, and Indigo palettes without heavy glow.
      */
-    @apply bg-black/[0.065] font-medium text-gray-950;
-    @apply hover:bg-black/[0.085] hover:text-gray-950;
-    @apply dark:bg-white/[0.085] dark:text-white;
-    @apply dark:hover:bg-white/[0.11] dark:hover:text-white;
+    @apply bg-white/80 font-medium text-gray-950 ring-1 ring-black/[0.06];
+    @apply hover:bg-white/95 hover:text-gray-950;
+    @apply dark:bg-white/[0.09] dark:text-white dark:ring-white/[0.09];
+    @apply dark:hover:bg-white/[0.12] dark:hover:text-white;
+    box-shadow: 0 1px 2px rgb(20 20 19 / 0.05);
+  }
+
+  .dark .sidebar-link-active {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+
+  .sidebar-link-active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 2.5px;
+    height: 1rem;
+    border-radius: 9999px;
+    background-color: rgb(var(--color-primary-500));
+    transform: translateY(-50%);
+  }
+
+  .sidebar-link-active > svg:first-child,
+  .sidebar-link-active > .sidebar-svg-icon:first-child {
+    color: rgb(var(--color-primary-600));
+  }
+
+  .dark .sidebar-link-active > svg:first-child,
+  .dark .sidebar-link-active > .sidebar-svg-icon:first-child {
+    color: rgb(var(--color-primary-400));
   }
 
   .sidebar-section {
-    @apply mb-3.5;
+    @apply mb-4;
   }
 
   .sidebar-section-title {
-    @apply mb-2 px-3;
-    @apply text-xs font-medium uppercase tracking-widest;
-    @apply text-gray-900/55 dark:text-dark-100/55;
+    @apply mb-1.5 px-2.5;
+    @apply text-xs font-medium tracking-[0.04em];
+    @apply text-gray-900/65 dark:text-dark-100/65;
   }
 
   /* Page headings use modern editorial light weight, tight tracking, and generous breathing room. */
@@ -1661,7 +1768,7 @@
   }
 
   .page-description {
-    @apply mt-1.5 max-w-[60ch] text-pretty text-sm leading-relaxed text-gray-900/60 dark:text-dark-50/60;
+    @apply mt-1.5 max-w-[60ch] text-pretty text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75;
   }
 
   /*

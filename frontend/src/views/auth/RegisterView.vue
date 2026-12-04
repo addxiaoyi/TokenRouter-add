@@ -1,11 +1,11 @@
 <template>
   <AuthLayout>
     <div class="space-y-6">
-      <div class="text-center">
-        <h2 class="text-2xl font-bold text-gray-900 dark:text-white">
+      <div class="text-left">
+        <h2 class="text-2xl font-medium tracking-[-0.028em] text-gray-950 dark:text-white">
           {{ t('auth.createAccount') }}
         </h2>
-        <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">
+        <p class="mt-1.5 text-base leading-6 text-gray-700 dark:text-dark-200">
           {{ t('auth.signUpToStart', { siteName }) }}
         </p>
       </div>
@@ -46,11 +46,17 @@
               autofocus
               autocomplete="email"
               :disabled="registrationActionDisabled"
+              :aria-invalid="Boolean(errors.email)"
+              :aria-describedby="errors.email ? 'register-email-error' : undefined"
               class="input input-has-icon"
               :class="{ 'input-error': errors.email }"
               :placeholder="t('auth.emailPlaceholder')"
+              @input="errors.email = ''"
             />
           </div>
+          <p v-if="errors.email" id="register-email-error" role="alert" class="input-error-text">
+            {{ errors.email }}
+          </p>
         </div>
 
         <div>
@@ -68,21 +74,36 @@
               required
               autocomplete="new-password"
               :disabled="registrationActionDisabled"
+              :aria-invalid="Boolean(errors.password)"
+              :aria-describedby="
+                errors.password ? 'register-password-error' : 'register-password-hint'
+              "
               class="input input-has-icon input-has-icon-right"
               :class="{ 'input-error': errors.password }"
               :placeholder="t('auth.createPasswordPlaceholder')"
+              @input="errors.password = ''"
             />
             <button
               type="button"
               :disabled="registrationActionDisabled"
               @click="showPassword = !showPassword"
-              class="input-icon-right text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-dark-300"
+              :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
+              :aria-pressed="showPassword"
+              class="input-icon-right input-icon-action cursor-pointer rounded-compact text-gray-500 transition-colors hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-dark-400 dark:hover:text-dark-200"
             >
               <Icon v-if="showPassword" name="eyeOff" size="sm" />
               <Icon v-else name="eye" size="sm" />
             </button>
           </div>
-          <p class="input-hint">
+          <p
+            v-if="errors.password"
+            id="register-password-error"
+            role="alert"
+            class="input-error-text"
+          >
+            {{ errors.password }}
+          </p>
+          <p v-else id="register-password-hint" class="input-hint">
             {{ t('auth.passwordHint') }}
           </p>
         </div>
@@ -106,6 +127,13 @@
               v-model="formData.invitation_code"
               type="text"
               :disabled="registrationActionDisabled"
+              :aria-invalid="Boolean(invitationValidation.invalid || errors.invitation_code)"
+              :aria-describedby="
+                errors.invitation_code ||
+                (invitationValidation.invalid && invitationValidation.message)
+                  ? 'register-invitation-error'
+                  : undefined
+              "
               class="input input-has-icon input-has-icon-right"
               :class="{
                 'border-green-500 focus:border-green-500 focus:ring-green-500':
@@ -135,6 +163,18 @@
               <Icon name="exclamationCircle" size="md" class="text-red-500" />
             </div>
           </div>
+
+          <p
+            v-if="
+              errors.invitation_code ||
+              (invitationValidation.invalid && invitationValidation.message)
+            "
+            id="register-invitation-error"
+            role="alert"
+            class="input-error-text"
+          >
+            {{ errors.invitation_code || invitationValidation.message }}
+          </p>
 
           <MotionTransition name="fade-slow">
             <div
@@ -198,6 +238,12 @@
               v-model="formData.promo_code"
               type="text"
               :disabled="registrationActionDisabled"
+              :aria-invalid="Boolean(promoValidation.invalid)"
+              :aria-describedby="
+                promoValidation.invalid && promoValidation.message
+                  ? 'register-promo-error'
+                  : undefined
+              "
               class="input input-has-icon input-has-icon-right"
               :class="{
                 'border-green-500 focus:border-green-500 focus:ring-green-500':
@@ -223,6 +269,15 @@
               <Icon name="exclamationCircle" size="md" class="text-red-500" />
             </div>
           </div>
+
+          <p
+            v-if="promoValidation.invalid && promoValidation.message"
+            id="register-promo-error"
+            role="alert"
+            class="input-error-text"
+          >
+            {{ promoValidation.message }}
+          </p>
 
           <MotionTransition name="fade-slow">
             <div
@@ -285,9 +340,9 @@
             size="sm"
             :animate-on-hover="false"
             v-if="isLoading"
-            class="-ml-1 mr-2 h-4 w-4 animate-spin text-white"
+            class="h-4 w-4 animate-spin"
           />
-          <Icon v-else name="userPlus" size="sm" class="mr-2" />
+          <Icon v-else name="userPlus" size="sm" />
           {{
             isLoading
               ? t('auth.processing')
@@ -313,7 +368,7 @@
       >
         <div class="flex items-center gap-3">
           <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
-          <span class="text-xs text-gray-500 dark:text-dark-400">
+          <span class="text-xs text-gray-600 dark:text-dark-300">
             {{ t('auth.oauthOrContinue') }}
           </span>
           <div class="h-px flex-1 bg-gray-200 dark:bg-dark-700"></div>
@@ -379,7 +434,7 @@
     </div>
 
     <template #footer>
-      <p class="text-gray-500 dark:text-dark-400">
+      <p class="text-gray-600 dark:text-dark-300">
         {{ t('auth.alreadyHaveAccount') }}
         <router-link to="/login" class="font-medium text-link">
           {{ t('auth.signIn') }}

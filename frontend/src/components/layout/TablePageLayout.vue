@@ -92,10 +92,11 @@ onUnmounted(() => {
 
 /*
  * The card holds a flexible scroll area and a fixed pagination footer within one
- * clipped frame on desktop, matching the calibrated Ivory / Linear dark console surface.
+ * clipped frame on desktop, adapting surface tones across Terracotta, Pearl, and Indigo.
  */
 .table-scroll-container {
-  @apply flex flex-col overflow-hidden h-full bg-[#faf9f5]/90 dark:bg-[#1c1c1a]/90 rounded-surface border border-[#e8e6dc] dark:border-white/[0.08] shadow-card;
+  @apply flex h-full flex-col overflow-hidden rounded-surface border border-black/[0.08] shadow-card dark:border-white/[0.08];
+  background-color: color-mix(in srgb, var(--tr-color-surface) 92%, transparent);
 }
 
 .table-scroll-container :deep(.table-wrapper) {
@@ -115,10 +116,10 @@ onUnmounted(() => {
 
 .table-scroll-container :deep(thead) {
   /*
-   * An opaque warm sand / dark obsidian header background covers scrolled rows and
-   * keeps sticky header text readable against the moving table body.
+   * An opaque palette-aligned header surface covers scrolled rows and keeps sticky
+   * header text readable against the moving table body in every theme palette.
    */
-  @apply bg-[#f0eee6] dark:bg-[#222220];
+  background-color: var(--table-header-bg);
 }
 
 .table-scroll-container :deep(tbody) {
@@ -130,15 +131,15 @@ onUnmounted(() => {
    * Header density matches DataTable and the shared table class, leaving more
    * vertical room for data rows in the card.
    */
-  @apply px-4 py-2.5 text-left text-xs font-medium tracking-wider text-[#5e5d59] dark:text-[#b0aea5] border-b border-[#e8e6dc] dark:border-white/[0.07];
+  @apply border-b border-black/[0.08] px-4 py-2.5 text-left text-xs font-medium tracking-wider text-gray-600 dark:border-white/[0.07] dark:text-dark-300;
 }
 
 .table-scroll-container :deep(td) {
-  @apply px-4 py-3 text-sm text-[#141413] dark:text-[#f5f4ed] border-b border-[#f0eee6] dark:border-white/[0.055];
+  @apply border-b border-black/[0.05] px-4 py-3 text-sm tabular-nums text-gray-950 dark:border-white/[0.055] dark:text-dark-50;
 }
 
 .table-scroll-container :deep(tbody tr) {
-  @apply transition-colors duration-fast hover:bg-[#e8e6dc]/45 dark:hover:bg-white/[0.035];
+  @apply transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.035];
 }
 
 /*
@@ -154,7 +155,8 @@ onUnmounted(() => {
 }
 
 .table-page-layout:not(.mobile-mode) .table-pagination-footer {
-  @apply border-t border-[#e8e6dc] bg-[#f0eee6]/70 dark:border-white/[0.07] dark:bg-[#191917];
+  @apply border-t border-black/[0.08] dark:border-white/[0.07];
+  background-color: var(--table-footer-bg);
 }
 
 /*

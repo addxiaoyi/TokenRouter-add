@@ -180,7 +180,7 @@ function copyID(): void {
 /* Flat borders, aligned prices, and compact metadata follow the requested
    comparison layout while status colors retain independent semantic meaning. */
 .offer-card {
-  @apply flex min-w-0 flex-col border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-900;
+  @apply flex min-w-0 flex-col border border-gray-200 bg-white p-4 transition-colors duration-fast ease-standard hover:border-gray-300 dark:border-dark-600 dark:bg-dark-900 dark:hover:border-dark-500;
   container-type: inline-size;
 }
 .offer-heading {
@@ -198,13 +198,13 @@ function copyID(): void {
   @apply flex shrink-0 gap-1;
 }
 .offer-action {
-  @apply inline-flex min-h-9 items-center gap-1 border border-gray-200 px-2 text-xs text-gray-500 dark:border-dark-600 dark:text-dark-300;
+  @apply inline-flex min-h-9 cursor-pointer items-center gap-1 border border-gray-200 px-2 text-xs text-gray-600 transition-colors duration-fast ease-standard dark:border-dark-600 dark:text-dark-200;
 }
 .offer-copy {
   @apply min-w-9 justify-center px-1;
 }
 .offer-description {
-  @apply my-4 line-clamp-3 text-sm leading-6 text-gray-500 dark:text-dark-300;
+  @apply my-4 line-clamp-3 text-sm leading-6 text-gray-600 dark:text-dark-300;
   min-height: 4.5rem;
 }
 .offer-group-description {
@@ -214,7 +214,7 @@ function copyID(): void {
   @apply mt-auto flex flex-wrap items-end justify-between gap-3;
 }
 .offer-metadata {
-  @apply min-w-0 flex-1 text-xs leading-5 text-gray-500 dark:text-dark-300;
+  @apply min-w-0 flex-1 text-xs leading-5 text-gray-600 dark:text-dark-300;
 }
 .offer-metadata > strong {
   @apply mr-2 font-medium;
@@ -223,10 +223,10 @@ function copyID(): void {
   @apply mt-1 break-words;
 }
 .offer-performance {
-  @apply flex flex-wrap gap-3 text-right text-xs text-gray-500 dark:text-dark-300;
+  @apply flex flex-wrap gap-3 text-right text-xs text-gray-600 dark:text-dark-300;
 }
 .offer-performance dd {
-  @apply mt-1 font-mono text-gray-500 dark:text-dark-200;
+  @apply mt-1 font-mono tabular-nums text-gray-700 dark:text-dark-100;
 }
 .offer-mini-bars {
   @apply flex h-5 items-end gap-0.5;

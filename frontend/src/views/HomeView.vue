@@ -17,7 +17,7 @@
   <!-- The built-in page supplies marketplace summaries when no custom home content is configured. -->
   <div
     v-else
-    class="ba-theme-shell relative flex min-h-screen flex-col pt-[var(--header-h)] text-gray-950 dark:text-white"
+    class="ba-theme-shell relative flex min-h-dvh flex-col pt-[var(--header-h)] text-gray-950 dark:text-white"
   >
     <!-- Share the application header while reserving its fixed height in the public page shell. -->
     <AppHeader public-page />
@@ -56,9 +56,9 @@
         </div>
 
         <div
-          class="pointer-events-none relative z-10 mx-auto flex min-h-[calc(100vh-var(--header-h))] max-w-7xl flex-col justify-between py-12 lg:py-16"
+          class="pointer-events-none relative z-10 mx-auto flex min-h-[min(calc(100dvh-var(--header-h)),44rem)] max-w-7xl flex-col justify-between gap-12 pb-10 pt-12 sm:pt-16 lg:pb-12 lg:pt-20"
         >
-          <div class="my-auto flex max-w-2xl flex-col items-start py-8">
+          <div class="flex max-w-2xl flex-col items-start">
             <h1
               class="text-balance text-left text-5xl font-light leading-[1.04] tracking-[-0.04em] text-gray-950 sm:text-6xl lg:text-[4.5rem] dark:text-white"
             >
@@ -76,14 +76,14 @@
             >
               <router-link
                 :to="isAuthenticated ? dashboardPath : '/login'"
-                class="inline-flex min-h-12 min-w-[176px] items-center justify-center gap-2.5 rounded-full bg-gray-950 px-7 py-3 text-sm font-medium text-gray-50 shadow-sm transition duration-fast ease-standard hover:-translate-y-0.5 hover:bg-gray-800 active:scale-[0.98] dark:bg-dark-50 dark:text-dark-950 dark:hover:bg-dark-200"
+                class="inline-flex min-h-12 min-w-[176px] items-center justify-center gap-2.5 rounded-full bg-gray-950 px-7 py-3 text-sm font-medium text-gray-50 shadow-sm transition-[transform,background-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] active:scale-[0.98] dark:bg-dark-50 dark:text-dark-950 dark:hover:bg-dark-200"
               >
                 {{ isAuthenticated ? t('home.goToDashboard') : t('home.getStarted') }}
                 <Icon name="arrowRight" size="sm" :stroke-width="2" />
               </router-link>
               <router-link
                 to="/models"
-                class="inline-flex min-h-12 min-w-[176px] items-center justify-center gap-2.5 rounded-full border border-black/[0.12] bg-white/85 px-7 py-3 text-sm font-medium text-gray-950 shadow-sm transition duration-fast ease-standard hover:-translate-y-0.5 hover:bg-white active:scale-[0.98] dark:border-white/[0.16] dark:bg-black/55 dark:text-dark-50 dark:hover:bg-black/75"
+                class="inline-flex min-h-12 min-w-[176px] items-center justify-center gap-2.5 rounded-full border border-black/[0.12] bg-white/85 px-7 py-3 text-sm font-medium text-gray-950 shadow-sm transition-[transform,background-color,border-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] active:scale-[0.98] dark:border-white/[0.16] dark:bg-black/55 dark:text-dark-50 dark:hover:bg-black/75"
               >
                 {{ t('home.exploreMarketplace') }}
                 <span class="relative flex h-4 w-4 items-center justify-center overflow-hidden">
@@ -116,7 +116,7 @@
               :key="card.key"
               class="min-w-0 py-5 sm:px-5 sm:first:pl-0 sm:last:pr-0"
             >
-              <p class="text-xs text-gray-900/65 dark:text-dark-50/65">
+              <p class="text-xs text-gray-900/75 dark:text-dark-50/75">
                 {{ card.label }}
               </p>
               <p
@@ -137,7 +137,7 @@
             >
               <ProviderIcon :brand="brand" size="18px" />
             </span>
-            <span class="text-xs text-gray-900/60 dark:text-dark-50/60">
+            <span class="text-xs text-gray-900/75 dark:text-dark-50/75">
               {{ t('home.stats.unavailable') }}
             </span>
           </div>
@@ -210,7 +210,7 @@
                   <Icon name="arrowRight" size="xs" />
                 </router-link>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/65 dark:text-dark-50/65">
+              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.unifiedGatewayDesc') }}
               </p>
             </div>
@@ -228,7 +228,7 @@
                   <Icon name="arrowRight" size="xs" />
                 </router-link>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/65 dark:text-dark-50/65">
+              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.multiProviderDesc') }}
               </p>
             </div>
@@ -246,7 +246,7 @@
                   <Icon name="arrowRight" size="xs" />
                 </router-link>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/65 dark:text-dark-50/65">
+              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.balanceQuotaDesc') }}
               </p>
             </div>
@@ -267,7 +267,7 @@
                   <Icon name="externalLink" size="xs" />
                 </a>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/65 dark:text-dark-50/65">
+              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.dataPoliciesDesc') }}
               </p>
             </div>
@@ -282,7 +282,7 @@
               >
                 {{ t('home.providers.title') }}
               </h2>
-              <p class="mt-1.5 text-sm leading-relaxed text-gray-500 dark:text-dark-400">
+              <p class="mt-1.5 text-sm leading-relaxed text-gray-600 dark:text-dark-300">
                 {{ formatMarketplaceStat(totalModelCount) }} {{ t('marketplace.modelsStat') }}
                 ·
                 {{ formatMarketplaceStat(supportedProviders.length) }}
@@ -304,7 +304,7 @@
               <article
                 v-for="card in 3"
                 :key="card"
-                class="rounded-surface border border-gray-200 bg-white p-6 dark:border-dark-800 dark:bg-dark-900"
+                class="glass-card p-6"
                 aria-hidden="true"
                 aria-busy="true"
                 data-loading-skeleton
@@ -317,7 +317,7 @@
                   </div>
                 </div>
                 <div
-                  class="mt-5 grid grid-cols-2 gap-1 border-t border-gray-200 pt-5 dark:border-dark-800 sm:gap-4"
+                  class="mt-5 grid grid-cols-2 gap-1 border-t border-black/[0.07] pt-5 dark:border-white/[0.08] sm:gap-4"
                 >
                   <div v-for="field in 2" :key="field" class="space-y-2">
                     <Skeleton width="70%" :height="14" />
@@ -330,7 +330,7 @@
 
             <div
               v-else-if="supportedProviders.length === 0"
-              class="rounded-surface border border-gray-200 bg-white px-5 py-4 text-center text-sm text-gray-500 dark:border-dark-800 dark:bg-dark-900 dark:text-dark-400 sm:col-span-2 lg:col-span-3"
+              class="glass-card px-5 py-6 text-center text-sm text-gray-600 dark:text-dark-300 sm:col-span-2 lg:col-span-3"
             >
               {{
                 homeMarketplaceError ? t('home.providers.unavailable') : t('home.providers.empty')
@@ -359,7 +359,7 @@
                     </h3>
                     <p
                       v-if="featured.author"
-                      class="truncate text-sm text-gray-500 dark:text-dark-400"
+                      class="truncate text-sm text-gray-600 dark:text-dark-300"
                     >
                       {{ t('home.featured.byAuthor', { author: featured.author }) }}
                     </p>
@@ -417,7 +417,7 @@
                     >
                       {{ provider.label }}
                     </h3>
-                    <p class="text-sm text-gray-500 dark:text-dark-400">
+                    <p class="text-sm text-gray-600 dark:text-dark-300">
                       {{ provider.groupCount }} {{ t('home.providers.groups') }}
                     </p>
                   </div>
@@ -425,10 +425,12 @@
                 <div class="mt-5 border-t border-black/[0.07] pt-5 dark:border-white/[0.08]">
                   <div class="flex items-end justify-between gap-4">
                     <div>
-                      <p class="text-sm text-gray-500 dark:text-dark-400">
+                      <p class="text-sm text-gray-600 dark:text-dark-300">
                         {{ t('home.providers.modelCount') }}
                       </p>
-                      <p class="mt-1 text-lg font-semibold text-gray-950 dark:text-white">
+                      <p
+                        class="mt-1 text-lg font-semibold tabular-nums text-gray-950 dark:text-white"
+                      >
                         {{ provider.modelCount }}
                       </p>
                     </div>
