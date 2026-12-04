@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Select from '@/components/common/Select.vue'
+import Disclosure from '@/components/common/Disclosure.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import {
   runFingerprint,
@@ -406,14 +407,12 @@ onBeforeUnmount(() => {
             >{{ t('quality.fingerprint.copy') }}</button
           ></div
         >
-        <details
-          ><summary class="cursor-pointer text-sm text-gray-500">{{
-            t('quality.fingerprint.viewPrompt')
-          }}</summary
-          ><p class="mt-3 whitespace-pre-wrap break-words text-xs leading-6 text-gray-500">{{
+        <Disclosure summary-class="text-left text-sm text-gray-500">
+          <template #summary>{{ t('quality.fingerprint.viewPrompt') }}</template>
+          <p class="mt-3 whitespace-pre-wrap break-words text-xs leading-6 text-gray-500">{{
             challenge.prompt
-          }}</p></details
-        >
+          }}</p>
+        </Disclosure>
         <label class="block space-y-2"
           ><span class="text-sm">{{ t('quality.fingerprint.answer', { number: index + 1 }) }}</span
           ><textarea
