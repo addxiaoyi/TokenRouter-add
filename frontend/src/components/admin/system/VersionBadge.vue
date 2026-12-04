@@ -1067,9 +1067,9 @@ async function handleRollback() {
 
 // handleRestart requests a service restart and begins an eight-second countdown
 // before health checks. Duplicate calls return while restart is active. A
-// rejected request is logged and the countdown still proceeds because the
-// restarting service can disconnect its request. Once the timer reaches zero it
-// releases the interval and delegates health probing and page reload to
+// rejected request still proceeds with the countdown because the restarting
+// service can disconnect its request. Once the timer reaches zero it releases
+// the interval and delegates health probing and page reload to
 // checkServiceAndReload, which reloads even when the service remains
 // unavailable.
 async function handleRestart() {
@@ -1085,7 +1085,6 @@ async function handleRestart() {
   } catch {
     // A restart can disconnect its own request; continue the countdown so the
     // browser still probes health and reloads.
-    console.log('Service restarting...')
   }
 
   // The interval remains active until zero, then releases itself before handing

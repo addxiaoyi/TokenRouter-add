@@ -39,7 +39,10 @@
                 "
               />
             </div>
-            <div class="flex shrink-0 justify-end gap-2">
+            <div class="flex shrink-0 flex-wrap justify-end gap-2">
+              <RouterLink class="btn btn-secondary whitespace-nowrap" to="/chat?tools=1">{{
+                t('chat.mcp.title')
+              }}</RouterLink>
               <button
                 class="btn btn-secondary btn-icon"
                 type="button"
@@ -331,23 +334,24 @@
         <p v-if="error" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ error }}</p>
         <template v-if="confirmation">
           <div>
-            <p class="font-medium text-gray-900 dark:text-gray-100">{{
+            <p class="font-medium text-gray-900 dark:text-dark-50">{{
               operationLabel(confirmation.operation)
             }}</p>
             <p class="mt-1 break-all font-mono text-xs text-gray-500 dark:text-dark-400">{{
               confirmation.operation.operation_id
             }}</p>
           </div>
-          <details class="text-sm">
-            <summary class="cursor-pointer text-gray-700 dark:text-gray-300">{{
-              t('admin.mcp.operationDetails')
-            }}</summary>
-            <p class="mt-2 whitespace-pre-wrap break-words text-gray-600 dark:text-dark-400">{{
+          <Disclosure
+            class="text-sm"
+            summary-class="flex items-center gap-1.5 text-left text-gray-700 dark:text-dark-200"
+          >
+            <template #summary>{{ t('admin.mcp.operationDetails') }}</template>
+            <p class="mt-2 whitespace-pre-wrap break-words text-gray-600 dark:text-dark-300">{{
               confirmation.operation.description
             }}</p>
-          </details>
+          </Disclosure>
           <div>
-            <h4 class="text-sm font-medium text-gray-700 dark:text-gray-300">{{
+            <h4 class="text-sm font-medium text-gray-700 dark:text-dark-200">{{
               t('admin.mcp.preview')
             }}</h4>
             <pre
@@ -593,6 +597,7 @@ import type { Column } from '@/components/common/table/types'
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import Disclosure from '@/components/common/Disclosure.vue'
 import ScopeSelector from '@/components/common/ScopeSelector.vue'
 import McpAuthorizeDialog from './mcp/McpAuthorizeDialog.vue'
 import { useLeavingPresence } from '@/composables/useLeavingPresence'

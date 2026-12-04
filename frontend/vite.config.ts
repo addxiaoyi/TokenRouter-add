@@ -177,6 +177,17 @@ export default defineConfig(({ mode }) => {
                       return 'vendor-vue'
                     }
 
+                    // Animation runtime packages share a cacheable vendor group separate from
+                    // frequently updated application shell code.
+                    if (
+                      moduleId.includes('/motion-v/') ||
+                      moduleId.includes('/framer-motion/') ||
+                      moduleId.includes('/motion-dom/') ||
+                      moduleId.includes('/motion-utils/')
+                    ) {
+                      return 'vendor-motion'
+                    }
+
                     // Reused browser composition utilities share the UI vendor group.
                     if (moduleId.includes('/@vueuse/')) {
                       return 'vendor-ui'

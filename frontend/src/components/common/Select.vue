@@ -333,9 +333,7 @@ const isGroupHeaderOption = (option: any): boolean => {
 }
 
 // selectedOption uses strict value equality; selectedLabel can display a raw creatable
-// value, hasValue controls clearing, and filteredOptions combines translated terms,
-// labels, descriptions, and brands before optionally prepending a query-created
-// option.
+// value, while hasValue controls the clear-selection affordance in the trigger.
 const selectedOption = computed(() => {
   return props.options.find((opt) => getOptionValue(opt) === props.modelValue) || null
 })
@@ -357,6 +355,11 @@ const hasValue = computed(
   () => props.modelValue !== null && props.modelValue !== undefined && props.modelValue !== '',
 )
 
+// filteredOptions filters catalog entries and prepends a manual choice when a
+// searchable, creatable field contains nonblank text. Manual values use trimmed input,
+// while separate label properties carry the translated search action. Callers may use
+// the same property for value and label, so the raw value is assigned last to keep both
+// the menu text and emitted model ID suitable for upstream requests.
 const filteredOptions = computed(() => {
   let opts = props.options as any[]
   if (isSearchable.value && searchQuery.value) {
@@ -368,8 +371,10 @@ const filteredOptions = computed(() => {
     if (props.creatable && searchQuery.value.trim()) {
       const trimmed = searchQuery.value.trim()
       const prefix = props.creatablePrefix || t('common.search')
+      // Assign identity after display text because provider model pickers use id for
+      // both keys and submit that property upstream.
       opts = [
-        { [props.valueKey]: trimmed, [props.labelKey]: `${prefix} "${trimmed}"`, _creatable: true },
+        { [props.labelKey]: `${prefix} "${trimmed}"`, [props.valueKey]: trimmed, _creatable: true },
         ...opts,
       ]
     }

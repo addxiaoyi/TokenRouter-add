@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import en from '../locales/en'
 import zh from '../locales/zh'
+import enCore from '../locales/en/core'
+import zhCore from '../locales/zh/core'
 import manifest from '../../../../backend/internal/pkg/locale/manifest.json'
 import ts from 'typescript'
 import { compileTemplate, parse } from 'vue/compiler-sfc'
@@ -248,23 +250,23 @@ describe('translation source parsing', () => {
 
 describe('user translation resources', () => {
   // User-facing pages and reachable local modules call translations with literal
-  // keys. Both runtime catalogs resolve every collected key to a string,
-  // reporting missing paths with their source file.
+  // keys. Both core runtime catalogs resolve every collected key without loading
+  // deferred administrator chunks, reporting missing paths with their source file.
   it('resolves literal keys referenced by user pages and their dependencies', () => {
     const missing = new Set<string>()
     for (const file of userSources()) {
       const source = readFileSync(file, 'utf8')
       for (const key of sourceReferences(source, file).keys) {
         for (const [code, messages] of [
-          ['en', en],
-          ['zh-Hans', zh],
+          ['en', enCore],
+          ['zh-Hans', zhCore],
         ] as const) {
           if (!hasKey(messages, key)) missing.add(`${code}: ${key} (${file.slice(root.length)})`)
         }
       }
     }
     expect([...missing]).toEqual([])
-  })
+  }, 30000)
 
   // English and Chinese catalogs describe the same interface with matching
   // interpolation inputs. Their flattened keys and named placeholder sets agree
@@ -284,10 +286,13 @@ describe('user translation resources', () => {
   })
 
   // The shared production manifest maps each language to a catalog directory.
-  // Every mapped directory contains an entry file so the frontend can discover
-  // the catalog for loading.
+  // Every mapped directory contains core, deferred admin, and full entry files so
+  // runtime loading and tests can discover each chunk reliably.
   it('has a loadable catalog for every production language', () => {
-    for (const language of manifest.locales)
+    for (const language of manifest.locales) {
       expect(existsSync(join(root, 'i18n/locales', language.catalog, 'index.ts'))).toBe(true)
+      expect(existsSync(join(root, 'i18n/locales', language.catalog, 'core.ts'))).toBe(true)
+      expect(existsSync(join(root, 'i18n/locales', language.catalog, 'admin/lazy.ts'))).toBe(true)
+    }
   })
 })

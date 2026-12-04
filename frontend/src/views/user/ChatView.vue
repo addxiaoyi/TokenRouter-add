@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import Disclosure from '@/components/common/Disclosure.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useChatWorkspace } from '@/composables/useChatWorkspace'
@@ -300,17 +301,20 @@ watch(activeID, (id) => {
               t('chat.retry')
             }}</button></p
           >
-          <details
-            ><summary class="cursor-pointer text-sm text-gray-500">{{ t('chat.system') }}</summary
-            ><label class="mt-3 block"
+          <Disclosure
+            summary-class="flex items-center gap-1.5 text-left text-sm text-gray-500 dark:text-dark-300"
+          >
+            <template #summary>{{ t('chat.system') }}</template>
+            <label class="mt-3 block"
               ><span class="sr-only">{{ t('chat.system') }}</span
               ><textarea
                 v-model="system"
                 class="input min-h-24 w-full"
                 :disabled="sending"
                 maxlength="10000"
-              /></label
-          ></details>
+              />
+            </label>
+          </Disclosure>
         </div>
         <p
           v-if="storageError"
@@ -340,15 +344,15 @@ watch(activeID, (id) => {
                   @click="copyMessage(message.content)"
                   >{{ t('chat.copy') }}</button
                 ></div
-              ><details
+              ><Disclosure
                 v-if="message.reasoning"
                 class="mb-3 rounded-surface bg-gray-50 p-3 dark:bg-dark-800"
-                ><summary class="cursor-pointer text-sm text-gray-500">{{
-                  t('chat.reasoning')
-                }}</summary
-                ><p class="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{{
+                summary-class="flex items-center gap-1.5 text-left text-sm text-gray-500 dark:text-dark-300"
+              >
+                <template #summary>{{ t('chat.reasoning') }}</template>
+                <p class="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{{
                   message.reasoning
-                }}</p></details
+                }}</p> </Disclosure
               ><p class="whitespace-pre-wrap break-words text-sm leading-7">{{
                 message.content ||
                 (sending && index === messages.length - 1 ? t('chat.waiting') : t('chat.noOutput'))

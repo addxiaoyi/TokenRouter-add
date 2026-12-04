@@ -74,7 +74,7 @@ describe('Group health evidence', () => {
     expect(wrapper.find('[data-health-state="candidates"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('"active":2,"limited":1,"total":3')
     expect(wrapper.text()).toContain('admin.groups.health.snapshotHint')
-    expect(wrapper.get('details').attributes('open')).toBeUndefined()
+    expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe('false')
     wrapper.unmount()
   })
 

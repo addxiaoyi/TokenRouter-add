@@ -17,7 +17,7 @@ const mockGetCurrentUser = vi.fn()
 const mockRegister = vi.fn()
 const mockRefreshToken = vi.fn()
 
-vi.mock('@/api', () => ({
+vi.mock('@/api/auth', () => ({
   authAPI: {
     login: (...args: any[]) => mockLogin(...args),
     login2FA: (...args: any[]) => mockLogin2FA(...args),
@@ -26,6 +26,7 @@ vi.mock('@/api', () => ({
     register: (...args: any[]) => mockRegister(...args),
     refreshToken: (...args: any[]) => mockRefreshToken(...args),
   },
+  isSMSRegistrationRequired: (response: any) => response?.requires_sms_registration === true,
   isTotp2FARequired: (response: any) => response?.requires_2fa === true,
 }))
 
@@ -404,6 +405,41 @@ describe('useAuthStore', () => {
     it('未认证时抛出错误', async () => {
       const store = useAuthStore()
       await expect(store.refreshUser()).rejects.toThrow('Not authenticated')
+    })
+
+    // A signed-in user backgrounds the browser tab across a sixty-second polling interval.
+    // Hidden ticks skip network refreshes and returning to a visible document triggers
+    // one catch-up profile read.
+    it('隐藏标签页跳过轮询并在恢复可见时补刷一次', async () => {
+      mockLogin.mockResolvedValue(fakeAuthResponse)
+      mockGetCurrentUser.mockResolvedValue({ data: fakeUser })
+      const store = useAuthStore()
+      await store.login({ email: 'test@example.com', password: '123456' })
+      mockGetCurrentUser.mockClear()
+
+      const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      })
+      try {
+        await vi.advanceTimersByTimeAsync(60 * 1000)
+        expect(mockGetCurrentUser).not.toHaveBeenCalled()
+
+        Object.defineProperty(document, 'visibilityState', {
+          configurable: true,
+          get: () => 'visible',
+        })
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+        expect(mockGetCurrentUser).toHaveBeenCalledTimes(1)
+      } finally {
+        if (originalVisibility) {
+          Object.defineProperty(document, 'visibilityState', originalVisibility)
+        } else {
+          delete (document as unknown as Record<string, unknown>).visibilityState
+        }
+      }
     })
   })
 })

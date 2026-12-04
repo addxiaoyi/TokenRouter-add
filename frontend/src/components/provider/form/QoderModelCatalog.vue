@@ -2,30 +2,35 @@
   <SettingsSection :title="t('admin.providers.qoder.catalogTitle', { count: models.length })">
     <p v-if="!models.length" class="input-hint">{{ t('admin.providers.qoder.emptyCatalog') }}</p>
     <div v-else class="divide-y divide-gray-200 dark:divide-dark-600">
-      <details v-for="(model, index) in models" :key="model.key" :open="index === 0" class="py-2">
-        <summary class="cursor-pointer break-words text-sm">
-          <span class="font-medium">{{ model.name || model.key }}</span>
-          <code class="ml-2 break-all text-xs text-gray-500 dark:text-dark-400">{{
-            model.key
-          }}</code>
-          <span v-if="model.default" class="ml-2 text-xs">{{
+      <Disclosure
+        v-for="(model, index) in models"
+        :key="model.key"
+        :open="index === 0"
+        class="py-2"
+        summary-class="flex w-full flex-wrap items-center gap-2 text-left text-sm"
+      >
+        <template #summary>
+          <span class="break-words font-medium">{{ model.name || model.key }}</span>
+          <code class="break-all text-xs text-gray-500 dark:text-dark-400">{{ model.key }}</code>
+          <span v-if="model.default" class="text-xs">{{
             t('admin.providers.qoder.defaultModel')
           }}</span>
-          <span v-if="!model.enabled" class="ml-2 text-xs">{{ t('common.disabled') }}</span>
-        </summary>
+          <span v-if="!model.enabled" class="text-xs">{{ t('common.disabled') }}</span>
+        </template>
         <dl class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-xs sm:grid-cols-2">
           <div v-for="field in properties(model)" :key="field[0]" class="min-w-0">
             <dt class="text-gray-500 dark:text-dark-400">{{ field[0] }}</dt>
             <dd class="break-words">{{ field[1] }}</dd>
           </div>
         </dl>
-      </details>
+      </Disclosure>
     </div>
   </SettingsSection>
 </template>
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import SettingsSection from '@/components/common/settings/SettingsSection.vue'
 import type { QoderCatalogModel } from '@/api/admin/providers.types'
 

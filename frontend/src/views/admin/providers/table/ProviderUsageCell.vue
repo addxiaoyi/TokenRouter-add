@@ -794,6 +794,7 @@ import { buildOpenAIUsageRefreshKey } from '@/utils/providerUsageRefresh'
 import { isUpstreamUsageQueryEnabled } from '@/utils/upstreamUsage'
 import { enqueueUsageRequest } from '@/utils/usageLoadQueue'
 import { formatCompactNumber } from '@/utils/format'
+import { sanitizeUrl } from '@/utils/url'
 import { useDesktopTableViewport } from '@/composables/useDesktopTableViewport'
 import Icon from '@/components/icons/Icon.vue'
 import {
@@ -1172,7 +1173,7 @@ const hasIneligibleTiers = computed(() =>
  */
 const isForbidden = computed(() => !!usageInfo.value?.is_forbidden)
 const forbiddenType = computed(() => usageInfo.value?.forbidden_type || 'forbidden')
-const validationURL = computed(() => usageInfo.value?.validation_url || '')
+const validationURL = computed(() => sanitizeUrl(usageInfo.value?.validation_url || ''))
 
 const needsReauth = computed(() => !!usageInfo.value?.needs_reauth)
 

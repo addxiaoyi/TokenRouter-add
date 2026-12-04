@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import type { AdminGroup } from '@/api/groups.types'
 
 // GroupHealthDetails.vue separates a group's saved activation setting from its
@@ -66,7 +67,7 @@ const fallbackPolicies = computed(() =>
     </span>
     <div
       v-if="group.status !== 'active'"
-      class="text-gray-500 dark:text-gray-400"
+      class="text-gray-500 dark:text-dark-400"
       data-health-state="disabled"
     >
       {{ t('admin.groups.health.disabledHint') }}
@@ -85,14 +86,15 @@ const fallbackPolicies = computed(() =>
     >
       {{ t('admin.groups.health.noCandidates') }}
     </div>
-    <div v-else class="text-gray-600 dark:text-gray-300" data-health-state="candidates">
+    <div v-else class="text-gray-600 dark:text-dark-300" data-health-state="candidates">
       {{ t('admin.groups.health.hasCandidates', { count: group.active_provider_count }) }}
     </div>
-    <details class="max-w-72 whitespace-normal break-words">
-      <summary class="cursor-pointer text-gray-500 dark:text-gray-400">{{
-        t('admin.groups.health.details')
-      }}</summary>
-      <div class="mt-2 space-y-2 text-gray-600 dark:text-gray-300">
+    <Disclosure
+      class="max-w-72 whitespace-normal break-words"
+      summary-class="flex items-center gap-1.5 text-left text-gray-500 dark:text-dark-400"
+    >
+      <template #summary>{{ t('admin.groups.health.details') }}</template>
+      <div class="mt-2 space-y-2 text-gray-600 dark:text-dark-300">
         <p>{{
           t('admin.groups.health.counts', {
             active: group.active_provider_count || 0,
@@ -123,6 +125,6 @@ const fallbackPolicies = computed(() =>
         </ul>
         <p>{{ t('admin.groups.health.fallbackHint') }}</p>
       </div>
-    </details>
+    </Disclosure>
   </div>
 </template>

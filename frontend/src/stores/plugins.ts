@@ -11,10 +11,11 @@ import { useAuthStore } from './auth'
 // explicit administrative refreshes supersede it so pre-mutation responses cannot
 // replace a newer installation observation.
 //
-// One timer refreshes discovery every five minutes while authenticated. A failed
-// read retains same-scope content for navigation recovery, while the emergency
-// disabled response clears contributions without disturbing unrelated pages.
-// Disposal cancels requests and releases the timer with the owning Pinia scope.
+// One timer refreshes discovery every five minutes while authenticated and the document
+// is visible; hidden tabs skip ticks and catch up via ensureUi on return. A failed read
+// retains same-scope content for navigation recovery, while the emergency disabled
+// response clears contributions without disturbing unrelated pages. Disposal cancels
+// requests and releases the timer and visibility listener with the owning Pinia scope.
 
 // Discovery refreshes at five-minute intervals without persisting role-specific menus
 // to browser storage; every authenticated scope starts with a fresh in-memory read.
@@ -42,12 +43,13 @@ export const usePluginsStore = defineStore('plugins', () => {
     auth.isAuthenticated ? `${auth.user?.id}:${auth.user?.role}:${getLocale()}` : '',
   )
 
-  // Generation, controller, and pending belong to the current read; interval owns
-  // periodic refresh only while an authenticated scope exists and the store is alive.
+  // Generation, controller, and pending belong to the current read; interval and
+  // visibilityListener own periodic refresh only while an authenticated scope exists.
   let generation = 0
   let controller: AbortController | null = null
   let pending: Promise<PluginUI[]> | null = null
   let interval: ReturnType<typeof setInterval> | null = null
+  let visibilityListener: (() => void) | null = null
 
   /** refreshUi replaces the current read and returns fresh visible descriptions.
    * Unauthenticated callers receive an empty list. An administrative refresh
@@ -118,9 +120,22 @@ export const usePluginsStore = defineStore('plugins', () => {
     return refreshUi()
   }
 
+  /** detachPolling releases the background refresh timer and visibility listener. */
+  function detachPolling(): void {
+    if (interval) {
+      clearInterval(interval)
+      interval = null
+    }
+    if (visibilityListener && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', visibilityListener)
+      visibilityListener = null
+    }
+  }
+
   /** resetScope clears obsolete menu ownership and starts the new authenticated read.
-   * Old requests are canceled before state resets. One periodic timer is replaced
-   * with the scope, and background failures remain in error without unhandled rejections.
+   * Old requests are canceled before state resets. One periodic timer and visibility
+   * listener are replaced with the scope, skipping hidden-tab polls and catching up
+   * through ensureUi when the document returns to the foreground.
    */
   function resetScope(): void {
     generation++
@@ -132,15 +147,33 @@ export const usePluginsStore = defineStore('plugins', () => {
     loading.value = false
     error.value = null
     disabled.value = false
-    if (interval) clearInterval(interval)
-    interval = null
+    detachPolling()
     if (scope.value) {
       // Background reads publish their failure into store state; consume rejection
       // here because a timer has no page caller to receive the rejected promise.
       void ensureUi().catch(() => undefined)
       interval = setInterval(() => {
+        // Skip discovery refreshes while the tab is hidden or offline; visibility return
+        // uses ensureUi so stale caches refresh once without hammering background tabs.
+        if (
+          (typeof document !== 'undefined' && document.visibilityState === 'hidden') ||
+          (typeof navigator !== 'undefined' && navigator.onLine === false)
+        ) {
+          return
+        }
         void refreshUi().catch(() => undefined)
       }, REFRESH_INTERVAL)
+      if (typeof document !== 'undefined') {
+        visibilityListener = () => {
+          if (
+            document.visibilityState !== 'hidden' &&
+            (typeof navigator === 'undefined' || navigator.onLine !== false)
+          ) {
+            void ensureUi().catch(() => undefined)
+          }
+        }
+        document.addEventListener('visibilitychange', visibilityListener)
+      }
     }
   }
 
@@ -150,7 +183,7 @@ export const usePluginsStore = defineStore('plugins', () => {
     // cannot repopulate state after the application disposes this store scope.
     generation++
     controller?.abort()
-    if (interval) clearInterval(interval)
+    detachPolling()
   })
 
   return { plugins, loading, error, disabled, ensureUi, refreshUi }

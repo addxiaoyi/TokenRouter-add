@@ -122,4 +122,38 @@ describe('plugin UI discovery scope', () => {
     expect(store.disabled).toBe(true)
     expect(store.error).toBeNull()
   })
+
+  // The browser tab stays hidden past the five-minute discovery refresh interval.
+  // Background timer ticks skip redundant requests, and returning to a visible document
+  // triggers one catch-up refresh once the cache window expires.
+  it('skips hidden-tab polling ticks and refreshes on visibility return', async () => {
+    fixture.getUI.mockResolvedValue({ plugins: [contribution('test.visible')] })
+    store = usePluginsStore()
+    await store.ensureUi()
+    expect(fixture.getUI).toHaveBeenCalledTimes(1)
+
+    const originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => 'hidden',
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+      expect(fixture.getUI).toHaveBeenCalledTimes(1)
+
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await Promise.resolve()
+      expect(fixture.getUI).toHaveBeenCalledTimes(2)
+    } finally {
+      if (originalVisibility) {
+        Object.defineProperty(document, 'visibilityState', originalVisibility)
+      } else {
+        delete (document as unknown as Record<string, unknown>).visibilityState
+      }
+    }
+  })
 })

@@ -10,8 +10,12 @@
       class="btn btn-secondary btn-sm"
       >{{ t('admin.profit.confirm') }}</RouterLink
     >
-    <details v-if="showProviders" class="basis-full text-sm">
-      <summary class="cursor-pointer">{{ t('admin.profit.providers') }}</summary>
+    <Disclosure
+      v-if="showProviders"
+      class="basis-full text-sm"
+      summary-class="flex items-center gap-1.5 text-left font-medium"
+    >
+      <template #summary>{{ t('admin.profit.providers') }}</template>
       <ul class="mt-3 max-h-panel space-y-2 overflow-y-auto">
         <li
           v-for="row in pendingProviders"
@@ -20,8 +24,8 @@
         >
           <span class="font-medium">{{ row.name }} #{{ row.id }}</span>
           <a
-            v-if="row.site"
-            :href="row.site"
+            v-if="safeSiteUrl(row.site)"
+            :href="safeSiteUrl(row.site)"
             target="_blank"
             rel="noopener noreferrer"
             class="break-all underline"
@@ -34,11 +38,11 @@
           }}</span>
         </li>
       </ul>
-    </details>
+    </Disclosure>
   </div>
   <div
     v-else-if="failed"
-    class="flex flex-wrap items-center gap-3 text-sm text-gray-500"
+    class="flex flex-wrap items-center gap-3 text-sm text-gray-500 dark:text-dark-300"
     role="status"
   >
     <span>{{ t('admin.profit.reminderError') }}</span>
@@ -52,8 +56,10 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import { useLocalDay } from '@/composables/useLocalDay'
 import { readProfit, type ProfitProvider } from '@/api/admin/profit'
+import { sanitizeUrl } from '@/utils/url'
 
 // ProfitReminder.vue surfaces unconfirmed upstream multipliers in administration.
 // Settings can expand the provider list with website origins and masked key hints.
@@ -72,6 +78,11 @@ const missing = ref(0)
 const pendingProviders = ref<ProfitProvider[]>([])
 const failed = ref(false)
 let abort: AbortController | undefined
+
+// safeSiteUrl restricts provider website links to safe HTTP(S) destinations before rendering.
+function safeSiteUrl(site?: string): string {
+  return sanitizeUrl(site || '')
+}
 
 // refresh loads pending providers and their count without publishing cancelled reads.
 // An explicit retry replaces the previous request. Failure leaves an actionable

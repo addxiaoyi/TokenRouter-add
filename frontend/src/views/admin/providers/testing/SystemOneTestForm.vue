@@ -248,8 +248,10 @@
               </div>
             </template>
           </RuleListEditor>
-          <details class="space-y-3">
-            <summary class="cursor-pointer text-xs text-gray-500 dark:text-dark-400">
+          <Disclosure
+            summary-class="flex items-center gap-1.5 text-left text-xs text-gray-500 dark:text-dark-400"
+          >
+            <template #summary>
               {{
                 t(
                   item.type === 'noul'
@@ -257,34 +259,36 @@
                     : 'admin.providers.decisionTest.questionId',
                 )
               }}
-            </summary>
-            <div class="space-y-1">
-              <label class="input-label" :for="`decision-id-${index}`">{{
-                t('admin.providers.decisionTest.questionId')
-              }}</label>
-              <input
-                :id="`decision-id-${index}`"
-                v-model="item.id"
-                class="input"
-                :disabled="disabled"
-                :data-testid="`decision-id-${index}`"
-              />
-            </div>
-            <template v-if="item.type === 'noul'">
-              <TextArea
-                v-model="item.trueDescription"
-                :label="t('admin.providers.decisionTest.trueDescription')"
-                :disabled="disabled"
-                rows="2"
-              />
-              <TextArea
-                v-model="item.falseDescription"
-                :label="t('admin.providers.decisionTest.falseDescription')"
-                :disabled="disabled"
-                rows="2"
-              />
             </template>
-          </details>
+            <div class="mt-3 space-y-3">
+              <div class="space-y-1">
+                <label class="input-label" :for="`decision-id-${index}`">{{
+                  t('admin.providers.decisionTest.questionId')
+                }}</label>
+                <input
+                  :id="`decision-id-${index}`"
+                  v-model="item.id"
+                  class="input"
+                  :disabled="disabled"
+                  :data-testid="`decision-id-${index}`"
+                />
+              </div>
+              <template v-if="item.type === 'noul'">
+                <TextArea
+                  v-model="item.trueDescription"
+                  :label="t('admin.providers.decisionTest.trueDescription')"
+                  :disabled="disabled"
+                  rows="2"
+                />
+                <TextArea
+                  v-model="item.falseDescription"
+                  :label="t('admin.providers.decisionTest.falseDescription')"
+                  :disabled="disabled"
+                  rows="2"
+                />
+              </template>
+            </div>
+          </Disclosure>
         </div>
       </template>
     </RuleListEditor>
@@ -297,6 +301,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import RuleListEditor from '@/components/common/RuleListEditor.vue'
 import Select from '@/components/common/Select.vue'
 import TextArea from '@/components/common/TextArea.vue'

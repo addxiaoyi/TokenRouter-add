@@ -11,8 +11,8 @@ import { useAnnouncementStore } from '@/stores/announcements'
 // controls the returned visible list.
 const mockList = vi.fn()
 
-vi.mock('@/api', () => ({
-  announcementsAPI: {
+vi.mock('@/api/announcements', () => ({
+  default: {
     list: (...args: unknown[]) => mockList(...args),
     markRead: vi.fn(),
   },

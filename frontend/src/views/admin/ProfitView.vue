@@ -140,14 +140,21 @@
                 >
               </div>
               <a
-                v-if="row.site"
-                :href="row.site"
+                v-if="safeSiteUrl(row.site)"
+                :href="safeSiteUrl(row.site)"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="block break-all text-sm underline underline-offset-4"
                 >{{ row.site }}</a
               >
-              <span v-else class="text-sm text-gray-500">{{ t('admin.profit.noSite') }}</span>
+              <span
+                v-else-if="row.site"
+                class="block break-all text-sm text-gray-500 dark:text-dark-400"
+                >{{ row.site }}</span
+              >
+              <span v-else class="text-sm text-gray-500 dark:text-dark-400">{{
+                t('admin.profit.noSite')
+              }}</span>
               <div class="flex flex-wrap items-center gap-2 text-sm">
                 <span class="font-mono">{{
                   row.has_key
@@ -295,6 +302,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import TotpStepUpDialog from '@/components/auth/TotpStepUpDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { sanitizeUrl } from '@/utils/url'
 import { useProfitReport } from './profit/useProfitReport'
 
 // ProfitView.vue presents customer margins, internal overhead, and upstream cost
@@ -331,6 +339,12 @@ missingOnly.value = useRoute().query.rates === 'missing'
 // costText keeps an unknown subtotal visually distinct from a measured zero cost.
 function costText(amount: number, confirmed: number, missing: number): string {
   return confirmed === 0 && missing > 0 ? t('admin.profit.unknown') : money(amount)
+}
+
+// safeSiteUrl filters configured upstream site addresses to HTTP(S) destinations before
+// binding them to external anchor elements.
+function safeSiteUrl(url: string): string {
+  return sanitizeUrl(url)
 }
 </script>
 

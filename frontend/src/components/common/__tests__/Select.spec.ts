@@ -4,9 +4,10 @@ import { nextTick } from 'vue'
 
 import Select from '../Select.vue'
 
-// Select.spec.ts tests horizontal placement of a teleported selection menu in a narrow
-// viewport. A mocked trigger rectangle near the right edge and a long option label
-// exercise viewport clamping while assertions inspect the resulting menu dimensions.
+// Select.spec.ts checks teleported menu placement and values emitted by searchable
+// selections. Mocked viewport geometry exercises horizontal clamping, while manual
+// entries cover catalog collisions and shared label/value keys used by provider model
+// selectors.
 
 vi.mock('vue-i18n', async () => {
   const actual = await vi.importActual<typeof import('vue-i18n')>('vue-i18n')
@@ -106,3 +107,45 @@ it('keeps creation and existing options distinct for an exact query', async () =
   expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['target'])
   wrapper.unmount()
 })
+
+// Provider model selectors use the same property for identity and display text.
+// Choosing a manual entry preserves the trimmed model ID in both emitted events.
+it.each([
+  { valueKey: 'value', labelKey: 'label', label: 'common.search "claude-sonnet-4-6"' },
+  { valueKey: 'id', labelKey: 'id', label: 'claude-sonnet-4-6' },
+])(
+  'preserves manual values with $valueKey/$labelKey keys',
+  async ({ valueKey, labelKey, label }) => {
+    const wrapper = mount(Select, {
+      props: {
+        modelValue: '',
+        options: [],
+        searchable: true,
+        creatable: true,
+        valueKey,
+        labelKey,
+      },
+    })
+
+    await wrapper.get('button').trigger('click')
+    await nextTick()
+    const search = document.body.querySelector<HTMLInputElement>('.select-search-input')!
+    search.value = '  claude-sonnet-4-6  '
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    const option = document.body.querySelector<HTMLElement>('[role="option"]')!
+    const displayedLabel = option.textContent?.trim()
+    option.click()
+    await nextTick()
+    const emittedValue = wrapper.emitted('update:modelValue')?.at(-1)
+    const emittedChange = wrapper.emitted('change')?.at(-1)
+    wrapper.unmount()
+
+    expect(displayedLabel).toBe(label)
+    expect(emittedValue).toEqual(['claude-sonnet-4-6'])
+    expect(emittedChange).toEqual([
+      'claude-sonnet-4-6',
+      expect.objectContaining({ [valueKey]: 'claude-sonnet-4-6', _creatable: true }),
+    ])
+  },
+)

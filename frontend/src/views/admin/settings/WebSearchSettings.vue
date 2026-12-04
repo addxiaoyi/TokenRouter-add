@@ -257,7 +257,17 @@
         :key="rIdx"
         class="mt-2 border-t border-gray-200 pt-2 first:mt-0 first:border-0 first:pt-0 dark:border-dark-600"
       >
-        <a :href="r.url" target="_blank" class="text-sm font-medium text-link">{{ r.title }}</a>
+        <a
+          v-if="safeResultUrl(r.url)"
+          :href="safeResultUrl(r.url)"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm font-medium text-link"
+          >{{ r.title }}</a
+        >
+        <span v-else class="text-sm font-medium text-gray-700 dark:text-dark-200">{{
+          r.title
+        }}</span>
         <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
           {{ r.snippet }}
         </p>
@@ -283,6 +293,7 @@ import Select from '@/components/common/Select.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import RuleListEditor from '@/components/common/RuleListEditor.vue'
 import ProxySelector from '@/components/admin/proxy/ProxySelector.vue'
+import { sanitizeUrl } from '@/utils/url'
 import type { useWebSearchSettings } from './useWebSearchSettings'
 import { toRef } from 'vue'
 import type { GatewaySection } from './useNavigationSettings'
@@ -325,4 +336,10 @@ const {
 const activeGatewaySection = toRef(props, 'activeGatewaySection')
 // Translation lookup follows locale changes for the labels and hints rendered by this panel.
 const { t } = useI18n()
+
+// safeResultUrl restricts external search probe links to absolute HTTP(S) URLs before
+// binding them to result anchors.
+function safeResultUrl(url: string): string {
+  return sanitizeUrl(url)
+}
 </script>

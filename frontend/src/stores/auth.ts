@@ -1,14 +1,14 @@
 import { getLocale, setLocale } from '@/i18n'
 import { defineStore } from 'pinia'
-import { ref, computed, readonly } from 'vue'
+import { ref, computed, readonly, onScopeDispose } from 'vue'
 import {
   authAPI,
   isSMSRegistrationRequired,
   isTotp2FARequired,
-  passkeyAPI,
   type LoginResponse,
   type SMSLoginResponse,
-} from '@/api'
+} from '@/api/auth'
+import { passkeyAPI } from '@/api/passkey'
 import type { User } from '@/api/identity.types'
 import type {
   LoginRequest,
@@ -143,7 +143,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // Session refs publish authentication to navigation and account consumers; refresh
-  // credentials and expiry remain internal to the store-owned renewal timer.
+  // credentials, expiry, and visibility state remain internal to the store-owned timers.
   const user = ref<User | null>(null)
   const token = ref<string | null>(null)
   const refreshTokenValue = ref<string | null>(null)
@@ -151,6 +151,8 @@ export const useAuthStore = defineStore('auth', () => {
   const pendingAuthSession = ref<PendingAuthSessionSummary | null>(null)
   let refreshIntervalId: ReturnType<typeof setInterval> | null = null
   let tokenRefreshTimeoutId: ReturnType<typeof setTimeout> | null = null
+  let skippedHiddenRefresh = false
+  let visibilityListener: (() => void) | null = null
 
   // Authentication selectors require both token and user for sign-in, inspect the user
   // role for administrator access, and keep pending external sessions separate.
@@ -201,31 +203,62 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   // startAutoRefresh replaces the owned profile-polling interval with a sixty-second
-  // timer. Each tick checks for a token before requesting the user, and failures are
-  // logged while polling continues.
+  // timer and visibility catch-up listener. Hidden or offline ticks defer network work
+  // until the document becomes visible again; failures are logged while polling continues.
   function startAutoRefresh(): void {
     // Replace the existing polling interval before creating another, so repeated
     // restoration or login does not accumulate profile timers.
     stopAutoRefresh()
 
     refreshIntervalId = setInterval(() => {
-      if (token.value) {
-        refreshUser().catch((error) => {
-          console.error('Auto-refresh user failed:', error)
-        })
+      if (!token.value) return
+      // Skip background or offline polling ticks to avoid wasted network requests;
+      // returning to a visible document triggers one catch-up profile refresh.
+      if (
+        (typeof document !== 'undefined' && document.visibilityState === 'hidden') ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false)
+      ) {
+        skippedHiddenRefresh = true
+        return
       }
+      skippedHiddenRefresh = false
+      refreshUser().catch((error) => {
+        console.error('Auto-refresh user failed:', error)
+      })
     }, AUTO_REFRESH_INTERVAL)
+
+    if (typeof document !== 'undefined') {
+      visibilityListener = () => {
+        if (
+          document.visibilityState !== 'hidden' &&
+          (typeof navigator === 'undefined' || navigator.onLine !== false) &&
+          skippedHiddenRefresh &&
+          token.value
+        ) {
+          skippedHiddenRefresh = false
+          refreshUser().catch((error) => {
+            console.error('Auto-refresh user failed:', error)
+          })
+        }
+      }
+      document.addEventListener('visibilitychange', visibilityListener)
+    }
   }
 
-  // stopAutoRefresh releases the owned profile-polling timer and clears its handle.
+  // stopAutoRefresh releases the owned profile-polling timer and visibility listener.
   // Repeated calls have no further effect after cleanup. Profile requests started by
   // earlier ticks continue and can still publish their results.
   function stopAutoRefresh(): void {
+    skippedHiddenRefresh = false
     if (refreshIntervalId) {
       // Release the interval before clearing its handle so subsequent startup can
       // register exactly one owned profile poller.
       clearInterval(refreshIntervalId)
       refreshIntervalId = null
+    }
+    if (visibilityListener && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', visibilityListener)
+      visibilityListener = null
     }
   }
 
@@ -559,6 +592,11 @@ export const useAuthStore = defineStore('auth', () => {
     pendingAuthSession.value = null
     clearPendingAuthSessionStorage()
   }
+
+  onScopeDispose(() => {
+    stopAutoRefresh()
+    stopTokenRefresh()
+  })
 
   return {
     user,

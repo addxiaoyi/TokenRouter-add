@@ -62,7 +62,7 @@
 
 运行时动态依赖与工具边界：
 
-- `i18n/index.ts` 发布语言后动态加载 `router/title`、`router/index`、`stores/app`、`stores/auth`、`stores/adminSettings`、`stores/plugins` 刷新标题并派发事件；持久化账户语言时按需加载 `api/client` 串行写入偏好（按语言代次与用户身份）。此动态时序不属 API 向页面依赖例外。
+- `i18n/index.ts` 启动时仅加载各语言的 `locales/*/core.ts` 核心词典；管理员会话进入路由前由路由守卫调用 `ensureAdminLocaleMessages()` 按需合并 `locales/*/admin/lazy.ts`，切语言时同步加载对应的延迟词典。发布语言后动态加载 `router/title`、`router/index`、`stores/app`、`stores/auth`、`stores/adminSettings`、`stores/plugins` 刷新标题并派发事件；持久化账户语言时按需加载 `api/client` 串行写入偏好（按语言代次与用户身份）。此动态时序不属 API 向页面依赖例外。
 - 共享工具中含响应式缓存与浏览器 I/O，提取纯规则前需先阅读调用方。
 
 插件管理目录 `views/admin/plugins/` 规则：
@@ -74,7 +74,7 @@
 
 ## 插件页面与共享运行时
 
-- 菜单与路由：`stores/plugins.ts` 按账号、角色、语言缓存 UI 描述并每 5 分钟刷新；侧栏在自定义菜单后追加对应 audience 的插件菜单（沿用 SVG 清洗），标题按插件 ID、audience 和完整静态路径匹配。路径为 `/ext/:pluginId`（普通）和 `/admin/ext/:pluginId`（管理），子路径无开头斜杠，根页面为空字符串。
+- 菜单与路由：`stores/plugins.ts` 按账号、角色、语言缓存 UI 描述并每 5 分钟刷新（后台或离线时跳过轮询，恢复可见后按缓存有效期补刷）；侧栏在自定义菜单后追加对应 audience 的插件菜单（沿用 SVG 清洗），标题按插件 ID、audience 和完整静态路径匹配。路径为 `/ext/:pluginId`（普通）和 `/admin/ext/:pluginId`（管理），子路径无开头斜杠，根页面为空字符串。
 - 充值与订阅：原生支付启用时，`helstare.partner` 的用户 `subscribe` 页面收进“充值/订阅”的订阅页签，侧栏与全局搜索共用这一个入口。页面按当前用户的插件发现结果挂载，与原生订阅套餐并列展示；插件缺失时保留原生套餐和空态。插件与原生套餐共用 `styles/subscription-pricing.css` 的名称、价格、购买按钮和权益排版，按内容区宽度切换列数；插件的套餐状态与购买流程仍由插件负责。原插件地址仍可访问，原生支付关闭时保留插件独立入口，供用户使用余额购买套餐。
 - 宿主加载：`pluginHost/` 首次加载前发布共享 Vue 和 SDK，按资源 URL 与完整性摘要复用加载。`views/plugin/PluginPageView.vue` 管当前选择、单次重试和错误边界，每挂载实例提供独立 HostApi 和确认弹窗，退出页面拒绝新调用并取消待确认决定。
 - 资源清理：资源保留订阅独立于页面生命周期，登出、禁用和描述变化时仍清理旧资源，详见[插件前端宿主](plugin_system.md#frontend_host)。

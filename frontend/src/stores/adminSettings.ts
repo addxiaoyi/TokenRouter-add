@@ -1,6 +1,5 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { adminAPI } from '@/api'
 import type { CustomMenuItem } from '@/api/settings.types'
 
 // adminSettings.ts caches administrator navigation switches and custom menu entries.
@@ -71,9 +70,15 @@ export const useAdminSettingsStore = defineStore('adminSettings', () => {
 
     loading.value = true
     try {
+      // Load administrator settings and payment API clients on demand so visitor and
+      // ordinary-user startup bundles do not download the administrator API surface.
+      const [{ default: settingsAPI }, { default: adminPaymentAPI }] = await Promise.all([
+        import('@/api/admin/settings'),
+        import('@/api/admin/payment'),
+      ])
       const [settings, paymentConfigResp] = await Promise.all([
-        adminAPI.settings.getSettings(),
-        adminAPI.payment.getConfig(),
+        settingsAPI.getSettings(),
+        adminPaymentAPI.getConfig(),
       ])
       // Publish switches only after both responses succeed, then persist each
       // corresponding value so later startup can reuse the last learned navigation

@@ -66,10 +66,20 @@ const recipients = ref('')
 const settingsError = ref('')
 const notice = ref('')
 
-// errorText exposes server validation messages without displaying stack traces.
+// errorText exposes server validation messages without displaying raw runtime errors.
+// apiClient rejects HTTP responses as plain structured objects with a nonzero status
+// and localized server message; Error instances and transport failures use the fallback.
 function errorText(cause: unknown, fallback: string): string {
-  if (axios.isAxiosError(cause) && typeof cause.response?.data?.message === 'string')
+  if (cause && typeof cause === 'object' && !(cause instanceof Error)) {
+    const status = 'status' in cause ? cause.status : undefined
+    const message = 'message' in cause ? cause.message : undefined
+    if (typeof status === 'number' && status > 0 && typeof message === 'string' && message.trim()) {
+      return message
+    }
+  }
+  if (axios.isAxiosError(cause) && typeof cause.response?.data?.message === 'string') {
     return cause.response.data.message
+  }
   return t(fallback)
 }
 
@@ -338,7 +348,9 @@ onBeforeUnmount(() => {
         class="card flex flex-wrap items-center justify-between gap-3 p-4"
       >
         <p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
-        <button class="btn btn-secondary" @click="load">{{ t('support.retry') }}</button>
+        <button type="button" class="btn btn-secondary" @click="load">{{
+          t('support.retry')
+        }}</button>
       </div>
       <div v-if="!ticketID" class="card p-4 sm:p-5">
         <form class="flex flex-wrap items-center gap-3" @submit.prevent="applyFilters">
@@ -386,11 +398,11 @@ onBeforeUnmount(() => {
       </div>
       <template v-else-if="tickets">
         <div v-if="!tickets.items.length" class="card px-6 py-16 text-center">
-          <Icon name="ticket" size="xl" class="mx-auto text-gray-400" />
+          <Icon name="ticket" size="xl" class="mx-auto text-gray-400 dark:text-dark-400" />
           <h2 class="mt-4 font-semibold">{{
             search || status ? t('support.noMatches') : t('support.empty')
           }}</h2>
-          <p class="mt-2 text-sm text-gray-500">{{ t('support.emptyHint') }}</p>
+          <p class="mt-2 text-sm text-gray-500 dark:text-dark-300">{{ t('support.emptyHint') }}</p>
         </div>
         <ul v-else class="card divide-y divide-gray-100 dark:divide-dark-700">
           <li v-for="ticket in tickets.items" :key="ticket.id">
@@ -399,10 +411,12 @@ onBeforeUnmount(() => {
               class="w-full p-4 text-left transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 dark:hover:bg-dark-800 sm:p-5"
               @click="openTicket(ticket.id)"
             >
-              <div class="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+              <div
+                class="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-dark-300"
+              >
                 <span class="font-mono">#{{ ticket.id }}</span>
                 <span
-                  class="rounded-compact bg-gray-100 px-2 py-1 font-medium text-gray-700 dark:bg-dark-800 dark:text-gray-300"
+                  class="rounded-compact bg-gray-100 px-2 py-1 font-medium text-gray-700 dark:bg-dark-800 dark:text-dark-200"
                   >{{ t(`support.status.${ticket.status}`) }}</span
                 >
                 <span v-if="staff">{{ ticket.username || `#${ticket.user_id}` }}</span>
@@ -413,7 +427,7 @@ onBeforeUnmount(() => {
               <h2 class="mt-2 break-words font-semibold text-gray-900 dark:text-white">{{
                 ticket.subject
               }}</h2>
-              <p class="mt-2 text-xs text-gray-500">{{
+              <p class="mt-2 text-xs text-gray-500 dark:text-dark-300">{{
                 t('support.replies', { count: ticket.message_count })
               }}</p>
             </button>
@@ -424,11 +438,18 @@ onBeforeUnmount(() => {
           class="flex items-center justify-between gap-3"
           :aria-label="t('support.page', { page: pageNumber })"
         >
-          <button class="btn btn-secondary" :disabled="pageNumber <= 1" @click="turnPage(-1)">{{
-            t('support.previous')
-          }}</button>
-          <span class="text-sm text-gray-500">{{ t('support.page', { page: pageNumber }) }}</span>
           <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="pageNumber <= 1"
+            @click="turnPage(-1)"
+            >{{ t('support.previous') }}</button
+          >
+          <span class="text-sm text-gray-500 dark:text-dark-300">{{
+            t('support.page', { page: pageNumber })
+          }}</span>
+          <button
+            type="button"
             class="btn btn-secondary"
             :disabled="pageNumber * tickets.page_size >= tickets.total"
             @click="turnPage(1)"
@@ -438,15 +459,15 @@ onBeforeUnmount(() => {
       </template>
       <template v-else-if="thread">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <button class="btn btn-secondary" @click="backToList"
+          <button type="button" class="btn btn-secondary" @click="backToList"
             ><Icon name="arrowLeft" size="sm" />{{ t('support.back') }}</button
           >
-          <button class="btn btn-secondary" :disabled="busy" @click="load"
+          <button type="button" class="btn btn-secondary" :disabled="busy" @click="load"
             ><Icon name="refresh" size="sm" />{{ t('support.refresh') }}</button
           >
         </div>
         <header class="card space-y-4 p-5 sm:p-6">
-          <div class="flex flex-wrap items-center gap-2 text-sm text-gray-500">
+          <div class="flex flex-wrap items-center gap-2 text-sm text-gray-500 dark:text-dark-300">
             <span>#{{ thread.ticket.id }}</span
             ><span>{{ t(`support.status.${thread.ticket.status}`) }}</span>
             <span v-if="thread.ticket.legacy_id">{{
@@ -454,7 +475,7 @@ onBeforeUnmount(() => {
             }}</span>
           </div>
           <h2 class="break-words text-xl font-semibold">{{ thread.ticket.subject }}</h2>
-          <p class="text-xs text-gray-500"
+          <p class="text-xs text-gray-500 dark:text-dark-300"
             >{{
               staff
                 ? thread.ticket.username || `#${thread.ticket.user_id}`
@@ -465,6 +486,7 @@ onBeforeUnmount(() => {
           <div class="flex flex-wrap gap-2">
             <button
               v-if="staff && thread.ticket.status === 'open'"
+              type="button"
               class="btn btn-secondary"
               :disabled="busy"
               @click="changeStatus('in_progress')"
@@ -472,6 +494,7 @@ onBeforeUnmount(() => {
             >
             <button
               v-if="staff && !['resolved', 'closed'].includes(thread.ticket.status)"
+              type="button"
               class="btn btn-primary"
               :disabled="busy"
               @click="changeStatus('resolved')"
@@ -479,6 +502,7 @@ onBeforeUnmount(() => {
             >
             <button
               v-if="['resolved', 'closed'].includes(thread.ticket.status)"
+              type="button"
               class="btn btn-secondary"
               :disabled="busy"
               @click="changeStatus('open')"
@@ -486,6 +510,7 @@ onBeforeUnmount(() => {
             >
             <button
               v-if="thread.ticket.status !== 'closed'"
+              type="button"
               class="btn btn-secondary"
               :disabled="busy"
               @click="changeStatus('closed')"
@@ -494,24 +519,27 @@ onBeforeUnmount(() => {
           </div>
         </header>
         <ol
-          class="space-y-3"
+          class="space-y-4"
           :aria-label="t('support.replies', { count: thread.ticket.message_count })"
         >
           <li v-for="message in thread.messages" :key="message.id" class="card p-5 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+            <div
+              class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-dark-300"
+            >
               <span class="font-semibold" :class="message.is_staff ? 'text-primary-500' : ''">{{
                 message.is_staff ? t('support.staff') : message.author || t('support.owner')
               }}</span>
               <time :datetime="message.created_at">{{ formatTime(message.created_at) }}</time>
             </div>
             <p
-              class="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-gray-700 dark:text-gray-200"
+              class="mt-3 whitespace-pre-wrap break-words text-sm leading-7 text-gray-700 dark:text-dark-100"
               >{{ message.body }}</p
             >
           </li>
         </ol>
         <button
           v-if="thread.has_more"
+          type="button"
           class="btn btn-secondary"
           :disabled="busy"
           @click="loadMore"
@@ -521,9 +549,11 @@ onBeforeUnmount(() => {
           <p v-if="draftError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
             draftError
           }}</p>
-          <p v-if="thread.ticket.status === 'closed'" class="text-sm text-gray-500">{{
-            t('support.closedHint')
-          }}</p>
+          <p
+            v-if="thread.ticket.status === 'closed'"
+            class="text-sm text-gray-500 dark:text-dark-300"
+            >{{ t('support.closedHint') }}</p
+          >
           <template v-else>
             <label for="support-reply" class="block text-sm font-semibold">{{
               t('support.reply')
@@ -604,9 +634,13 @@ onBeforeUnmount(() => {
         <p v-if="settingsError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
           settingsError
         }}</p>
-        <button v-if="settingsError && !settings" class="btn btn-secondary" @click="openSettings">{{
-          t('support.retry')
-        }}</button>
+        <button
+          v-if="settingsError && !settings"
+          type="button"
+          class="btn btn-secondary"
+          @click="openSettings"
+          >{{ t('support.retry') }}</button
+        >
         <p v-if="notice" role="status" class="text-sm">{{ notice }}</p>
         <form v-if="settings" class="space-y-4" @submit.prevent="saveSettings">
           <label for="support-recipients" class="block text-sm font-medium">{{
@@ -618,15 +652,19 @@ onBeforeUnmount(() => {
             class="input min-h-28 w-full"
             aria-describedby="support-recipients-help"
           ></textarea>
-          <p id="support-recipients-help" class="text-xs leading-5 text-gray-500">{{
-            t('support.recipientsHint')
-          }}</p>
+          <p
+            id="support-recipients-help"
+            class="text-xs leading-5 text-gray-500 dark:text-dark-300"
+            >{{ t('support.recipientsHint') }}</p
+          >
           <div class="flex flex-wrap gap-4 text-sm"
             ><span>{{ t('support.pending') }} {{ settings.delivery.pending }}</span
             ><span>{{ t('support.failed') }} {{ settings.delivery.failed }}</span
             ><span>{{ t('support.delivered') }} {{ settings.delivery.delivered }}</span></div
           >
-          <p class="text-xs leading-5 text-gray-500">{{ t('support.emailHint') }}</p>
+          <p class="text-xs leading-5 text-gray-500 dark:text-dark-300">{{
+            t('support.emailHint')
+          }}</p>
           <div class="flex flex-wrap justify-end gap-2"
             ><button
               v-if="settings.delivery.failed"

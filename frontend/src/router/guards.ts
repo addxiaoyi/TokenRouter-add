@@ -4,6 +4,7 @@ import { useAppStore } from '@/stores/app'
 import { useAdminSettingsStore } from '@/stores/adminSettings'
 import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
+import { ensureAdminLocaleMessages } from '@/i18n'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { applyRouteMetadata } from './metadata'
 
@@ -132,6 +133,9 @@ export function installRouteGuards(router: Router): void {
           return
         }
       }
+      if (authStore.isAuthenticated && authStore.isAdmin) {
+        await ensureAdminLocaleMessages()
+      }
       next()
       return
     }
@@ -145,6 +149,9 @@ export function installRouteGuards(router: Router): void {
     if (requiresAdmin && !authStore.isAdmin) {
       next('/dashboard')
       return
+    }
+    if (authStore.isAdmin) {
+      await ensureAdminLocaleMessages()
     }
     // Initial navigation can precede the shell settings read, so feature routes await
     // settings before interpreting loaded false as disabled.

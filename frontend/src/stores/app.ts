@@ -3,11 +3,7 @@ import { ref, computed } from 'vue'
 import type { Toast, ToastType } from '@/types/ui'
 import type { PublicSettings } from '@/api/settings.types'
 import { getLocale, i18n } from '@/i18n'
-import {
-  checkUpdates as checkUpdatesAPI,
-  type VersionInfo,
-  type ReleaseInfo,
-} from '@/api/admin/system'
+import type { VersionInfo, ReleaseInfo } from '@/api/admin/system'
 import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
 
 // app.ts manages shared layout state, toast notifications, release information, and
@@ -249,6 +245,9 @@ export const useAppStore = defineStore('app', () => {
 
     versionLoading.value = true
     try {
+      // Load the administrator version-check client on demand so visitor startup stays
+      // decoupled from administrator release endpoints.
+      const { checkUpdates: checkUpdatesAPI } = await import('@/api/admin/system')
       const data = await checkUpdatesAPI(force)
       currentVersion.value = data.current_version
       latestVersion.value = data.latest_version

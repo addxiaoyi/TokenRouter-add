@@ -621,7 +621,10 @@ describe('MCP token management', () => {
     const wrapper = page()
     await flushPromises()
     await clickText(wrapper, 'common.more')
-    expect(wrapper.getComponent({ name: 'RouterLink' }).props('to')).toEqual({
+    const auditLink = wrapper
+      .findAllComponents({ name: 'RouterLink' })
+      .find((link) => link.text() === 'admin.mcp.audit')
+    expect(auditLink?.props('to')).toEqual({
       path: '/admin/audit-logs',
       query: { q: token.prefix, auth_method: 'mcp_token' },
     })

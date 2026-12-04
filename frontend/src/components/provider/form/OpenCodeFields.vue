@@ -1,60 +1,63 @@
 <template>
   <div data-testid="opencode-fields">
-    <details class="space-y-3">
-      <summary class="cursor-pointer text-sm font-medium">{{
-        t('admin.providers.opencode.modelProtocols')
-      }}</summary>
-      <p class="input-hint">{{ t('admin.providers.opencode.modelProtocolsHint') }}</p>
-      <div
-        v-for="(target, model) in displayedProtocols"
-        :key="model"
-        class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
-      >
-        <span class="break-all text-sm">{{ model }}</span>
-        <Select
-          :model-value="target"
-          :options="protocolOptions"
-          @update:model-value="setProtocol(model, String($event))"
-        />
-        <button
-          v-if="hasOverride(model)"
-          type="button"
-          class="btn btn-ghost btn-sm"
-          :aria-label="t('common.delete')"
-          @click="removeProtocol(model)"
-          ><Icon name="trash" size="sm"
-        /></button>
-        <span v-else class="text-xs text-gray-500 dark:text-gray-400">{{
-          t('admin.providers.opencode.catalogSuggestion')
-        }}</span>
-      </div>
-      <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-        <input
-          v-model="newModel"
-          class="input"
-          :placeholder="t('admin.providers.fromModel')"
-          :aria-label="t('admin.providers.fromModel')"
-        />
-        <Select
-          v-model="newProtocol"
-          :options="protocolOptions"
-          :placeholder="t('admin.providers.opencode.selectProtocol')"
-        />
-        <button
-          type="button"
-          class="btn btn-secondary"
-          :disabled="!newModel.trim() || !newProtocol"
-          @click="addProtocol"
-          >{{ t('common.add') }}</button
+    <Disclosure
+      summary-class="flex items-center gap-2 text-left text-sm font-medium text-gray-900 dark:text-white"
+    >
+      <template #summary>{{ t('admin.providers.opencode.modelProtocols') }}</template>
+      <div class="mt-3 space-y-3">
+        <p class="input-hint">{{ t('admin.providers.opencode.modelProtocolsHint') }}</p>
+        <div
+          v-for="(target, model) in displayedProtocols"
+          :key="model"
+          class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
         >
+          <span class="break-all text-sm">{{ model }}</span>
+          <Select
+            :model-value="target"
+            :options="protocolOptions"
+            @update:model-value="setProtocol(model, String($event))"
+          />
+          <button
+            v-if="hasOverride(model)"
+            type="button"
+            class="btn btn-ghost btn-sm"
+            :aria-label="t('common.delete')"
+            @click="removeProtocol(model)"
+            ><Icon name="trash" size="sm"
+          /></button>
+          <span v-else class="text-xs text-gray-500 dark:text-dark-400">{{
+            t('admin.providers.opencode.catalogSuggestion')
+          }}</span>
+        </div>
+        <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+          <input
+            v-model="newModel"
+            class="input"
+            :placeholder="t('admin.providers.fromModel')"
+            :aria-label="t('admin.providers.fromModel')"
+          />
+          <Select
+            v-model="newProtocol"
+            :options="protocolOptions"
+            :placeholder="t('admin.providers.opencode.selectProtocol')"
+          />
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="!newModel.trim() || !newProtocol"
+            @click="addProtocol"
+            >{{ t('common.add') }}</button
+          >
+        </div>
       </div>
-    </details>
+    </Disclosure>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import {

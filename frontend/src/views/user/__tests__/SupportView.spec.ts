@@ -122,4 +122,24 @@ describe('support conversations', () => {
     expect(view.text()).not.toContain('Private old account')
     view.unmount()
   })
+
+  // apiClient rejects validation and conflict responses as structured error objects with nonzero status.
+  // The form must display the server message instead of replacing it with the generic save fallback.
+  it('surfaces structured apiClient validation messages during ticket creation', async () => {
+    api.create.mockRejectedValueOnce({ status: 409, message: 'Subject already submitted' })
+    const view = mountSupport()
+    await flushPromises()
+    await view
+      .findAll('button')
+      .find((button) => button.text() === 'support.newTicket')!
+      .trigger('click')
+    await view.get('#support-subject').setValue('Duplicate')
+    await view.get('#support-description').setValue('Details')
+    const form = view.get('#support-subject').element.closest('form')!
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(view.text()).toContain('Subject already submitted')
+    expect(view.text()).not.toContain('support.saveFailed')
+    view.unmount()
+  })
 })

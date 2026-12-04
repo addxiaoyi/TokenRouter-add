@@ -106,29 +106,33 @@
                           : 'admin.mcp.sensitive',
                       )
                     }}</span
-                  ><span v-else class="text-xs text-gray-500 dark:text-gray-400">{{
+                  ><span v-else class="text-xs text-gray-500 dark:text-dark-400">{{
                     t(operation.read_only ? 'admin.mcp.read' : 'admin.mcp.write')
                   }}</span></span
                 >
                 <span
-                  class="mt-1 block break-all font-mono text-xs text-gray-500 dark:text-gray-400"
+                  class="mt-1 block break-all font-mono text-xs text-gray-500 dark:text-dark-400"
                   >{{ operation.operation_id }}</span
                 >
               </span>
             </label>
-            <details v-if="operation.sensitive" class="px-4 pb-3 text-sm">
-              <summary class="cursor-pointer text-gray-600 dark:text-gray-400">{{
-                t('admin.mcp.operationDetails')
-              }}</summary>
-              <p class="mt-2 whitespace-pre-wrap text-gray-600 dark:text-gray-400">{{
+            <Disclosure
+              v-if="operation.sensitive"
+              class="px-4 pb-3 text-sm"
+              summary-class="flex items-center gap-1.5 text-left text-gray-600 dark:text-dark-300"
+            >
+              <template #summary>{{ t('admin.mcp.operationDetails') }}</template>
+              <p class="mt-2 whitespace-pre-wrap text-gray-600 dark:text-dark-300">{{
                 operation.description
               }}</p>
-            </details>
+            </Disclosure>
           </div>
         </section>
-        <p v-if="!permissionGroups.length" class="p-6 text-center text-sm text-gray-500">{{
-          t('admin.mcp.noResults')
-        }}</p>
+        <p
+          v-if="!permissionGroups.length"
+          class="p-6 text-center text-sm text-gray-500 dark:text-dark-300"
+          >{{ t('admin.mcp.noResults') }}</p
+        >
       </div>
       <p v-if="!skipBrowserConfirmation" class="input-hint">{{ t('admin.mcp.sensitiveHint') }}</p>
     </div>
@@ -137,6 +141,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { MCPOperation } from '@/api/admin/mcp'

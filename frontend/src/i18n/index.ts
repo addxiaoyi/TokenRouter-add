@@ -28,10 +28,20 @@ const LOCALE_KEY = 'tokenrouter_locale'
 const DEFAULT_LOCALE = defaultLocale
 
 // catalogModules and localeLoaders associate canonical language codes with lazy
-// catalog imports using the manifest directory names.
-const catalogModules = import.meta.glob<{ default: LocaleMessages }>('./locales/*/index.ts')
+// core catalog imports using the manifest directory names. Admin-only chunks
+// stay in separate loaders merged on demand for administrator sessions.
+const catalogModules = import.meta.glob<{ default: LocaleMessages }>('./locales/*/core.ts')
 const localeLoaders = Object.fromEntries(
-  availableLocales.map((item) => [item.code, catalogModules[`./locales/${item.catalog}/index.ts`]]),
+  availableLocales.map((item) => [item.code, catalogModules[`./locales/${item.catalog}/core.ts`]]),
+)
+const adminCatalogModules = import.meta.glob<{ default: LocaleMessages }>(
+  './locales/*/admin/lazy.ts',
+)
+const adminLocaleLoaders = Object.fromEntries(
+  availableLocales.map((item) => [
+    item.code,
+    adminCatalogModules[`./locales/${item.catalog}/admin/lazy.ts`],
+  ]),
 )
 
 // getLocaleStorage returns browser localStorage when access is available, or
@@ -98,25 +108,76 @@ export const i18n = createI18n({
   warnHtmlMessage: false,
 })
 
-// loadedLocales records catalogs already installed on i18n so later completed
-// language loads can reuse their messages.
+// loadedLocales, loadedAdminLocales, and pending load maps coordinate core and
+// deferred administrator catalog installation without losing merged messages.
 const loadedLocales = new Set<LocaleCode>()
+const loadedAdminLocales = new Set<LocaleCode>()
+const pendingCoreLoads = new Map<LocaleCode, Promise<void>>()
+const pendingAdminLoads = new Map<LocaleCode, Promise<void>>()
+let adminMessagesRequested = false
 
-// loadLocaleMessages installs the selected catalog unless it has already
-// finished loading. Missing loaders and failed imports reject the promise;
-// simultaneous initial calls may load the same catalog before either completes.
+// loadLocaleMessages installs the selected core catalog unless it has already
+// finished loading. Concurrent calls share one in-flight import so later admin
+// merges always run after setLocaleMessage completes; failed imports clear their
+// pending entry so a later call can retry.
 export async function loadLocaleMessages(locale: LocaleCode): Promise<void> {
   if (loadedLocales.has(locale)) {
     return
   }
+  const existing = pendingCoreLoads.get(locale)
+  if (existing) {
+    return existing
+  }
 
   const loader = localeLoaders[locale]
   if (!loader) throw new Error(`Missing language catalog: ${locale}`)
-  const module = await loader()
-  // Mark a catalog loaded only after its messages are installed, allowing failed
-  // imports to be retried by a later request.
-  i18n.global.setLocaleMessage(locale, module.default)
-  loadedLocales.add(locale)
+  const load = loader()
+    .then((module) => {
+      // Mark a catalog loaded only after its messages are installed, allowing failed
+      // imports to be retried by a later request.
+      i18n.global.setLocaleMessage(locale, module.default)
+      loadedLocales.add(locale)
+    })
+    .finally(() => {
+      pendingCoreLoads.delete(locale)
+    })
+  pendingCoreLoads.set(locale, load)
+  return load
+}
+
+// loadAdminLocaleMessages merges the deferred administrator catalog after the
+// matching core catalog is installed. Ordering core before merge guarantees that
+// a core setLocaleMessage call cannot overwrite already merged admin messages.
+async function loadAdminLocaleMessages(locale: LocaleCode): Promise<void> {
+  if (loadedAdminLocales.has(locale)) {
+    return
+  }
+  const existing = pendingAdminLoads.get(locale)
+  if (existing) {
+    return existing
+  }
+
+  const loader = adminLocaleLoaders[locale]
+  if (!loader) throw new Error(`Missing administrator language catalog: ${locale}`)
+  const load = (async () => {
+    await loadLocaleMessages(locale)
+    const module = await loader()
+    i18n.global.mergeLocaleMessage(locale, { admin: module.default })
+    loadedAdminLocales.add(locale)
+  })().finally(() => {
+    pendingAdminLoads.delete(locale)
+  })
+  pendingAdminLoads.set(locale, load)
+  return load
+}
+
+// ensureAdminLocaleMessages loads the deferred administrator dictionaries for the
+// default and active languages and remembers that subsequent locale switches must
+// keep administrator translations loaded before publishing the new language.
+export async function ensureAdminLocaleMessages(): Promise<void> {
+  adminMessagesRequested = true
+  const current = getLocale()
+  await Promise.all([loadAdminLocaleMessages(DEFAULT_LOCALE), loadAdminLocaleMessages(current)])
 }
 
 // initI18n loads the current and default catalogs before applying document
@@ -169,7 +230,11 @@ export async function setLocale(value: string, persistAccount = true): Promise<v
   // Advance ownership before loading catalogs so a slower earlier request cannot
   // publish after a newer requested language takes ownership.
   const generation = ++switchGeneration
-  await Promise.all([loadLocaleMessages(DEFAULT_LOCALE), loadLocaleMessages(locale)])
+  const loads: Promise<void>[] = [loadLocaleMessages(DEFAULT_LOCALE), loadLocaleMessages(locale)]
+  if (adminMessagesRequested) {
+    loads.push(loadAdminLocaleMessages(DEFAULT_LOCALE), loadAdminLocaleMessages(locale))
+  }
+  await Promise.all(loads)
   if (generation !== switchGeneration) return
   i18n.global.locale.value = locale
   // Persist the browser preference before page metadata and refresh events so

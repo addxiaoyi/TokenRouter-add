@@ -330,9 +330,13 @@
               />
               <p class="input-hint">
                 {{ t('admin.settings.turnstile.siteKeyHint') }}
-                <a href="https://dash.cloudflare.com/" target="_blank" class="text-link">{{
-                  t('admin.settings.turnstile.cloudflareDashboard')
-                }}</a>
+                <a
+                  href="https://dash.cloudflare.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-link"
+                  >{{ t('admin.settings.turnstile.cloudflareDashboard') }}</a
+                >
               </p>
             </div>
             <div>

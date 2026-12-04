@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import Disclosure from '@/components/common/Disclosure.vue'
 import Select from '@/components/common/Select.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -129,8 +130,11 @@ function removeTemplate() {
 </script>
 
 <template>
-  <details class="rounded-surface border border-gray-200 p-4 dark:border-dark-700">
-    <summary class="cursor-pointer text-sm font-medium">{{ t('groupTemplates.title') }}</summary>
+  <Disclosure
+    class="rounded-surface border border-gray-200 p-4 dark:border-dark-600"
+    summary-class="flex w-full items-center gap-2 text-left text-sm font-medium text-gray-900 dark:text-white"
+  >
+    <template #summary>{{ t('groupTemplates.title') }}</template>
     <div class="space-y-3 pt-3">
       <p class="text-sm text-gray-600 dark:text-dark-300">{{ t('groupTemplates.scope') }}</p>
       <p v-if="unavailable" role="status" class="text-sm text-gray-600 dark:text-dark-300">
@@ -187,5 +191,5 @@ function removeTemplate() {
         </div>
       </template>
     </div>
-  </details>
+  </Disclosure>
 </template>

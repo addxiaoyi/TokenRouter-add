@@ -16,7 +16,7 @@
       </p>
       <div v-if="expired" class="text-center">
         <p class="text-lg font-medium text-red-500">{{ t('payment.qr.expired') }}</p>
-        <button class="btn btn-primary mt-4" @click="router.push('/purchase')">
+        <button type="button" class="btn btn-primary mt-4" @click="router.push('/purchase')">
           {{ t('payment.result.backToRecharge') }}
         </button>
       </div>
@@ -43,6 +43,7 @@
       <!-- Cancel button -->
       <button
         v-if="!expired && orderId"
+        type="button"
         class="btn btn-secondary w-full"
         :disabled="cancelling"
         @click="handleCancel"
@@ -61,6 +62,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import { usePaymentStore } from '@/stores/payment'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
+import { sanitizeUrl } from '@/utils/url'
 import { useAppStore } from '@/stores'
 import { isBuiltInAlipayMethod, isBuiltInWxpayMethod } from '@/utils/payment/paymentMethods'
 import QRCode from 'qrcode'
@@ -288,19 +290,24 @@ watch(qrUrl, () => renderQR())
 onMounted(() => {
   orderId.value = Number(route.query.order_id) || 0
   qrUrl.value = String(route.query.qr || '')
-  payUrl.value = String(route.query.pay_url || '')
+  // Reject non-HTTP(S) query values so untrusted route links cannot inject executable URLs
+  // into the external checkout anchor.
+  payUrl.value = sanitizeUrl(String(route.query.pay_url || ''))
   paymentType.value = String(route.query.payment_type || '')
 
   // Calculate countdown from expiresAt
   const expiresAtStr = String(route.query.expires_at || '')
-  // An absent gateway expiry selects thirty minutes for the countdown display.
+  // An absent or unparseable gateway expiry falls back to thirty minutes so the countdown
+  // never renders NaN.
   let seconds = 30 * 60
   if (expiresAtStr) {
-    const expiresAt = new Date(expiresAtStr)
-    const now = new Date()
-    // Convert the expiry difference from milliseconds to whole countdown seconds, discarding the
-    // remaining fraction of a second.
-    seconds = Math.floor((expiresAt.getTime() - now.getTime()) / 1000)
+    const expiresAtMs = new Date(expiresAtStr).getTime()
+    if (Number.isFinite(expiresAtMs)) {
+      const now = Date.now()
+      // Convert the expiry difference from milliseconds to whole countdown seconds, discarding the
+      // remaining fraction of a second.
+      seconds = Math.floor((expiresAtMs - now) / 1000)
+    }
   }
   startCountdown(seconds)
   pollTimer = setInterval(pollStatus, 3000)

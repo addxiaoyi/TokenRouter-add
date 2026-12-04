@@ -374,7 +374,7 @@
                     :href="geminiHelpLinks.apiKey"
                     class="font-medium text-link"
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                   >
                     {{ t('admin.providers.gemini.providerType.apiKeyLink') }}
                   </a>
@@ -421,7 +421,7 @@
                         :href="geminiHelpLinks.gcpProject"
                         class="ml-1 text-link"
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         @click.stop
                       >
                         {{ t('admin.providers.gemini.oauthType.gcpProjectLink') }}
@@ -1654,7 +1654,7 @@
               <a
                 href="https://policies.google.com/terms"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 class="text-sm text-link"
               >
                 {{ t('admin.providers.gemini.setupGuide.links.countryCheck') }}
@@ -1663,7 +1663,7 @@
               <a
                 href="https://policies.google.com/country-association-form"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 class="text-sm text-link"
               >
                 修改归属地
@@ -1672,7 +1672,7 @@
               <a
                 href="https://gemini.google.com/gems/create?hl=en-US&pli=1"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 class="text-sm text-link"
               >
                 {{ t('admin.providers.gemini.setupGuide.links.geminiWebActivation') }}
@@ -1681,7 +1681,7 @@
               <a
                 href="https://console.cloud.google.com"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 class="text-sm text-link"
               >
                 {{ t('admin.providers.gemini.setupGuide.links.gcpProject') }}
@@ -1777,7 +1777,7 @@
           <a
             :href="geminiQuotaDocs.codeAssist"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             class="text-sm text-link"
           >
             {{ t('admin.providers.gemini.quotaPolicy.docs.codeAssist') }}
@@ -1785,7 +1785,7 @@
           <a
             :href="geminiQuotaDocs.aiStudio"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             class="text-sm text-link"
           >
             {{ t('admin.providers.gemini.quotaPolicy.docs.aiStudio') }}
@@ -1793,7 +1793,7 @@
           <a
             :href="geminiQuotaDocs.vertex"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             class="text-sm text-link"
           >
             {{ t('admin.providers.gemini.quotaPolicy.docs.vertex') }}
@@ -1810,7 +1810,7 @@
           <a
             :href="geminiHelpLinks.apiKey"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             class="text-sm text-link"
           >
             {{ t('admin.providers.gemini.providerType.apiKeyLink') }}
@@ -1818,7 +1818,7 @@
           <a
             :href="geminiHelpLinks.aiStudioPricing"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             class="text-sm text-link"
           >
             {{ t('admin.providers.gemini.providerType.quotaLink') }}
