@@ -21,6 +21,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/timezone"
 	"github.com/TokenFlux/TokenRouter/internal/promotion"
+	promotionpostgres "github.com/TokenFlux/TokenRouter/internal/promotion/postgres"
 	routingpostgres "github.com/TokenFlux/TokenRouter/internal/routing/postgres"
 )
 
@@ -50,6 +51,8 @@ func providePaymentRuntime(client *dbent.Client, registry *payment.Registry, bal
 	bindings := payment.NewProviderBindings(instances, registry, balancer, payment.BindingRuntime{Factory: paymentadapter.CreateProvider, RegistryFactory: paymentadapter.CreateProvider, Warn: slog.Warn}, false)
 	store := paymentpostgres.NewRefundStore(client, func(tx *dbent.Tx) payment.RefundRights {
 		return newPaymentRefundRights(tx, billingGroups{Repository: routingGroups}, billing.DateRuntime{Now: time.Now, Calendar: &calendar})
+	}, func(tx *dbent.Tx) paymentpostgres.RefundRebates {
+		return promotionpostgres.NewRebateRefunds(tx.Client())
 	})
 	audit := func(ctx context.Context, id int64, action, operator string, detail map[string]any) {
 		// This audit callback reports write failure through logging and returns

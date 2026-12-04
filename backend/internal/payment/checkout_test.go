@@ -337,7 +337,7 @@ func TestCalculateCreateOrderPayAmountForSubscriptionKeepsDirectPriceWithFixedFe
 func TestCalculateCreateOrderPayAmountForSubscriptionConvertsCNYPriceWhenRateConfigured(t *testing.T) {
 	t.Parallel()
 
-	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{}, "CNY", OrderTypeSubscription, 7.15)
+	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{}, "CNY", OrderTypeSubscription, "", 7.15)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -353,7 +353,7 @@ func TestCalculateCreateOrderPayAmountForSubscriptionConvertsCNYPriceWhenRateCon
 func TestCalculateCreateOrderPayAmountForSubscriptionAppliesFeeAfterCNYConversion(t *testing.T) {
 	t.Parallel()
 
-	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{FeeRate: 2.5}, "CNY", OrderTypeSubscription, 7.15)
+	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{FeeRate: 2.5}, "CNY", OrderTypeSubscription, "", 7.15)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -368,7 +368,7 @@ func TestCalculateCreateOrderPayAmountForSubscriptionAppliesFeeAfterCNYConversio
 func TestCalculateCreateOrderPayAmountForSubscriptionKeepsNonCNYPrice(t *testing.T) {
 	t.Parallel()
 
-	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{}, "USD", OrderTypeSubscription, 7.15)
+	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{}, "USD", OrderTypeSubscription, "", 7.15)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -383,7 +383,7 @@ func TestCalculateCreateOrderPayAmountForSubscriptionKeepsNonCNYPrice(t *testing
 func TestCalculateCreateOrderPayAmountForSubscriptionKeepsDirectPriceWhenRateDisabled(t *testing.T) {
 	t.Parallel()
 
-	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{}, "CNY", OrderTypeSubscription, 0)
+	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(9.99, FeeConfig{}, "CNY", OrderTypeSubscription, "", 0)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -399,12 +399,48 @@ func TestCalculateCreateOrderPayAmountForSubscriptionKeepsDirectPriceWhenRateDis
 func TestCalculateCreateOrderPayAmountForBalanceIgnoresSubscriptionRate(t *testing.T) {
 	t.Parallel()
 
-	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(50, FeeConfig{}, "CNY", OrderTypeBalance, 7.15)
+	_, amountStr, amount, err := CalculateCreateOrderPayAmountForOrderType(50, FeeConfig{}, "CNY", OrderTypeBalance, "", 7.15)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if amountStr != "50.00" || amount != 50 {
 		t.Fatalf("balance CNY pay amount = (%q, %v), want (50.00, 50)", amountStr, amount)
+	}
+}
+
+// TestSubscriptionPriceCurrency checks explicit sale currencies and missing
+// conversion settings. Charges must preserve matching currencies and reject
+// unsupported pairs before gateway fees or external payment initiation.
+func TestSubscriptionPriceCurrency(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string  // scenario display name
+		source   string  // recorded plan currency
+		target   string  // gateway charge currency
+		rate     float64 // configured USD to CNY rate
+		want     string  // expected fee-bearing amount
+		wantCode string  // expected structured error
+	}{
+		{name: "CNY face price", source: "CNY", target: "CNY", rate: 7, want: "130.00"},
+		{name: "normalized CNY", source: " cny ", target: "CNY", rate: 7, want: "130.00"},
+		{name: "USD conversion", source: "USD", target: "CNY", rate: 7, want: "898.00"},
+		{name: "USD face price", source: "USD", target: "USD", rate: 7, want: "130.00"},
+		{name: "missing rate", source: "USD", target: "CNY", wantCode: "SUBSCRIPTION_CURRENCY_UNSUPPORTED"},
+		{name: "unsupported pair", source: "EUR", target: "CNY", rate: 7, wantCode: "SUBSCRIPTION_CURRENCY_UNSUPPORTED"},
+		{name: "reverse pair", source: "CNY", target: "USD", rate: 7, wantCode: "SUBSCRIPTION_CURRENCY_UNSUPPORTED"},
+	}
+	for _, entry := range cases {
+		t.Run(entry.name, func(t *testing.T) {
+			t.Parallel()
+			_, charge, _, err := CalculateCreateOrderPayAmountForOrderType(128, FeeConfig{FixedFee: 2}, entry.target, OrderTypeSubscription, entry.source, entry.rate)
+			if entry.wantCode != "" {
+				require.Error(t, err)
+				require.Equal(t, entry.wantCode, apperror.FromError(err).Reason)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, entry.want, charge)
+		})
 	}
 }
 

@@ -795,6 +795,8 @@ export default {
         'The credited balance is outside the supported range at this rate. Adjust the payment amount or contact an administrator.',
       INVALID_INPUT: 'Invalid request.',
       PLAN_NOT_AVAILABLE: 'Plan not found or no longer available.',
+      SUBSCRIPTION_CURRENCY_UNSUPPORTED:
+        'The plan currency is incompatible with this payment method or its exchange rate is missing. Choose another method or contact an administrator.',
       GROUP_NOT_FOUND: 'Subscription group is no longer available.',
       GROUP_TYPE_MISMATCH: 'Group is not a subscription type.',
       TOO_MANY_PENDING:

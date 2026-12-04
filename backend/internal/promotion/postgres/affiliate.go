@@ -25,9 +25,9 @@ import (
 // incrementing its count; accrual records a source user and optional payment
 // order alongside frozen or immediately available quota.
 //
-// Transactions may be owned here or supplied by an outer caller. Thaw clears
-// due ledger deadlines before moving their sum between profile totals;
-// transfer then claims all available quota, invokes same-transaction billing,
+// Transactions may be owned here or supplied by an outer caller. Thaw locks
+// the profile before clearing due grant and refund deadlines and moving their
+// net sum. Transfer then claims all available quota, invokes same-transaction billing,
 // and stores the resulting fund snapshots. Administrator reads distinguish
 // these saved snapshots from current account state. Code collision loops
 // attempt bounded regeneration, and parameterized record filters use trusted
@@ -81,7 +81,7 @@ LEFT JOIN (
 LEFT JOIN (
     SELECT user_id, COALESCE(SUM(amount), 0)::double precision AS matured_frozen_quota
     FROM user_affiliate_ledger
-    WHERE action = 'accrue' AND frozen_until IS NOT NULL AND frozen_until <= NOW()
+    WHERE action IN ('accrue', 'refund') AND frozen_until IS NOT NULL AND frozen_until <= NOW()
     GROUP BY user_id
 ) matured ON matured.user_id = ua.user_id
 WHERE ua.user_id = $1
@@ -327,17 +327,22 @@ func (r *affiliateRepository) ThawFrozenQuota(ctx context.Context, userID int64)
 	return thawed, err
 }
 
-// thawFrozenQuotaTx moves due ledger amounts into available quota on the
-// supplied transaction client.
+// thawFrozenQuotaTx moves due net ledger credit into available quota on the
+// supplied transaction client. Callers keep the profile lock, deadline changes,
+// and quota changes in one transaction and own its commit or rollback.
 //
-// The first statement clears frozen_until and sums the rows it changed, so
-// another committed thaw skips those cleared deadlines.
-// Positive sums then increase available quota and reduce frozen quota with a
-// zero floor; lifetime history remains unchanged. Callers keep both
-// statements in one transaction and own rollback when either fails. A failed
-// first Next can produce zero because Rows.Err is not checked separately,
-// while query, scan, and explicit close failures propagate.
+// Locking the profile before reading the ledger serializes thaw with transfers
+// and refund offsets. The deadline update claims original grants together with
+// their negative refunds, and moves only their positive net amount. Cleared
+// deadlines exclude that claim from later thaws. Query, iteration, scan, or
+// close failures abort the caller's transaction before quota totals change;
+// lifetime history retains the original grants.
 func thawFrozenQuotaTx(txCtx context.Context, txClient *dbent.Client, userID int64) (float64, error) {
+	// Profile-first locking also serializes refund offsets with deadline claims,
+	// so a concurrent thaw observes each frozen grant together with its reversal.
+	if err := lockAffiliateProfile(txCtx, txClient, userID); err != nil {
+		return 0, err
+	}
 	// Clear due deadlines and obtain only the amounts changed by this statement,
 	// giving repeated thaw calls distinct claims in the transaction.
 	rows, err := txClient.QueryContext(txCtx, `
@@ -363,6 +368,9 @@ SELECT COALESCE(SUM(amount), 0) FROM matured`, userID)
 		if err := rows.Scan(&thawed); err != nil {
 			return 0, err
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
 	}
 	// Finish the deadline-update result before the profile write reuses the
 	// transaction connection, returning close errors before moving quota totals.
@@ -654,7 +662,7 @@ LIMIT $`+fmt.Sprint(len(args)-1)+` OFFSET $`+fmt.Sprint(len(args)), args...)
 	return items, total, nil
 }
 
-// ListAffiliateRebateRecords returns filtered accrual ledger entries that
+// ListAffiliateRebateRecords returns filtered accrual and refund ledger entries that
 // still join to their source order and both accounts.
 //
 // Ledger amount supplies the recorded grant. Subscription list-price currency
@@ -674,9 +682,9 @@ JOIN payment_orders po ON po.id = ual.source_order_id
 LEFT JOIN subscription_plans sp ON sp.id = po.plan_id
 JOIN users invitee ON invitee.id = ual.source_user_id
 JOIN users inviter ON inviter.id = ual.user_id
-WHERE ual.action = 'accrue'
+WHERE ual.action IN ('accrue', 'refund')
   AND ual.source_order_id IS NOT NULL`
-	// The base query already restricts accrual actions, so append optional
+	// The base query already restricts rebate actions, so append optional
 	// predicates with AND while retaining their numbered arguments and their
 	// original values.
 	if where != "" {

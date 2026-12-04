@@ -282,6 +282,13 @@
                     @select="selectedMethod = $event"
                   />
                   <p
+                    v-if="isSubscriptionCheckout && subscriptionCurrencyUnavailable"
+                    role="alert"
+                    class="mt-3 text-sm text-amber-600 dark:text-amber-300"
+                  >
+                    {{ t('payment.errors.SUBSCRIPTION_CURRENCY_UNSUPPORTED') }}
+                  </p>
+                  <p
                     v-if="selectedMethod === 'starpay'"
                     class="mt-4 rounded-control border border-gray-200 bg-gray-50 p-4 text-sm leading-6 text-gray-500 dark:border-dark-600 dark:bg-dark-950 dark:text-dark-300"
                   >
@@ -439,7 +446,9 @@
                             formatSelectedPaymentAmount(checkoutTotalAmount)
                           }}</span>
                           <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
-                            formatSelectedPaymentAmount(displayedCheckoutFeeBreakdown.payAmount)
+                            isSubscriptionCheckout && subscriptionCurrencyUnavailable
+                              ? '—'
+                              : formatSelectedPaymentAmount(displayedCheckoutFeeBreakdown.payAmount)
                           }}</span>
                         </dd>
                       </div>
@@ -664,10 +673,10 @@ import PurchaseSkeleton from './payment/PurchaseSkeleton.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { useCountUp } from '@/composables/useCountUp'
 import {
-  DEFAULT_PAYMENT_CURRENCY,
   formatPaymentAmount,
   normalizePaymentCurrency,
   paymentCurrencyFractionDigits,
+  subscriptionGatewayAmount,
 } from '@/utils/payment/currency'
 import { planValiditySuffix as validitySuffixOf } from '@/utils/payment/validity'
 import type { PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
@@ -683,8 +692,9 @@ import { usePaymentSelection } from './payment/usePaymentSelection'
  * The purchase page loads checkout configuration before restoring an order or consuming
  * WeChat return parameters. Recovery takes precedence over the ordinary selection display,
  * while subscription route queries can select a plan or open renewal choices after
- * authorization handling. Subscription fee previews apply the configured USD-to-CNY rate
- * only when enabled. Form validation and display remain on this page so launch operations
+ * authorization handling. Subscription fee previews preserve explicit plan currencies and
+ * use configured USD-to-CNY conversion when needed. Form validation and display remain
+ * on this page so launch operations
  * receive the same billing values the user reviewed. The subscription tab also
  * mounts the partner's accepted user subscription page through the shared plugin
  * host, alongside configured native subscription plans.
@@ -1001,15 +1011,17 @@ const localeCode = computed(() => {
 })
 
 /**
- * subscriptionPaymentAmountForCurrency converts plan prices using the enabled CNY
- * subscription rate. Other currencies and disabled rates round the supplied price
- * directly, keeping fee computation in the gateway currency precision.
+ * subscriptionPaymentAmountForCurrency resolves the selected plan's gateway principal.
+ * Unsupported currency pairs return null, allowing method eligibility and submission
+ * checks to reject an unpriced charge before any order is created.
  */
-function subscriptionPaymentAmountForCurrency(value: number, currency: string): number {
-  const rate = subscriptionUsdToCnyRate.value
-  if (rate <= 0 || currency !== DEFAULT_PAYMENT_CURRENCY)
-    return roundMoneyForCurrency(value, currency)
-  return roundMoneyForCurrency(value * rate, currency)
+function subscriptionPaymentAmountForCurrency(value: number, currency: string): number | null {
+  return subscriptionGatewayAmount(
+    value,
+    selectedPlan.value?.currency,
+    currency,
+    subscriptionUsdToCnyRate.value,
+  )
 }
 /**
  * formatSelectedPaymentAmount formats a charge in the selected method's currency and
@@ -1024,9 +1036,8 @@ function formatSelectedPaymentAmount(value: number): string {
  * selected currency amount.
  */
 function formatSelectedSubscriptionPaymentAmount(value: number): string {
-  return formatSelectedPaymentAmount(
-    subscriptionPaymentAmountForCurrency(value, selectedCurrency.value),
-  )
+  const amount = subscriptionPaymentAmountForCurrency(value, selectedCurrency.value)
+  return amount === null ? '—' : formatSelectedPaymentAmount(amount)
 }
 const methodOptions = computed<PaymentMethodOption[]>(() =>
   enabledMethods.value.map((type) => {
@@ -1036,7 +1047,9 @@ const methodOptions = computed<PaymentMethodOption[]>(() =>
       fee_fixed: ml?.fee_fixed ?? 0,
       display_name: ml?.display_name,
       fee_rate: ml?.fee_rate ?? 0,
-      available: ml?.available !== false && amountFitsMethod(validAmount.value, type),
+      available:
+        ml?.available !== false &&
+        amountFitsMethod(calculateFeeBreakdown(validAmount.value, type).payAmount, type),
     }
   }),
 )
@@ -1123,16 +1136,17 @@ const amountError = computed(() => {
   if (!isValidRechargeCredit(creditedAmount.value)) {
     return t('payment.errors.INVALID_CREDITED_AMOUNT')
   }
-  // No method can handle this amount
-  if (!enabledMethods.value.some((m) => amountFitsMethod(validAmount.value, m))) {
+  // Channel limits apply to the fee-bearing charge, matching server-side merchant
+  // selection rather than the smaller principal used for balance credit.
+  if (!methodOptions.value.some((method) => method.available)) {
     return t('payment.amountNoMethod')
   }
   // Selected method can't handle this amount (but others can)
   const ml = selectedLimit.value
   if (ml) {
-    if (ml.single_min > 0 && validAmount.value < ml.single_min)
+    if (ml.single_min > 0 && totalAmount.value < ml.single_min)
       return t('payment.amountTooLow', { min: formatSelectedPaymentAmount(ml.single_min) })
-    if (ml.single_max > 0 && validAmount.value > ml.single_max)
+    if (ml.single_max > 0 && totalAmount.value > ml.single_max)
       return t('payment.amountTooHigh', { max: formatSelectedPaymentAmount(ml.single_max) })
   }
   return ''
@@ -1142,7 +1156,7 @@ const canSubmit = computed(
   () =>
     validAmount.value > 0 &&
     isValidRechargeCredit(creditedAmount.value) &&
-    amountFitsMethod(validAmount.value, selectedMethod.value) &&
+    amountFitsMethod(totalAmount.value, selectedMethod.value) &&
     selectedLimit.value?.available !== false &&
     (!isStripeSelected.value ||
       (billingInfo.name.trim() !== '' && billingInfo.email.trim() !== '')),
@@ -1163,6 +1177,7 @@ const subMethodOptions = computed<PaymentMethodOption[]>(() => {
       fee_rate: ml?.fee_rate ?? 0,
       available:
         ml?.available !== false &&
+        baseAmount !== null &&
         amountFitsMethod(calculateFeeBreakdown(baseAmount, type).payAmount, type),
     }
   })
@@ -1173,14 +1188,22 @@ const subscriptionFeeBreakdown = computed(() => {
     selectedPlan.value?.price ?? 0,
     selectedCurrency.value,
   )
-  return calculateFeeBreakdown(baseAmount, selectedMethod.value)
+  return calculateFeeBreakdown(baseAmount ?? 0, selectedMethod.value)
 })
 const subTotalAmount = computed(() => subscriptionFeeBreakdown.value.payAmount)
+// Currency rejection remains visible even when every method is unavailable, so
+// buyers can distinguish a missing exchange rate from an amount-limit error.
+const subscriptionCurrencyUnavailable = computed(
+  () =>
+    subscriptionPaymentAmountForCurrency(selectedPlan.value?.price ?? 0, selectedCurrency.value) ===
+    null,
+)
 
 const canSubmitSubscription = computed(
   () =>
     selectedPlan.value !== null &&
-    amountFitsMethod(selectedPlan.value.price, selectedMethod.value) &&
+    !subscriptionCurrencyUnavailable.value &&
+    amountFitsMethod(subTotalAmount.value, selectedMethod.value) &&
     selectedLimit.value?.available !== false &&
     (!isStripeSelected.value ||
       (billingInfo.name.trim() !== '' && billingInfo.email.trim() !== '')),
@@ -1275,14 +1298,14 @@ function handleCheckoutSubmit() {
   void handleSubmitRecharge()
 }
 
-// Switch a selected method when its limits reject the current amount. Leave an empty
-// selection alone so amount edits cannot undo the user's decision to deselect.
+// Switch to an available method using the same final charge as the submit button.
+// Watching checkout options also covers plan, currency, fee, and tab changes.
 watch(
-  () => [validAmount.value, selectedMethod.value] as const,
-  ([amt, method]) => {
-    if (!method || amt <= 0 || amountFitsMethod(amt, method)) return
-    const available = enabledMethods.value.find((m) => amountFitsMethod(amt, m))
-    if (available) selectedMethod.value = available
+  () => [checkoutMethodOptions.value, selectedMethod.value] as const,
+  ([options, method]) => {
+    if (!method || options.some((option) => option.type === method && option.available)) return
+    const available = options.find((option) => option.available)
+    if (available) selectedMethod.value = available.type
   },
 )
 
@@ -1332,7 +1355,7 @@ async function handleSubmitRecharge() {
  * submission leaves checkout unchanged.
  */
 async function confirmSubscribe() {
-  if (!selectedPlan.value || submitting.value) return
+  if (!selectedPlan.value || !canSubmitSubscription.value || submitting.value) return
   if (!validateStripeBillingInfo()) return
   const plan = selectedPlan.value
   // A plan can become active after selection, so check again before creating the order unless
@@ -1340,7 +1363,7 @@ async function confirmSubscribe() {
   if (duplicatePlanAcknowledgedId.value !== plan.id && (await hasActivePlan(plan.id))) {
     openDuplicatePlanDialog(plan, () => {
       duplicatePlanAcknowledgedId.value = plan.id
-      void createOrder(plan.price, 'subscription', plan.id)
+      void confirmSubscribe()
     })
     return
   }

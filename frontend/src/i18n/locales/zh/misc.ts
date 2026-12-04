@@ -761,6 +761,8 @@ export default {
       INVALID_CREDITED_AMOUNT: '当前倍率下的到账余额超出支持范围，请调整充值金额或联系管理员。',
       INVALID_INPUT: '参数有误',
       PLAN_NOT_AVAILABLE: '套餐不存在或已下架',
+      SUBSCRIPTION_CURRENCY_UNSUPPORTED:
+        '套餐币种与当前支付方式不匹配，或缺少所需汇率。请选择其他支付方式或联系管理员。',
       GROUP_NOT_FOUND: '订阅分组不可用',
       GROUP_TYPE_MISMATCH: '分组类型不是订阅类型',
       TOO_MANY_PENDING: '待支付订单过多（最多 {max} 个），请先完成或取消现有订单',

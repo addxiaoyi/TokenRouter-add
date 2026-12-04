@@ -44,7 +44,7 @@ func Lifecycle(client *dbent.Client, registry *payment.Registry, redeem payment.
 // and RegistryFactory, so database-backed adapter construction and lazy
 // registry population require a different setup.
 func fulfillment(client *dbent.Client, redeem payment.FulfillmentRedeemer, subscriptions payment.FulfillmentSubscriptions, rebates *promotion.AffiliateService, registry *payment.Registry, loaded bool) *payment.Fulfillment {
-	auditStore := paymentpostgres.NewRefundStore(client, nil)
+	auditStore := paymentpostgres.NewRefundStore(client, nil, nil)
 	audit := func(ctx context.Context, id int64, action, operator string, detail map[string]any) {
 		// Include orderID and action when audit persistence fails, because callers
 		// receive no callback error to correlate with the missing observation.

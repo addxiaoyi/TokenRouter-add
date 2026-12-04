@@ -90,7 +90,7 @@ func TestStarPayRefundPreparationPostgres(t *testing.T) {
 	require.NoError(t, err)
 	store := paymentpostgres.NewRefundStore(client, func(tx *ent.Tx) payment.RefundRights {
 		return newPaymentRefundRights(tx, nil, billing.DateRuntime{})
-	})
+	}, nil)
 	probe := &starPayRefundProbe{submit: func(req payment.RefundRequest) {
 		audit, readErr := client.PaymentAuditLog.Query().
 			Where(paymentauditlog.OrderIDEQ(strconv.FormatInt(order.ID, 10)), paymentauditlog.ActionEQ("REFUND_PREPARED")).

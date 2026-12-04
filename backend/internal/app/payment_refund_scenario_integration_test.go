@@ -175,7 +175,7 @@ func TestSubscriptionRefundWorkflow(t *testing.T) {
 			clock := billing.DateRuntime{Now: func() time.Time { return now }}
 			store := paymentpostgres.NewRefundStore(client, func(tx *ent.Tx) payment.RefundRights {
 				return newPaymentRefundRights(tx, nil, clock)
-			})
+			}, nil)
 			requestCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			workflow := payment.NewRefundWorkflow(store, payment.RefundRuntime{

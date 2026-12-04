@@ -58,26 +58,36 @@ func (r *affiliateRepository) WithLockedInviter(ctx context.Context, id int64, f
 	return r.withTx(ctx, func(txCtx context.Context, c *dbent.Client) error {
 		// Acquire the inviter profile lock before the callback's cumulative read
 		// and accrual, keeping that pair's cap decision on one transaction.
-		rows, err := c.QueryContext(txCtx, "SELECT user_id FROM user_affiliates WHERE user_id=$1 FOR UPDATE", id)
-		if err != nil {
-			return fmt.Errorf("lock affiliate profile: %w", err)
-		}
-		exists := rows.Next()
-		readErr := rows.Err()
-		// Close the SELECT result before callback queries reuse the connection; the
-		// profile lock remains owned by the enclosing transaction.
-		closeErr := rows.Close()
-		if readErr != nil {
-			return readErr
-		}
-		if closeErr != nil {
-			return closeErr
-		}
-		if !exists {
-			return identity.ErrUserNotFound
+		if err := lockAffiliateProfile(txCtx, c, id); err != nil {
+			return err
 		}
 		// Pass the same transaction context into callback work so nested repository
 		// reads and grants participate while the inviter lock remains held.
 		return fn(txCtx)
 	})
+}
+
+// lockAffiliateProfile serializes quota changes before their ledger reads.
+// Callers supply a live transaction and retain its lock through completion;
+// a missing profile returns ErrUserNotFound before any ledger mutation.
+func lockAffiliateProfile(ctx context.Context, client *dbent.Client, id int64) error {
+	rows, err := client.QueryContext(ctx, "SELECT user_id FROM user_affiliates WHERE user_id=$1 FOR UPDATE", id)
+	if err != nil {
+		return fmt.Errorf("lock affiliate profile: %w", err)
+	}
+	exists := rows.Next()
+	readErr := rows.Err()
+	// Close rows before the owner reads its ledger on this transaction connection.
+	// The profile lock remains held until that owner commits or rolls back.
+	closeErr := rows.Close()
+	if readErr != nil {
+		return readErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if !exists {
+		return identity.ErrUserNotFound
+	}
+	return nil
 }

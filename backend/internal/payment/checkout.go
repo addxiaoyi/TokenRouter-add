@@ -84,9 +84,11 @@ func (s *Checkout) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Cr
 	}
 	orderAmount := req.Amount
 	limitAmount := req.Amount
+	planCurrency := ""
 	if plan != nil {
 		orderAmount = plan.Price
 		limitAmount = plan.Price
+		planCurrency = plan.Currency
 	} else if req.OrderType == OrderTypeBalance {
 		rates, err := ResolveBalanceRechargeRates(cfg.BalanceRechargeMultiplier, user.BalanceRechargeMultiplier)
 		if err != nil {
@@ -111,7 +113,7 @@ func (s *Checkout) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Cr
 	// plan/credited Amount separately. The selector sees fee-bearing gateway
 	// money, and draft daily limits still receive the original purchase
 	// principal.
-	feeBreakdown, payAmountStr, payAmount, err := CalculateCreateOrderPayAmountForOrderType(limitAmount, methodFee, methodCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate)
+	feeBreakdown, payAmountStr, payAmount, err := CalculateCreateOrderPayAmountForOrderType(limitAmount, methodFee, methodCurrency, req.OrderType, planCurrency, cfg.SubscriptionUSDToCNYRate)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +132,7 @@ func (s *Checkout) CreateOrder(ctx context.Context, req CreateOrderRequest) (*Cr
 	// observation. Recalculate converted base and fees for that winner before
 	// amount validation and persistence, retaining the selected account.
 	if selectedCurrency != methodCurrency {
-		feeBreakdown, payAmountStr, payAmount, err = CalculateCreateOrderPayAmountForOrderType(limitAmount, methodFee, selectedCurrency, req.OrderType, cfg.SubscriptionUSDToCNYRate)
+		feeBreakdown, payAmountStr, payAmount, err = CalculateCreateOrderPayAmountForOrderType(limitAmount, methodFee, selectedCurrency, req.OrderType, planCurrency, cfg.SubscriptionUSDToCNYRate)
 		if err != nil {
 			return nil, err
 		}
@@ -788,41 +790,57 @@ func CalculateCreateOrderPayAmount(limitAmount float64, methodFee FeeConfig, cur
 	return feeBreakdown, payAmountStr, payAmount, nil
 }
 
-// CalculateCreateOrderPayAmountForOrderType converts the subscription
-// principal when applicable before calculating gateway fees and formatting.
-// Other order types use the supplied principal directly; callers provide
-// validated finite purchase/fee quantities and the selected currency.
-func CalculateCreateOrderPayAmountForOrderType(limitAmount float64, methodFee FeeConfig, currency, orderType string, usdToCnyRate float64) (FeeBreakdown, string, float64, error) {
+// CalculateCreateOrderPayAmountForOrderType converts subscription prices from
+// their recorded currency before calculating gateway fees. Unsupported currency
+// pairs fail before order creation. Other order types use the supplied principal
+// directly; callers provide validated finite purchase and fee quantities.
+func CalculateCreateOrderPayAmountForOrderType(limitAmount float64, methodFee FeeConfig, currency, orderType, planCurrency string, usdToCnyRate float64) (FeeBreakdown, string, float64, error) {
 	paymentAmount := limitAmount
 	if orderType == OrderTypeSubscription {
-		paymentAmount = CalculateSubscriptionGatewayBaseAmount(limitAmount, usdToCnyRate, currency)
+		var err error
+		paymentAmount, err = CalculateSubscriptionGatewayBaseAmount(limitAmount, usdToCnyRate, planCurrency, currency)
+		if err != nil {
+			return FeeBreakdown{}, "", 0, err
+		}
 	}
 	return CalculateCreateOrderPayAmount(paymentAmount, methodFee, currency)
 }
 
-// CalculateSubscriptionGatewayBaseAmount converts a finite subscription price
-// with a normalized positive rate only for exact CNY currency.
-// Nonpositive/invalid rate or other currency uses the supplied price directly
-// before fee calculation.
+// CalculateSubscriptionGatewayBaseAmount resolves a finite subscription price
+// in the selected gateway currency. Explicit matching currencies retain their
+// face price; USD prices require a positive configured rate for CNY checkout.
+// Other explicit currency pairs return SUBSCRIPTION_CURRENCY_UNSUPPORTED.
 //
-// Decimal multiplication rounds the converted base to the currency's accepted
-// fraction digits before returning its approximate float representation. That
-// base feeds fixed/percentage fee calculation, keeping the recorded plan price
-// distinct from gateway currency money. Callers supply finite amount; this
-// helper performs conversion and rate normalization rather than plan sale or
-// positive-price validation.
-func CalculateSubscriptionGatewayBaseAmount(amount, usdToCnyRate float64, currency string) float64 {
+// An unspecified legacy price follows the gateway currency, except that an
+// enabled CNY conversion interprets it as USD. Decimal multiplication rounds
+// the converted principal to target precision before fees, while the original
+// amount and currency remain available for the immutable order snapshot.
+func CalculateSubscriptionGatewayBaseAmount(amount, usdToCnyRate float64, planCurrency, currency string) (float64, error) {
+	source := strings.ToUpper(strings.TrimSpace(planCurrency))
+	target := strings.ToUpper(strings.TrimSpace(currency))
 	rate := NormalizeSubscriptionUSDToCNYRate(usdToCnyRate)
-	if rate <= 0 || currency != DefaultPaymentCurrency {
-		return amount
+	if source == "" {
+		// Unspecified historical prices use the gateway unit unless enabled CNY
+		// conversion supplies the USD interpretation also recorded by BuildCheckoutDraft.
+		source = target
+		if target == DefaultPaymentCurrency && rate > 0 {
+			source = "USD"
+		}
+	}
+	if source == target {
+		return amount, nil
+	}
+	if source != "USD" || target != DefaultPaymentCurrency || rate <= 0 {
+		return 0, infraerrors.BadRequest("SUBSCRIPTION_CURRENCY_UNSUPPORTED", "subscription price cannot be converted to the payment currency").
+			WithMetadata(map[string]string{"plan_currency": source, "currency": target})
 	}
 	// Convert the recorded subscription price before fee calculation, rounding
 	// the decimal product at the target currency precision. The returned float is
 	// gateway base money, while the plan amount stays recorded separately.
 	return decimal.NewFromFloat(amount).
 		Mul(decimal.NewFromFloat(rate)).
-		Round(int32(CurrencyMaxFractionDigits(currency))).
-		InexactFloat64()
+		Round(int32(CurrencyMaxFractionDigits(target))).
+		InexactFloat64(), nil
 }
 
 // ValidateCreateOrderAmountCurrency checks the float's decimal representation

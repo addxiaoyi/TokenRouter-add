@@ -100,7 +100,7 @@ func newPostgresRefundWorkflow(client *dbent.Client) *payment.RefundWorkflow {
 	bindings := payment.NewProviderBindings(instances, payment.NewRegistry(), payment.NewDefaultLoadBalancer(instances, nil), payment.BindingRuntime{Factory: paymentadapter.CreateProvider, RegistryFactory: paymentadapter.CreateProvider}, false)
 	store := paymentpostgres.NewRefundStore(client, func(tx *dbent.Tx) payment.RefundRights {
 		return refundBalanceParticipant{balances: billingpostgres.BalanceInTx(tx)}
-	})
+	}, nil)
 	return payment.NewRefundWorkflow(store, payment.RefundRuntime{
 		Instance: bindings.GetRefundOrderProviderInstance,
 		Provider: bindings.GetRefundProvider,

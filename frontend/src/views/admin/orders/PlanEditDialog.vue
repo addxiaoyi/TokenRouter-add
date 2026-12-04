@@ -239,7 +239,7 @@ import { adminPaymentAPI } from '@/api/admin/payment'
 import type { AdminPaymentConfig } from '@/api/admin/payment'
 import { groupsAPI } from '@/api/admin/groups'
 import { extractApiErrorMessage } from '@/utils/apiError'
-import { formatPaymentAmount } from '@/utils/payment/currency'
+import { formatPaymentAmount, subscriptionGatewayAmount } from '@/utils/payment/currency'
 import type { SubscriptionPlan } from '@/api/payment.types'
 import type { AdminGroup } from '@/api/groups.types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -376,14 +376,19 @@ function ceilCnyAmount(value: number): number {
   return Math.ceil(value * 100) / 100
 }
 
-// subscriptionCnyPreview combines positive price and conversion rate with percentage fees;
-// rounded base amounts and upward-rounded fees determine the displayed total.
+// subscriptionCnyPreview resolves a plan's currency before applying preview fees.
+// Explicit CNY plans retain their price; unsupported pairs leave the preview hidden.
 const subscriptionCnyPreview = computed(() => {
   const price = Number(planForm.price) || 0
   const rate = Number(props.paymentConfig?.subscription_usd_to_cny_rate) || 0
-  if (price <= 0 || rate <= 0) return null
+  if (price <= 0 || !props.paymentConfig) return null
+  // An unspecified legacy price has no conversion preview until a rate is
+  // configured; its checkout interpretation still follows the selected gateway.
+  if (!planForm.currency.trim() && rate <= 0) return null
 
-  const amount = roundCnyAmount(price * rate)
+  const principal = subscriptionGatewayAmount(price, planForm.currency, 'CNY', rate)
+  if (principal === null) return null
+  const amount = roundCnyAmount(principal)
   const feeRate = Number(props.paymentConfig?.recharge_fee_rate) || 0
   const fee = feeRate > 0 ? ceilCnyAmount((amount * feeRate) / 100) : 0
   const total = feeRate > 0 ? roundCnyAmount(amount + fee) : amount

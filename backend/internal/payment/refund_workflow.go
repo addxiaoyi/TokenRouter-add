@@ -31,6 +31,10 @@ import (
 // even after the administrative request disconnects.
 const refundLocalRecoveryTimeout = 5 * time.Second
 
+// errRefundBalanceInsufficient aborts preparation when concurrent spending
+// prevents full recovery and the administrator has yet to confirm force.
+var errRefundBalanceInsufficient = errors.New("refund balance is insufficient")
+
 // ExecuteRefund persists preparation and its deduction receipt before making
 // the gateway request. Preparation failure returns before external submission,
 // and the store publishes committed mutation results into the plan.
@@ -46,6 +50,13 @@ func (s *RefundWorkflow) ExecuteRefund(ctx context.Context, p *RefundPlan) (*Ref
 	// cannot initiate a provider refund and later local recovery has a persisted
 	// operation receipt.
 	receipt, err := s.store.PrepareRefund(ctx, p, PrepareRefundRights)
+	if errors.Is(err, errRefundBalanceInsufficient) {
+		return &RefundResult{
+			Status:       RefundResultRequiresForce,
+			RequireForce: true,
+			Warning:      "User balance changed before deduction. Confirm a forced refund to recover the available balance.",
+		}, nil
+	}
 	if errors.Is(err, billing.ErrSubscriptionNotFound) {
 		return &RefundResult{
 			Status:       RefundResultRequiresForce,
@@ -322,12 +333,22 @@ func (s *RefundWorkflow) FinalizePendingRefundSuccess(ctx context.Context, p *Re
 }
 
 // PrepareRefundRights pauses the purchased subscription or applies the planned
-// wallet deduction in the transaction that records refund preparation. Force
-// can bypass a missing eligible grant, but storage and conflicting hold
-// errors abort preparation before the provider is called.
+// wallet deduction in the transaction that records refund preparation. Wallet
+// recovery is checked against the requested refund inside that transaction,
+// after its locked deduction, so concurrent spending requires force consent.
+// A shortfall aborts preparation and rolls back its partial wallet change
+// before any provider submission. Force accepts the available quantity and
+// can bypass a missing eligible grant. Pending provider success uses
+// ApplyRefundDeduction directly because external repayment has already occurred.
 func PrepareRefundRights(ctx context.Context, rights RefundRights, p *RefundPlan) error {
 	if !p.SubscriptionHold {
-		return ApplyRefundDeduction(ctx, rights, p)
+		if err := ApplyRefundDeduction(ctx, rights, p); err != nil {
+			return err
+		}
+		if p.DeductionType == DeductionTypeBalance && !p.Force && p.BalanceToDeduct < p.RefundAmount {
+			return errRefundBalanceInsufficient
+		}
+		return nil
 	}
 	id, err := rights.HoldSubscription(ctx, p.Order.UserID, p.OrderID, p.OperationID)
 	// Allow a missing grant only after explicit force consent. A storage error

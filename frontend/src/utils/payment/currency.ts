@@ -1,7 +1,16 @@
+import { calculateRechargeCredit } from './rechargeCredit'
+
 /**
- * currency.ts formats payment amounts and resolves currency precision for checkout, orders,
- * and administration. Invalid currency labels use CNY, while valid three-letter labels
- * retain their identity even when the display symbol table has no entry.
+ * currency.ts formats payment amounts and resolves subscription prices in the gateway
+ * currency. Checkout and administration share precision rules, while order history formats
+ * the saved charge currency. Invalid display labels use CNY; valid three-letter labels
+ * retain their identity even when the symbol table has no entry.
+ *
+ * Plan prices and gateway charges carry separate currencies. Matching currencies retain
+ * the face price, and USD-to-CNY conversion rounds the decimal principal before fees.
+ * Unsupported pairs return null for callers to disable purchase. Legacy blank plan
+ * currencies follow the gateway unit unless a configured CNY conversion supplies their
+ * USD interpretation.
  */
 // Payment display defaults and known symbols are shared by checkout previews and historical
 // order rows.
@@ -70,6 +79,33 @@ export function paymentCurrencyFractionDigits(currency: string): number {
     // constructing checkout amount previews.
     return 2
   }
+}
+
+/**
+ * subscriptionGatewayAmount resolves a plan price in the gateway currency.
+ * Matching explicit currencies keep their face value. USD to CNY requires a
+ * positive rate; other explicit pairs return null so checkout can disable them.
+ *
+ * Unspecified legacy plans follow the gateway currency unless enabled CNY
+ * conversion supplies a USD interpretation. The shared decimal cent multiplier
+ * keeps converted prices consistent with backend rounding before gateway fees.
+ */
+export function subscriptionGatewayAmount(
+  price: number,
+  planCurrency: string | null | undefined,
+  paymentCurrency: string,
+  usdToCnyRate: number,
+): number | null {
+  const target = normalizePaymentCurrency(paymentCurrency)
+  const rate = Number.isFinite(usdToCnyRate) && usdToCnyRate > 0 ? usdToCnyRate : 0
+  const explicitSource = (planCurrency || '').trim().toUpperCase()
+  // Legacy blank prices inherit the gateway unit unless enabled CNY conversion
+  // provides the USD interpretation saved in the order's plan snapshot.
+  const source = explicitSource || (target === 'CNY' && rate > 0 ? 'USD' : target)
+  if (source === target) return price
+  if (source !== 'USD' || target !== 'CNY' || rate <= 0) return null
+  // Decimal multiplication rounds to CNY cents before percentage fees apply.
+  return calculateRechargeCredit(price, rate)
 }
 
 /**

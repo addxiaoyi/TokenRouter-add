@@ -22,7 +22,7 @@ import (
 // derived from stored order amounts with currency precision. Missing or
 // insufficient entitlement observations can return a force-decision result
 // alongside nil error, so callers inspect that result before executing. Wallet
-// planning chooses a bounded amount, while subscription planning retains
+// planning retains the requested amount, while subscription planning retains
 // the entitlement choice until the transactional grant lookup. These
 // observations prepare intent; the later transaction supplies actual wallet
 // deduction and persistent recovery evidence.
@@ -191,32 +191,31 @@ func (s *RefundWorkflow) PrepareRefund(ctx context.Context, oid int64, amt float
 // from current funds. The hold target is resolved in the preparation
 // transaction so a later renewal or revocation cannot substitute another grant.
 //
-// Wallet lookup failure or insufficient funds requires explicit force consent.
-// With force, a usable balance is capped at its current nonnegative amount,
-// while a failed read leaves the existing deduction fields unchanged.
+// Wallet lookup failure or insufficient observed funds requires force consent.
+// Preparation always requests the full recovery quantity, including after a
+// forced failed read. The transaction records the actual available deduction
+// and checks shortfalls before external submission when force is absent.
 func (s *RefundWorkflow) PrepDeduct(ctx context.Context, o *Order, p *RefundPlan, force bool) *RefundResult {
 	if o.OrderType == OrderTypeSubscription {
 		p.DeductionType = DeductionTypeSubscription
 		p.SubscriptionHold = true
 		return nil
 	}
+	p.DeductionType = DeductionTypeBalance
+	p.BalanceToDeduct = p.RefundAmount
 	u, err := s.runtime.User(ctx, o.UserID)
 	if err != nil {
 		if !force {
 			return &RefundResult{Status: RefundResultRequiresForce, Warning: "cannot fetch user balance, use force", RequireForce: true}
 		}
-		// Forced planning proceeds after this failed balance observation with its
-		// existing deduction fields. Preparation receipt validation still checks the
-		// resulting intent before any gateway call.
+		// Force defers the unavailable observation to the locked deduction, so a
+		// failed preliminary read still recovers funds available during preparation.
 		return nil
 	}
-	p.DeductionType = DeductionTypeBalance
-	// A non-forced attempt needs the observed full wallet quantity. Return the
-	// force-decision warning before selecting a partial deduction from current
-	// funds.
+	// This read provides an early force decision; transactional preparation checks
+	// the actual quantity again before any external refund can be submitted.
 	if u.Balance < p.RefundAmount && !force {
 		return &RefundResult{Status: RefundResultRequiresForce, Warning: "user balance is insufficient for deduction, use force", RequireForce: true}
 	}
-	p.BalanceToDeduct = math.Max(0, math.Min(p.RefundAmount, u.Balance))
 	return nil
 }

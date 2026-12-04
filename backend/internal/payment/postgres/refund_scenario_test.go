@@ -21,7 +21,7 @@ import (
 	sqlitetest "github.com/TokenFlux/TokenRouter/internal/testutil/sqlite"
 )
 
-// Refund recovery combines stored order state with prepared or pending audit
+// refund_scenario_test.go combines stored order state with prepared or pending audit
 // data before channel observations can finalize local results. SQLite
 // scenarios exercise identity refusal, recorded deduction quantities, pending
 // compensation, success/failure classification and rejection of a stale second
@@ -182,20 +182,19 @@ func TestPrepareRefundRejectsLegacyGuessedProviderInstance(t *testing.T) {
 
 // TestPrepDeductBalanceRequiresForceWhenBalanceIsInsufficient compares
 // insufficient, forced, negative and exactly sufficient user balances. It
-// checks the force warning or planned available deduction, without performing
-// a wallet write in these planning cases.
+// checks the force warning while retaining the full requested recovery for
+// transactional deduction, without performing a wallet write during planning.
 func TestPrepDeductBalanceRequiresForceWhenBalanceIsInsufficient(t *testing.T) {
 	for _, tc := range []struct {
 		name        string  // named balance planning case
 		balance     float64 // supplied available balance points
 		force       bool    // supplied force deduction choice
-		wantDeduct  float64 // expected planned deduction points
 		wantWarning bool    // expected force warning flag
 	}{
 		{name: "insufficient balance", balance: 40, wantWarning: true},
-		{name: "forced insufficient balance", balance: 40, force: true, wantDeduct: 40},
+		{name: "forced insufficient balance", balance: 40, force: true},
 		{name: "negative balance with force", balance: -10, force: true},
-		{name: "equal balance", balance: 100, wantDeduct: 100},
+		{name: "equal balance", balance: 100},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			plan := &payment.RefundPlan{RefundAmount: 100}
@@ -211,12 +210,12 @@ func TestPrepDeductBalanceRequiresForceWhenBalanceIsInsufficient(t *testing.T) {
 				require.False(t, result.Success)
 				require.True(t, result.RequireForce)
 				require.Equal(t, "user balance is insufficient for deduction, use force", result.Warning)
-				require.Zero(t, plan.BalanceToDeduct)
+				require.Equal(t, 100.0, plan.BalanceToDeduct)
 				return
 			}
 			require.Nil(t, result)
 			require.Equal(t, payment.DeductionTypeBalance, plan.DeductionType)
-			require.Equal(t, tc.wantDeduct, plan.BalanceToDeduct)
+			require.Equal(t, 100.0, plan.BalanceToDeduct)
 		})
 	}
 }
@@ -274,6 +273,64 @@ func TestExecuteRefundUsesActualAvailableBalanceDeduction(t *testing.T) {
 		Only(ctx)
 	require.NoError(t, err)
 	require.Contains(t, audit.Detail, `"balanceDeducted":25`)
+}
+
+// TestExecuteRefundRequiresForceAfterConcurrentSpend models a balance decrease
+// after refund planning. Preparation must restore its partial deduction and
+// leave the order eligible for an explicitly forced attempt.
+func TestExecuteRefundRequiresForceAfterConcurrentSpend(t *testing.T) {
+	ctx := context.Background()
+	client := sqlitetest.NewClient(t)
+	user, err := client.User.Create().
+		SetEmail("refund-concurrent@example.com").
+		SetPasswordHash("fixture").
+		SetUsername("refund-concurrent").
+		SetBalance(25).
+		Save(ctx)
+	require.NoError(t, err)
+	order, err := client.PaymentOrder.Create().
+		SetUserID(user.ID).
+		SetUserEmail(user.Email).
+		SetUserName(user.Username).
+		SetAmount(100).
+		SetPayAmount(100).
+		SetFeeRate(0).
+		SetRechargeCode("REFUND-CONCURRENT").
+		SetOutTradeNo("refund_concurrent").
+		SetPaymentType(payment.TypeStripe).
+		SetPaymentTradeNo("").
+		SetOrderType(payment.OrderTypeBalance).
+		SetStatus(payment.OrderStatusCompleted).
+		SetExpiresAt(time.Now().Add(time.Hour)).
+		SetClientIP("127.0.0.1").
+		SetSrcHost("api.example.com").
+		Save(ctx)
+	require.NoError(t, err)
+	repo := &refundBalanceFixture{deductBalanceResultFn: func(ctx context.Context, id int64, amount float64) (float64, error) {
+		require.Equal(t, 100.0, amount)
+		_, err := dbent.TxFromContext(ctx).User.UpdateOneID(id).AddBalance(-25).Save(ctx)
+		return 25, err
+	}}
+	plan := &payment.RefundPlan{
+		OrderID: order.ID, Order: paymentpostgres.OrderFromEntity(order), RefundAmount: 100, GatewayAmount: 100,
+		DeductBalance: true, DeductionType: payment.DeductionTypeBalance, BalanceToDeduct: 100,
+	}
+
+	refund, err := newRefundWorkflowFixture(client, repo, nil, nil).ExecuteRefund(ctx, plan)
+	require.NoError(t, err)
+	require.Equal(t, payment.RefundResultRequiresForce, refund.Status)
+	require.True(t, refund.RequireForce)
+	require.False(t, refund.Success)
+	storedUser, err := client.User.Get(ctx, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, 25.0, storedUser.Balance)
+	storedOrder, err := client.PaymentOrder.Get(ctx, order.ID)
+	require.NoError(t, err)
+	require.Equal(t, payment.OrderStatusCompleted, storedOrder.Status)
+	audits, err := client.PaymentAuditLog.Query().Count(ctx)
+	require.NoError(t, err)
+	require.Zero(t, audits)
+	require.Equal(t, 100.0, plan.BalanceToDeduct)
 }
 
 // TestGwRefundRejectsAlipayMerchantIdentitySnapshotMismatch binds an Alipay
@@ -753,7 +810,7 @@ func newRefundWorkflowFixture(client *dbent.Client, balances *refundBalanceFixtu
 		factory = paymentadapter.CreateProvider
 	}
 	bindings := payment.NewProviderBindings(paymentpostgres.NewInstanceStore(client), nil, balancer, payment.BindingRuntime{Factory: factory}, false)
-	store := paymentpostgres.NewRefundStore(client, func(*dbent.Tx) payment.RefundRights { return balances })
+	store := paymentpostgres.NewRefundStore(client, func(*dbent.Tx) payment.RefundRights { return balances }, nil)
 	return payment.NewRefundWorkflow(store, payment.RefundRuntime{
 		Instance: bindings.GetRefundOrderProviderInstance,
 		Provider: bindings.GetRefundProvider,
@@ -772,7 +829,7 @@ func newRefundWorkflowFixture(client *dbent.Client, balances *refundBalanceFixtu
 // operation version.
 func preparedReceiptForTest(t *testing.T, ctx context.Context, client *dbent.Client, id int64) *payment.RefundReceipt {
 	t.Helper()
-	store := paymentpostgres.NewRefundStore(client, nil)
+	store := paymentpostgres.NewRefundStore(client, nil, nil)
 	order, err := store.Order(ctx, id)
 	require.NoError(t, err)
 	receipt, err := store.RefundRecovery(ctx, order)
@@ -786,7 +843,7 @@ func preparedReceiptForTest(t *testing.T, ctx context.Context, client *dbent.Cli
 // operation.
 func pendingDetailForTest(t *testing.T, ctx context.Context, client *dbent.Client, id int64) payment.RefundPendingDetail {
 	t.Helper()
-	detail, err := paymentpostgres.NewRefundStore(client, nil).PendingDetail(ctx, id)
+	detail, err := paymentpostgres.NewRefundStore(client, nil, nil).PendingDetail(ctx, id)
 	require.NoError(t, err)
 	return detail
 }

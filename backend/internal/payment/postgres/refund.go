@@ -41,6 +41,15 @@ type (
 	// deduction, compensation, order metadata and mandatory audit can commit
 	// together.
 	RefundRightsFactory func(*dbent.Tx) payment.RefundRights
+	// RefundRebates reverses source-order earnings in the refund owner's transaction.
+	RefundRebates interface {
+		// ReverseOrderRebate returns newly reversed credit for the cumulative refund
+		// amount in original order units. The caller holds the order lock and owns
+		// commit or rollback with the refund's other persistent changes.
+		ReverseOrderRebate(context.Context, int64, float64, float64) (float64, error)
+	}
+	// RefundRebatesFactory binds affiliate recovery to the refund's Ent transaction.
+	RefundRebatesFactory func(*dbent.Tx) RefundRebates
 	// RefundStore persists order refund states and mandatory recovery evidence
 	// through owned transactions.
 	RefundStore struct {
@@ -52,14 +61,18 @@ type (
 		// a mutation callback runs. Callers provide the factory for preparation,
 		// compensation, or optional final deduction.
 		rights RefundRightsFactory
+		// rebates joins successful finalization; nil supports stores used only for
+		// audit reads or isolated entitlement fixtures without affiliate persistence.
+		rebates RefundRebatesFactory
 	}
 )
 
 // NewRefundStore binds the shared database client and transaction-specific
-// entitlement factory for refund persistence. It retains both dependencies as
-// supplied; mutation paths require a usable factory and callback.
-func NewRefundStore(client *dbent.Client, rights RefundRightsFactory) *RefundStore {
-	return &RefundStore{client: client, rights: rights}
+// entitlement and rebate factories for refund persistence. It retains the
+// dependencies as supplied; production finalization supplies rebate participation,
+// while isolated fixtures and audit-only stores may pass nil for rebates.
+func NewRefundStore(client *dbent.Client, rights RefundRightsFactory, rebates RefundRebatesFactory) *RefundStore {
+	return &RefundStore{client: client, rights: rights, rebates: rebates}
 }
 
 // Order reads a persisted payment order by numeric identity and converts its
@@ -386,9 +399,9 @@ func (s *RefundStore) expected(ctx context.Context, client *dbent.Client, p *pay
 }
 
 // CompleteRefund commits the accepted provider success, optional entitlement
-// deduction and mandatory success audit in one owned transaction. A prepared
-// receipt verifies REFUNDING identity; nil receipt uses the plan's pending
-// observation and local/channel identity.
+// deduction, affiliate reversal, and mandatory success audit in one transaction.
+// A prepared receipt verifies REFUNDING identity; nil receipt uses the plan's
+// pending observation and local/channel identity.
 //
 // A supplied mutation operates on a local plan copy after the claim. Refund
 // amount below the recorded order amount selects partially refunded; other
@@ -410,6 +423,15 @@ func (s *RefundStore) CompleteRefund(ctx context.Context, p *payment.RefundPlan,
 		return nil, err
 	}
 	local := *p
+	var rebateReversed float64
+	if s.rebates != nil {
+		// Recover affiliate credit before optional wallet recovery, matching the
+		// profile-before-wallet ordering used when earnings are transferred to balance.
+		rebateReversed, err = s.rebates(tx).ReverseOrderRebate(txctx, local.OrderID, local.RefundAmount, local.Order.Amount)
+		if err != nil {
+			return nil, fmt.Errorf("reverse refund rebate: %w", err)
+		}
+	}
 	if apply != nil {
 		if err = apply(txctx, s.rights(tx), &local); err != nil {
 			return nil, err
@@ -433,6 +455,7 @@ func (s *RefundStore) CompleteRefund(ctx context.Context, p *payment.RefundPlan,
 		"subDaysDeducted": local.SubDaysToDeduct,
 		"force":           local.Force,
 		"operationID":     local.OperationID,
+		"rebateReversed":  rebateReversed,
 	}
 	if local.SubscriptionHold {
 		detail["subscriptionRevoked"] = local.SubscriptionID > 0

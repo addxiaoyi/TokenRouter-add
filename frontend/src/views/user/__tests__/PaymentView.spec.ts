@@ -636,6 +636,50 @@ describe('PaymentView recharge rate preview', () => {
 })
 
 describe('PaymentView subscription confirmation amounts', () => {
+  // An explicitly CNY-priced plan uses a CNY gateway while USD conversion is enabled.
+  // Checkout must retain its face price and allow payment at that same currency amount.
+  it('keeps an explicit CNY plan price when the USD conversion rate is enabled', async () => {
+    const wrapper = await mountSubscriptionConfirm({
+      checkout: { subscription_usd_to_cny_rate: 7 },
+      method: { currency: 'CNY' },
+      plan: { price: 128, currency: 'CNY' },
+    })
+
+    expect(wrapper.text()).toContain(formatPaymentAmount(128, 'CNY'))
+    expect(wrapper.text()).not.toContain(formatPaymentAmount(896, 'CNY'))
+  })
+
+  // A USD price cannot be paid in CNY without an exchange rate. The checkout must
+  // prevent submission instead of presenting the USD number as a valid CNY charge.
+  it('disables payment for an explicit cross-currency plan without an exchange rate', async () => {
+    const wrapper = await mountSubscriptionConfirm({
+      checkout: { subscription_usd_to_cny_rate: 0 },
+      method: { currency: 'CNY' },
+      plan: { price: 128, currency: 'USD' },
+    })
+
+    expect(
+      wrapper
+        .findAll('button.btn-wxpay')
+        .every((button) => button.attributes('disabled') !== undefined),
+    ).toBe(true)
+    expect(wrapper.text()).toContain('payment.errors.SUBSCRIPTION_CURRENCY_UNSUPPORTED')
+  })
+
+  // Gateway limits constrain the converted charge including fees. A low face price
+  // can satisfy a CNY minimum after conversion, and the purchase button must agree.
+  it('allows a subscription whose converted charge satisfies the gateway minimum', async () => {
+    const wrapper = await mountSubscriptionConfirm({
+      checkout: { subscription_usd_to_cny_rate: 7 },
+      method: { currency: 'CNY', single_min: 100 },
+      plan: { price: 20, currency: 'USD' },
+    })
+
+    const buttons = wrapper.findAll('button.btn-wxpay')
+    expect(buttons.length).toBeGreaterThan(0)
+    expect(buttons.every((button) => button.attributes('disabled') === undefined)).toBe(true)
+  })
+
   // Subscription checkout has distinct balance and subscription conversion multipliers. The
   // payment preview must use the configured subscription USD-to-CNY rate for the plan charge.
   it('shows converted CNY pay amount using the subscription rate, not the balance multiplier', async () => {
