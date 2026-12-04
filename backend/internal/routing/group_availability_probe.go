@@ -10,7 +10,9 @@ import (
 // Availability history stores one final outcome per probe round, independently
 // of transient failures within retries. Group summaries combine counts in a
 // bounded window with the latest recorded status, and a bucket without
-// observations keeps an unknown ratio rather than reporting failure.
+// observations keeps an unknown ratio rather than reporting failure. The summary
+// shape is also filled by traffic-based readers, which count user request
+// observations instead of probe rounds.
 
 // Probe outcome labels distinguish successful execution from failures in stored
 // history and latest-state responses returned to marketplace consumers.
@@ -53,11 +55,11 @@ type GroupAvailabilityProbeResult struct {
 	FinishedAt time.Time // recorded attempt finish time
 }
 
-// GroupAvailabilityBucket aggregates recorded probe outcomes within one
+// GroupAvailabilityBucket aggregates recorded observations within one
 // marketplace time bucket.
 type GroupAvailabilityBucket struct {
 	Date string // formatted time-bucket start label
-	// SuccessCount and TotalCount count saved round observations within the
+	// SuccessCount and TotalCount count recorded observations within the
 	// bucket. AvailabilityRate divides those counts and is nil when the bucket has
 	// no observations.
 	SuccessCount     int64    // successful observations in bucket
@@ -66,21 +68,20 @@ type GroupAvailabilityBucket struct {
 }
 
 // GroupAvailabilitySummary combines window observations with the latest
-// recorded probe status.
+// recorded status.
 type GroupAvailabilitySummary struct {
 	WindowDays    int // nominal observation-window day count
 	BucketMinutes int // observation bucket width in minutes
-	// SuccessCount and TotalCount count saved rounds within the observation
+	// SuccessCount and TotalCount count recorded observations within the observation
 	// window. AvailabilityRate is their success fraction and remains nil when that
 	// window contains no observations.
 	SuccessCount     int64    // successful observations in window
 	TotalCount       int64    // all observations in window
 	AvailabilityRate *float64 // window success fraction
-	// LastStatus and LastCheckedAt come from the latest history row by start time
-	// and ID. That row can precede the observation window, and a missing row
-	// remains unknown.
+	// LastStatus and LastCheckedAt come from the latest observation supplied by the
+	// summary reader. A missing observation remains unknown.
 	LastStatus    string                    // latest observed status string
-	LastCheckedAt *time.Time                // latest observation finish time
+	LastCheckedAt *time.Time                // latest observation time
 	Days          []GroupAvailabilityBucket // ordered observation time buckets
 }
 

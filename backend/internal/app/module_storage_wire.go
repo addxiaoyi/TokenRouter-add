@@ -39,4 +39,5 @@ var moduleStorageProviders = wire.NewSet(
 	creativepostgres.NewCreativeRunRepository,
 	creativepostgres.NewCreativeRunOutboxRepository,
 	routingpostgres.NewGroupAvailabilityProbeRepository,
+	routingpostgres.NewGroupTrafficAvailabilityStore,
 )

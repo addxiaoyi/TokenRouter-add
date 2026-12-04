@@ -63,8 +63,9 @@ func (a marketplaceGroupAccess) AllowedGroupIDs(ctx context.Context, userID int6
 // provideMarketplace binds groups, settings, requestable models, and
 // price/capacity presentation. cfg, catalogue, and attributes are required by
 // construction; the marketplace retains the supplied timezone and current
-// model-attribute resolver for later queries.
-func provideMarketplace(groups *routingpostgres.GroupStore, store *settings.Store, catalogue *routing.RequestableCatalogue, prices *billing.PriceResolver, calculator *billing.Calculator, capacity *routing.CapacityService, availability routing.GroupAvailabilityProbeRepository, cfg *config.Config, attributes *routing.ModelAttributeService) *routing.Marketplace {
+// model-attribute resolver for later queries. Availability comes from recorded
+// user traffic, not probe history.
+func provideMarketplace(groups *routingpostgres.GroupStore, store *settings.Store, catalogue *routing.RequestableCatalogue, prices *billing.PriceResolver, calculator *billing.Calculator, capacity *routing.CapacityService, availability routing.MarketplaceAvailability, cfg *config.Config, attributes *routing.ModelAttributeService) *routing.Marketplace {
 	options := routing.MarketplaceOptions{Attributes: attributes.ResolveMarketplaceGroups, Timezone: cfg.Timezone, Now: time.Now, Warn: slog.Warn}
 	return routing.NewMarketplace(groups, store, catalogue, catalogue.Resolver, marketplacePrices{prices, calculator}, capacity, availability, options)
 }

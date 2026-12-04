@@ -40,7 +40,7 @@ import type {
 // props accepts the optional server aggregate; missing data still produces the
 // default window and empty cells so neighboring groups retain comparable geometry.
 const props = defineProps<{
-  // Server aggregate and buckets; null or omission uses an empty seven-day window.
+  // Server aggregate and buckets; null or omission uses an empty one-day window.
   availability?: MarketplaceGroupAvailability | null
 }>()
 
@@ -50,8 +50,8 @@ const { t } = useI18n()
 
 // Window and bucket durations determine the target cell count; each duration is
 // clamped to one or more before converting the day window into minutes.
-const windowDays = computed(() => Math.max(props.availability?.window_days ?? 7, 1))
-const bucketMinutes = computed(() => Math.max(props.availability?.bucket_minutes ?? 24 * 60, 1))
+const windowDays = computed(() => Math.max(props.availability?.window_days ?? 1, 1))
+const bucketMinutes = computed(() => Math.max(props.availability?.bucket_minutes ?? 30, 1))
 const targetBucketCount = computed(() =>
   Math.max(Math.ceil((windowDays.value * 24 * 60) / bucketMinutes.value), 1),
 )

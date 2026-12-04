@@ -12,11 +12,11 @@ import (
 // catalog.go converts the host's public marketplace envelope into bounded report
 // records for the preview renderer and plugin KV store. Each row retains its
 // public group identity, published window proportion, bucket order, and latest
-// probe time. Missing proportions remain unknown, zero remains a measured
+// observation time. Missing proportions remain unknown, zero remains a measured
 // outcome, and exclusive groups are filtered even when the host response marks
 // them visible. Account data and credentials never enter these records.
 //
-// Collection time and probe time answer different questions, so both remain in
+// Collection time and observation time answer different questions, so both remain in
 // the saved report. A failed refresh leaves the last successful report readable
 // and its original timestamp intact; the preview can label that image as stale.
 // Manual and scheduled sends use only a newly collected report, preventing an
@@ -45,7 +45,7 @@ type groupRow struct {
 	Rate          *float64   `json:"rate"`           // published window success proportion
 	WindowDays    float64    `json:"window_days"`    // published observation window days
 	BucketMinutes int        `json:"bucket_minutes"` // published time-bucket width minutes
-	CheckedAt     string     `json:"checked_at"`     // latest probe timestamp from host
+	CheckedAt     string     `json:"checked_at"`     // latest observed request timestamp from host
 	History       []*float64 `json:"history"`        // ordered published bucket ratios
 	FirstBucket   string     `json:"first_bucket"`   // first displayed bucket label
 	LastBucket    string     `json:"last_bucket"`    // last displayed bucket label
@@ -70,7 +70,7 @@ type catalogAvailability struct {
 	Rate          *float64        `json:"availability_rate"` // published window success proportion
 	WindowDays    float64         `json:"window_days"`       // observation window in days
 	BucketMinutes int             `json:"bucket_minutes"`    // time-bucket width in minutes
-	CheckedAt     string          `json:"last_checked_at"`   // latest completed probe timestamp
+	CheckedAt     string          `json:"last_checked_at"`   // latest observed request timestamp
 	Days          []catalogBucket `json:"days"`              // host-ordered observation time buckets
 }
 

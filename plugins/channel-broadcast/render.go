@@ -21,7 +21,7 @@ import (
 // The percentage column represents each group's complete host observation window;
 // the adjacent strip represents its latest displayed time buckets. Separate
 // annotations retain that distinction when a day contains more buckets than fit
-// the image. Each row also shows its most recent probe timestamp, keeping a
+// the image. Each row also shows its most recent observation timestamp, keeping a
 // recently collected catalog distinguishable from recently observed service data.
 //
 // Color expresses published historical ratios rather than a claim about current
@@ -112,7 +112,7 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 			page.fill(32, top, imageWidth-32, top+rowHeight, stripe)
 		}
 		page.text(48, top+38, 22, ink, row.Name, 330)
-		page.text(48, top+69, 14, muted, "最近实测 "+probeTime(row.CheckedAt, location), 335)
+		page.text(48, top+69, 14, muted, "最近实测 "+observationTime(row.CheckedAt, location), 335)
 		rateLabel := "暂无数据"
 		if row.Rate != nil {
 			rateLabel = fmt.Sprintf("%.1f%%", *row.Rate*100)
@@ -134,8 +134,11 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 		label string     // displayed observed-ratio range
 		shade color.RGBA // matching chart semantic color
 	}{
-		{"≥ 99.5%", green}, {"98% 至 99.5%", lime},
-		{"90% 至 98%", amber}, {"< 90%", red}, {"缺测", unknown},
+		{"≥ 99.5%", green},
+		{"98% 至 99.5%", lime},
+		{"90% 至 98%", amber},
+		{"< 90%", red},
+		{"缺测", unknown},
 	}
 	for index, item := range legend {
 		left := 48 + index*223
@@ -197,10 +200,10 @@ func ratioColor(rate *float64) color.RGBA {
 	}
 }
 
-// probeTime formats a host observation timestamp in the configured image timezone.
+// observationTime formats a host observation timestamp in the configured image timezone.
 // Missing or unparseable timestamps remain explicitly unknown. The function never
-// substitutes collection time, because catalog retrieval does not constitute a probe.
-func probeTime(value string, location *time.Location) string {
+// substitutes collection time, because catalog retrieval does not constitute an observation.
+func observationTime(value string, location *time.Location) string {
 	parsed, err := time.Parse(time.RFC3339Nano, value)
 	if err != nil {
 		return "未提供"

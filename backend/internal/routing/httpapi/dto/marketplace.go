@@ -184,34 +184,33 @@ type ModelMarketplaceCapacity struct {
 	RPMMax          int `json:"rpm_max"`          // aggregate provider RPM capacity
 }
 
-// ModelMarketplaceAvailabilityDay contains probe counts for one displayed
+// ModelMarketplaceAvailabilityDay contains traffic counts for one displayed
 // time bucket.
 type ModelMarketplaceAvailabilityDay struct {
 	Date string `json:"date"` // local time-bucket label
-	// SuccessCount, TotalCount, and AvailabilityRate summarize final probe
-	// rounds within this bucket. AvailabilityRate is success divided by total,
-	// with nil indicating no recorded rounds.
-	SuccessCount     int64    `json:"success_count"`               // successful probe round count
-	TotalCount       int64    `json:"total_count"`                 // recorded probe round count
-	AvailabilityRate *float64 `json:"availability_rate,omitempty"` // successful round proportion
+	// SuccessCount, TotalCount, and AvailabilityRate summarize observed user
+	// requests within this bucket. AvailabilityRate is success divided by total,
+	// with nil indicating no recorded requests.
+	SuccessCount     int64    `json:"success_count"`               // successful request count
+	TotalCount       int64    `json:"total_count"`                 // recorded request count
+	AvailabilityRate *float64 `json:"availability_rate,omitempty"` // successful request proportion
 }
 
-// ModelMarketplaceAvailability combines windowed probe totals, latest status,
+// ModelMarketplaceAvailability combines windowed traffic totals, latest status,
 // and time buckets.
 type ModelMarketplaceAvailability struct {
 	WindowDays    int `json:"window_days"`    // configured observation window days
 	BucketMinutes int `json:"bucket_minutes"` // configured time-bucket size minutes
 	// SuccessCount, TotalCount, and AvailabilityRate summarize the observation
 	// window. AvailabilityRate is success divided by total, and nil indicates
-	// that the window contains no recorded rounds.
-	SuccessCount     int64    `json:"success_count"`               // successful window round count
-	TotalCount       int64    `json:"total_count"`                 // recorded window round count
-	AvailabilityRate *float64 `json:"availability_rate,omitempty"` // window successful round proportion
-	// LastStatus and LastCheckedAt describe the latest stored probe round even
-	// when it predates the observation window. LastCheckedAt is that round's
-	// finish time; absent history leaves these values unset.
-	LastStatus    string                            `json:"last_status,omitempty"`     // latest probe round status
-	LastCheckedAt *time.Time                        `json:"last_checked_at,omitempty"` // latest round completion time
+	// that the window contains no recorded requests.
+	SuccessCount     int64    `json:"success_count"`               // successful window request count
+	TotalCount       int64    `json:"total_count"`                 // recorded window request count
+	AvailabilityRate *float64 `json:"availability_rate,omitempty"` // window successful request proportion
+	// LastStatus and LastCheckedAt describe the latest observed request inside
+	// the observation window; absent traffic leaves these values unset.
+	LastStatus    string                            `json:"last_status,omitempty"`     // latest observed request status
+	LastCheckedAt *time.Time                        `json:"last_checked_at,omitempty"` // latest request observation time
 	Days          []ModelMarketplaceAvailabilityDay `json:"days"`                      // ordered local observation buckets
 }
 
@@ -243,9 +242,9 @@ type ModelMarketplaceGroup struct {
 	// summary; disabled or unavailable capacity queries leave this member
 	// absent.
 	Capacity *ModelMarketplaceCapacity `json:"capacity,omitempty"` // optional current capacity summary
-	// Availability contains observed probe history when supplied by routing; a
+	// Availability contains observed traffic history when supplied by routing; a
 	// missing summary remains absent and does not invent an availability rate.
-	Availability *ModelMarketplaceAvailability `json:"availability,omitempty"` // optional historical probe summary
+	Availability *ModelMarketplaceAvailability `json:"availability,omitempty"` // optional historical traffic summary
 	ModelCount   int                           `json:"model_count"`            // resolved requestable model count
 	Models       []ModelMarketplaceModel       `json:"models"`                 // requestable visible model entries
 }
@@ -298,7 +297,7 @@ func ModelMarketplaceGroupsFromRouting(groups []routing.ModelMarketplaceGroup) [
 	return out
 }
 
-// modelMarketplaceAvailabilityFromRouting maps a probe summary or returns nil
+// modelMarketplaceAvailabilityFromRouting maps a traffic summary or returns nil
 // when it is unavailable. Bucket records are allocated for the DTO, while
 // availability-rate and latest-check pointers retain the summary's values and
 // storage.

@@ -166,7 +166,7 @@ func readSendRequest(response http.ResponseWriter, request *http.Request) (sendR
 // preview responds with safe settings and a freshly rendered or saved image.
 // A status read can display the latest successful snapshot, while an explicit
 // refresh first requests current public data. If that request fails, the handler
-// keeps the old collection and probe times visible and labels the image as stale.
+// keeps the old collection and observation times visible and labels the image as stale.
 //
 // The caller holds the shared operation lock through status lookup, collection,
 // fallback reading, and rendering. This prevents a slower earlier refresh from

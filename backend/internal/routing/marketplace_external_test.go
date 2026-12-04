@@ -27,7 +27,7 @@ import (
 // identity, pricing identity, route attributes, and observations. The batch
 // fixture returns one alias for two visible groups, exposing which identities
 // reach pricing and attribute callbacks and which groups receive optional
-// capacity and probe-history reads.
+// capacity and traffic-history reads.
 //
 // Pricing scenarios use the shared production resolver with offline catalog
 // data or explicit configuration cards, covering missing prices, free
@@ -147,7 +147,7 @@ func TestMarketplaceHeaderTagVisibility(t *testing.T) {
 // TestMarketplaceBatchAttributesAndOptionalCapacity varies attribute failure
 // and capacity inclusion over mixed visible and excluded groups. It checks
 // one attribute batch, quote identity, protocol forwarding, repository order,
-// probe filtering, and unknown attributes after failure.
+// traffic history for every visible group, and unknown attributes after failure.
 func TestMarketplaceBatchAttributesAndOptionalCapacity(t *testing.T) {
 	for _, attributesFail := range []bool{false, true} {
 		for _, includeCapacity := range []bool{false, true} {
@@ -191,7 +191,7 @@ func TestMarketplaceBatchAttributesAndOptionalCapacity(t *testing.T) {
 			require.Equal(t, float64(2), result[0].Models[0].Pricing.InputPricePerToken)
 			require.Equal(t, marketplaceLoadingProtocols, result[0].Models[0].Protocols)
 			require.Equal(t, marketplaceLoadingProtocols[:1], result[0].Models[0].NativeProtocols)
-			require.Equal(t, []int64{1}, observations.availabilityGroups)
+			require.Equal(t, []int64{2, 1}, observations.availabilityGroups)
 			require.NotNil(t, result[1].Availability)
 			if includeCapacity {
 				require.Equal(t, 1, observations.capacityCalls)
@@ -213,8 +213,9 @@ func TestMarketplaceBatchAttributesAndOptionalCapacity(t *testing.T) {
 }
 
 // TestParseMarketplaceAvailabilityWindowSettings supplies missing, valid,
-// invalid, and oversized history settings. Assertions check defaults and
-// widening a ninety-day window's buckets to one hundred eighty minutes.
+// invalid, and oversized history settings. Assertions check the one-day,
+// thirty-minute default and widening a ninety-day window's buckets to one
+// hundred eighty minutes.
 func TestParseMarketplaceAvailabilityWindowSettings(t *testing.T) {
 	tests := []struct {
 		name              string            // subtest window settings label
@@ -225,8 +226,8 @@ func TestParseMarketplaceAvailabilityWindowSettings(t *testing.T) {
 		{
 			name:              "missing settings use defaults",
 			settings:          nil,
-			wantWindowDays:    routing.DefaultMarketplaceAvailabilityWindowDays,
-			wantBucketMinutes: routing.DefaultMarketplaceAvailabilityBucketMinutes,
+			wantWindowDays:    1,
+			wantBucketMinutes: 30,
 		},
 		{
 			name: "uses stored settings",
@@ -243,8 +244,8 @@ func TestParseMarketplaceAvailabilityWindowSettings(t *testing.T) {
 				routing.SettingKeyMarketplaceAvailabilityWindowDays:    "-1",
 				routing.SettingKeyMarketplaceAvailabilityBucketMinutes: "0",
 			},
-			wantWindowDays:    routing.DefaultMarketplaceAvailabilityWindowDays,
-			wantBucketMinutes: routing.DefaultMarketplaceAvailabilityBucketMinutes,
+			wantWindowDays:    1,
+			wantBucketMinutes: 30,
 		},
 		{
 			name: "bucket count is capped by widening bucket",
@@ -1125,7 +1126,7 @@ func TestMarketplaceExclusiveVisibility(t *testing.T) {
 		require.Equal(t, int64(2), result[1].ID)
 		require.False(t, result[1].IsExclusive)
 		require.Equal(t, 2.0, result[0].Models[0].Pricing.InputPricePerToken)
-		require.Equal(t, []int64{1}, observations.availabilityGroups)
+		require.Equal(t, []int64{1, 2}, observations.availabilityGroups)
 		require.NotNil(t, result[0].Availability)
 		if includeCapacity {
 			require.Equal(t, []int64{1, 2}, observations.capacityGroups)

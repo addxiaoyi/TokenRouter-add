@@ -142,26 +142,26 @@ export interface MarketplaceGroupCapacity {
   rpm_max: number // Aggregate per-minute request ceiling.
 }
 
-// MarketplaceGroupAvailabilityDay summarizes probe outcomes within one daily availability
+// MarketplaceGroupAvailabilityDay summarizes user request outcomes within one availability
 // bucket.
 export interface MarketplaceGroupAvailabilityDay {
   date: string // Reporting calendar date.
-  success_count: number // Successful probe count.
+  success_count: number // Successful request count.
   total_count: number // Total observation count.
-  availability_rate?: number | null // Observed probe success rate.
+  availability_rate?: number | null // Observed request success rate.
 }
 
-// MarketplaceGroupAvailability summarizes recent group probe outcomes and daily
+// MarketplaceGroupAvailability summarizes recent group user request outcomes and
 // availability history.
 export interface MarketplaceGroupAvailability {
   window_days: number // Availability reporting window days.
   bucket_minutes?: number // Availability bucket duration minutes.
-  success_count: number // Successful probe count.
+  success_count: number // Successful request count.
   total_count: number // Total observation count.
-  availability_rate?: number | null // Observed probe success rate.
-  last_status?: string // Latest probe status.
+  availability_rate?: number | null // Observed request success rate.
+  last_status?: string // Latest observed request status.
   last_checked_at?: string | null // Last checked timestamp.
-  days: MarketplaceGroupAvailabilityDay[] // Daily probe outcome buckets.
+  days: MarketplaceGroupAvailabilityDay[] // Request outcome buckets.
 }
 
 // MarketplaceGroup describes a visible routing group and its requestable model catalog.

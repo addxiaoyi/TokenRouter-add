@@ -34,7 +34,7 @@ import (
 // attribute reader that returns no data stays authoritative, while an absent
 // reader permits legacy pricing-modality lookup.
 
-// Marketplace setting keys select bounded probe-history windows and currency
+// Marketplace setting keys select bounded traffic-history windows and currency
 // inputs used when displaying the group's configured credit conversion values.
 const (
 	SettingKeyMarketplaceAvailabilityWindowDays    = "marketplace_availability_window_days"
@@ -72,11 +72,11 @@ type ModelMarketplaceGroup struct {
 	// Capacity is omitted when IncludeCapacity is false, a capacity reader is
 	// absent or fails, or the returned map contains no entry for this group.
 	Capacity *GroupCapacitySummary // optional group capacity summary
-	// Availability is queried for visible groups with enabled probe configuration.
+	// Availability is queried for visible groups with active providers.
 	// Nil represents absent readers, failed queries, or an unavailable history
 	// entry. The supplied summary and its nested buckets remain borrowed from the
 	// history reader and are treated as read-only.
-	Availability *GroupAvailabilitySummary // optional recorded probe summary
+	Availability *GroupAvailabilitySummary // optional recorded traffic summary
 	ModelCount   int                       // returned requestable model count
 	Models       []ModelMarketplaceModel   // eligible visible model presentations
 }
@@ -116,7 +116,7 @@ type ModelMarketplaceModel struct {
 // capacity observations.
 type MarketplaceListOptions struct {
 	// IncludeCapacity gates capacity aggregation for this listing. False skips
-	// that reader and yields nil Capacity fields while probe-history and model
+	// that reader and yields nil Capacity fields while traffic-history and model
 	// queries continue.
 	IncludeCapacity bool // query optional runtime capacity
 }
@@ -193,10 +193,10 @@ type MarketplaceCapacity interface {
 	GetGroupCapacityByIDs(context.Context, []int64) (map[int64]GroupCapacitySummary, error)
 }
 
-// MarketplaceAvailability reads saved probe summaries for selected authorized
+// MarketplaceAvailability reads traffic-based availability summaries for selected authorized
 // groups.
 type MarketplaceAvailability interface {
-	// GetSummaryByGroupIDs reads availability counts and the latest stored status
+	// GetSummaryByGroupIDs reads availability counts and the latest observed request
 	// for the selected groups. Window and bucket sizes govern the time series,
 	// while the supplied timezone and query time define its observation range.
 	GetSummaryByGroupIDs(context.Context, []int64, int, int, string, time.Time) (map[int64]*GroupAvailabilitySummary, error)
@@ -232,11 +232,11 @@ type MarketplaceOptions struct {
 	// attribute modalities, even when an error leaves results unknown.
 	// optional batched route attribute reader
 	Attributes func(context.Context, map[int64][]RequestableModel) (map[int64]map[string]MarketplaceModelAttributes, error)
-	// Timezone is trimmed before probe-summary queries and defaults to UTC when
+	// Timezone is trimmed before traffic-summary queries and defaults to UTC when
 	// blank. The history reader decides its response to an invalid nonblank
 	// timezone.
 	Timezone string // availability bucket interpretation timezone
-	// Now is called when querying a nonempty set of visible probe-enabled groups.
+	// Now is called when querying a nonempty set of visible groups.
 	// NewMarketplace retains it as supplied, so that observation path requires a
 	// configured callback.
 	Now func() time.Time // availability query time callback
@@ -255,13 +255,13 @@ type Marketplace struct {
 	requestable  RequestableResolver     // prefetched-provider model eligibility resolver
 	prices       MarketplacePrices       // public model quote reader
 	capacity     MarketplaceCapacity     // optional runtime capacity reader
-	availability MarketplaceAvailability // optional probe-history summary reader
+	availability MarketplaceAvailability // optional traffic-history summary reader
 	options      MarketplaceOptions      // attribute and observation callbacks
 }
 
 // NewMarketplace retains readers for active groups, models, prices, and
 // optional observations. Construction performs no queries; callers configure
-// Now when querying enabled probe history and Warn for provider-prefetch or
+// Now when querying traffic history and Warn for provider-prefetch or
 // attribute-error reporting paths.
 func NewMarketplace(groups MarketplaceGroups, settings MarketplaceSettings, models MarketplaceModels, resolver RequestableResolver, prices MarketplacePrices, capacity MarketplaceCapacity, availability MarketplaceAvailability, options MarketplaceOptions) *Marketplace {
 	return &Marketplace{groups: groups, settings: settings, models: models, requestable: resolver, prices: prices, capacity: capacity, availability: availability, options: options}
@@ -285,7 +285,7 @@ func (s *Marketplace) ListPublic(ctx context.Context, options MarketplaceListOpt
 // fall back to individual reads; model-resolution failures abort the query.
 // Optional attributes, observations, and currency metadata may remain absent
 // without hiding otherwise eligible groups. IncludeCapacity disables capacity
-// work when false, while probe history remains limited to visible groups.
+// work when false, while traffic history remains limited to visible groups.
 // @project-doc docs/interfaces/model_catalog_and_marketplace.md#marketplace_visibility
 func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
 	if s.requestable.Attributes != nil && ModelAttributesFromContext(ctx) == nil {
@@ -494,10 +494,9 @@ func marketplaceGroupCapacity(capacityMap map[int64]GroupCapacitySummary, groupI
 	return &capacity
 }
 
-// getVisibleAvailabilityMap reads optional history for authorized probe-enabled
-// groups with active providers. Missing readers, empty usable IDs, or query
-// failure returns nil; it passes the normalized display window, trimmed
-// timezone or UTC, and injected query time.
+// getVisibleAvailabilityMap reads optional traffic history for authorized groups with active
+// providers. Missing readers, empty usable IDs, or query failure returns nil; it passes the
+// normalized display window, trimmed timezone or UTC, and injected query time.
 func (s *Marketplace) getVisibleAvailabilityMap(ctx context.Context, groups []Group) map[int64]*GroupAvailabilitySummary {
 	if s.availability == nil || len(groups) == 0 {
 		return nil
@@ -507,9 +506,6 @@ func (s *Marketplace) getVisibleAvailabilityMap(ctx context.Context, groups []Gr
 	for i := range groups {
 		group := &groups[i]
 		if group.ActiveProviderCount <= 0 {
-			continue
-		}
-		if !group.AvailabilityProbeConfig.Enabled {
 			continue
 		}
 		groupIDs = append(groupIDs, group.ID)
@@ -522,7 +518,7 @@ func (s *Marketplace) getVisibleAvailabilityMap(ctx context.Context, groups []Gr
 	if strings.TrimSpace(s.options.Timezone) != "" {
 		timezone = strings.TrimSpace(s.options.Timezone)
 	}
-	// Probe history is optional observation data, so a failed read yields unknown
+	// Traffic history is optional observation data, so a failed read yields unknown
 	// history while the already resolved model catalog and quotes remain
 	// available.
 	windowDays, bucketMinutes := s.resolveMarketplaceAvailabilityWindow(ctx)
