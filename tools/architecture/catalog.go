@@ -53,7 +53,7 @@ github.com/stretchr/testify/require github.com/testcontainers/testcontainers-go/
 github.com/tidwall/gjson`},
 		"postgres": {Production: `entgo.io/ent/dialect entgo.io/ent/dialect/sql entgo.io/ent/dialect/sql/sqljson
 github.com/go-webauthn/webauthn/webauthn github.com/google/uuid github.com/lib/pq
-golang.org/x/sync/errgroup`, Tests: `github.com/DATA-DOG/go-sqlmock github.com/redis/go-redis/v9 github.com/stretchr/testify/assert
+github.com/shopspring/decimal golang.org/x/sync/errgroup`, Tests: `github.com/DATA-DOG/go-sqlmock github.com/redis/go-redis/v9 github.com/stretchr/testify/assert
 github.com/stretchr/testify/require github.com/stretchr/testify/suite
 github.com/testcontainers/testcontainers-go/modules/postgres
 github.com/testcontainers/testcontainers-go/modules/redis modernc.org/sqlite`},
