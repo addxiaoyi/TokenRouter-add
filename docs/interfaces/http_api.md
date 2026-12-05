@@ -135,11 +135,19 @@ RequestLogger
 <a id="user_experience"></a>
 ### 用户经验与免费分组资格
 
-`GET /api/v1/user/experience` 使用当前用户 JWT，返回用户累计经验、等级进度和签到状态。`data` 包含 `level`、`exp`、`checkin_exp`、`invite_exp`、`streak`、`total`、`level_exp`、`level_required_exp`、`next_level_exp`、`exp_to_next`、`free_unlocked` 和 `checked_in_today`。
+`GET /api/v1/user/experience` 使用当前用户 JWT，返回用户累计经验、等级进度和签到状态。`data` 包含 `level`、`exp`、`checkin_exp`、`invite_exp`、`invite_count`、`streak`、`total`、`level_exp`、`level_required_exp`、`next_level_exp`、`exp_to_next`、`free_unlocked` 和 `checked_in_today`。
 
-`checkin_exp` 与 `total` 为已完成的唯一签到日期数，`invite_exp` 为已成功绑定到该邀请人的累计被邀请人数；每个日期与每位被邀请用户各贡献 1 XP，`exp` 为二者之和。`streak` 与 `checked_in_today` 单独描述当前签到状态，断签保留已累计的 XP。
+`checkin_exp` 与 `total` 为网页和机器人已完成的唯一签到日期数，同一天跨渠道只贡献 1 XP。`invite_count` 为已成功绑定到该邀请人的累计被邀请人数，`invite_exp` 为该人数乘以 5；`exp` 为签到 XP 与邀请 XP 之和。`streak` 与 `checked_in_today` 单独描述当前签到状态，断签保留已累计的 XP。
 
 `free_unlocked` 表示累计 XP 已达到 Lv.1 门槛，管理员单独禁用的公开分组仍按当前分组权限生效。等级累计门槛和免费分组授权规则见[身份与租户](../domains/identity_and_tenancy.md#free_group_experience)。
+
+经验页的五类排行榜使用 `GET /api/v1/usage/leaderboards`，同样要求当前用户 JWT：
+
+1. `kind` 为 `usage`、`models`、`invites`、`lottery` 或 `xp`，默认 `xp`。`period` 为 `day`、`week` 或 `month`，默认 `month`；只有用量和模型使用周期，其他三类按累计记录统计。
+2. 返回 `title`、`period`、`metric`、`note`、`rows`、`mine`、`total`、`updated_at` 和 `sort_by`。`rows` 最多十项，每项包含 `rank`、`label`、`value`、`detail`；`mine` 为当前用户截断前的准确名次和计量，未参与该榜或模型榜时为 `null`。查询参数不能指定其他账户。
+3. `updated_at` 是采集 Unix 秒数。缺少数据、类别采集失败、数据超过三分钟或用量可见性配置已变化时返回暂不可用；用量榜关闭时返回 403。响应采用 `private, no-store`，内部全量账户索引与用户 ID 不进入响应。
+
+文件默认读取 `/app/data/leaderboards.json`，可用 `TOKENROUTER_LEADERBOARDS_PATH` 指定宿主可读的汇总文件。采集、隐私投影与机器人的统计规则见[QQ 机器人排行榜](../operations/plugin_operations.md#qq_bot_rankings)。
 
 ### API Key 结算策略
 
