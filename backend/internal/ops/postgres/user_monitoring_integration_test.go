@@ -89,7 +89,7 @@ func TestUserMonitoringMeasuredStreamsAndBuckets(t *testing.T) {
 			actor, key, providerID, row.group, "monitoring-fixture-"+time.Duration(i).String(), row.model, row.timings, row.source, start.Add(time.Duration(row.minute)*time.Minute), system)
 		require.NoError(t, err)
 	}
-	_, err = integrationDB.ExecContext(ctx, `INSERT INTO ops_error_logs(group_id,error_phase,error_type,status_code,created_at) VALUES($1,'request','fixture',503,$2)`, groupIDs[0], start.Add(7*time.Minute))
+	_, err = integrationDB.ExecContext(ctx, `INSERT INTO ops_error_logs(group_id,user_id,api_key_id,error_phase,error_type,status_code,created_at) VALUES($1,$2,$3,'request','fixture',503,$4)`, groupIDs[0], userID, keyID, start.Add(7*time.Minute))
 	require.NoError(t, err)
 	groups, err := NewUserMonitoringStore(integrationDB).ReadUserMonitoring(ctx, []ops.MonitoringGroup{{ID: groupIDs[0]}}, start, end)
 	require.NoError(t, err)
