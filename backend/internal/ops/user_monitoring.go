@@ -29,6 +29,34 @@ type MonitoringModel struct {
 	AvgTPS        *float64 `json:"avg_tps"`         // mean eligible stream output tokens per second
 }
 
+// MonitoringModelOffer identifies one public model within its quoted routing group.
+type MonitoringModelOffer struct {
+	GroupID int64  `json:"group_id"` // quoted routing group
+	Model   string `json:"model"`    // exact public model identifier
+}
+
+// MonitoringModelStats contains observations for exactly one quoted model offer.
+type MonitoringModelStats struct {
+	MonitoringModelOffer                   // observed model and group
+	Success              int64             `json:"success"`         // successful user requests
+	Errors               int64             `json:"errors"`          // final failed requests
+	SuccessRate          *float64          `json:"success_rate"`    // percentage; nil without requests
+	AvgDurationMS        *float64          `json:"avg_duration_ms"` // successful request duration
+	AvgTTFTMS            *float64          `json:"avg_ttft_ms"`     // measured first-token delay
+	AvgTPS               *float64          `json:"avg_tps"`         // measured stream output speed
+	CacheHitRate         *float64          `json:"cache_hit_rate"`  // input token cache fraction
+	Trend                []MonitoringPoint `json:"trend"`           // observed aligned time buckets
+}
+
+// UserModelMonitoring records a shared window for explicitly requested model offers.
+type UserModelMonitoring struct {
+	Enabled       bool                   `json:"enabled"`        // collection availability gate
+	Start         time.Time              `json:"start"`          // inclusive observation start
+	End           time.Time              `json:"end"`            // exclusive observation end
+	BucketMinutes int                    `json:"bucket_minutes"` // aligned UTC bucket resolution
+	Models        []MonitoringModelStats `json:"models"`         // authorized model offer observations
+}
+
 // MonitoringGroup combines one accessible group's observations and display metadata.
 type MonitoringGroup struct {
 	ID             int64    `json:"id"`              // visible group identifier
@@ -66,6 +94,13 @@ type UserMonitoringReader interface {
 	// ReadUserMonitoring returns only observations within the supplied groups and range.
 	// Callers validate access before invocation; empty groups produce empty output.
 	ReadUserMonitoring(context.Context, []MonitoringGroup, time.Time, time.Time) ([]MonitoringGroup, error)
+}
+
+// UserModelMonitoringReader queries observations for already authorized model offers.
+type UserModelMonitoringReader interface {
+	// ReadUserModelMonitoring aggregates only the supplied authorized model offers.
+	// Callers bound the offer list and validate group visibility before invocation.
+	ReadUserModelMonitoring(context.Context, []MonitoringModelOffer, time.Time, time.Time) ([]MonitoringModelStats, error)
 }
 
 // UserMonitoringBucketMinutes selects trend resolution for a bounded observation window.

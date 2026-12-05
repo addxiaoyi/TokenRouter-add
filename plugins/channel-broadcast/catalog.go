@@ -24,8 +24,7 @@ import (
 // record also stays within the host's single-value KV limit before replacement.
 
 const (
-	// These bounds keep the rendered table readable and the compact report below the host's single-value KV limit.
-	maxGroups        = 12
+	// History stays bounded per group while every public group retains a report row.
 	maxBuckets       = 48
 	maxSnapshotBytes = 64 * 1024
 	stateCollection  = "reports"
@@ -34,7 +33,7 @@ const (
 // report holds public observations collected together for one rendered status image.
 type report struct {
 	CollectedAt time.Time  `json:"collected_at"` // successful catalog collection timestamp
-	TotalGroups int        `json:"total_groups"` // public groups before display limit
+	TotalGroups int        `json:"total_groups"` // all eligible public groups
 	Groups      []groupRow `json:"groups"`       // displayed public group observations
 }
 
@@ -90,8 +89,8 @@ type catalogBucket struct {
 // The report percentage describes the host's complete window, while its chart
 // displays only the newest bounded bucket sequence. Endpoint labels and the
 // bucket width preserve enough provenance to distinguish those scopes in the
-// rendered image. Public group order is retained, and exclusive groups do not
-// consume the display limit or enter the persisted report.
+// rendered image. Every public group retains its catalog order, and exclusive
+// groups remain outside the image and persisted report.
 func parseCatalog(raw []byte, collected time.Time) (report, error) {
 	var envelope catalogEnvelope
 	if err := json.Unmarshal(raw, &envelope); err != nil {
@@ -100,15 +99,12 @@ func parseCatalog(raw []byte, collected time.Time) (report, error) {
 	if envelope.Code == nil || *envelope.Code != 0 || envelope.Data == nil {
 		return report{}, fmt.Errorf("public catalog did not return a success envelope")
 	}
-	value := report{CollectedAt: collected, Groups: make([]groupRow, 0, maxGroups)}
+	value := report{CollectedAt: collected, Groups: make([]groupRow, 0, len(envelope.Data))}
 	for _, entry := range envelope.Data {
 		if entry.Exclusive {
 			continue
 		}
 		value.TotalGroups++
-		if len(value.Groups) == maxGroups {
-			continue
-		}
 		row := groupRow{ID: entry.ID, Name: boundedText(entry.Name, 64)}
 		if availability := entry.Availability; availability != nil {
 			row.Rate = observedRate(availability.Rate)

@@ -9,11 +9,11 @@ import (
 )
 
 // experience.go combines completed daily check-ins and accumulated invitation
-// counts into account growth. Every completed date and successful invitation
-// contributes one experience point. Interrupted check-ins preserve earned
-// experience, while the current streak remains a separate calendar observation.
-// Level one requires seven points, and every subsequent level adds another
-// seven points to the cost of advancing.
+// counts into account growth. Every completed date contributes one experience
+// point, and each successful invitation contributes five. Interrupted check-ins
+// preserve earned experience, while the current streak remains a separate
+// calendar observation. Level one requires seven points, and every subsequent
+// level adds another seven points to the cost of advancing.
 //
 // Account storage supplies the same source totals used by free-group permission
 // reads. The service calculates presentation progress from those totals, and the
@@ -26,6 +26,10 @@ const (
 	// of each later level, keeping free-group authorization on the same threshold.
 	// @project-doc docs/domains/identity_and_tenancy.md#free_group_experience
 	ExperienceLevelStep int64 = 7
+
+	// ExperienceInviteReward converts each successfully bound friend into earned
+	// experience, including historical invitations and free-group eligibility.
+	ExperienceInviteReward int64 = 5
 )
 
 // ErrExperienceUnavailable reports that the account store cannot supply the
@@ -35,7 +39,7 @@ var ErrExperienceUnavailable = infraerrors.ServiceUnavailable("EXPERIENCE_UNAVAI
 // ExperienceTotals contains the stored observations needed to calculate account growth.
 type ExperienceTotals struct {
 	CheckinExp     int64 // completed unique dates, including expired rows
-	InviteExp      int64 // accumulated successful invitation count
+	InviteCount    int64 // accumulated successful invitation count
 	Streak         int64 // consecutive active check-in days
 	CheckedInToday bool  // active completed site-date check-in
 }
@@ -54,7 +58,8 @@ type ExperienceStatus struct {
 	Level            int64 `json:"level"`              // highest completed account level
 	Exp              int64 `json:"exp"`                // total earned experience points
 	CheckinExp       int64 `json:"checkin_exp"`        // completed unique check-in dates
-	InviteExp        int64 `json:"invite_exp"`         // accumulated successful invitation count
+	InviteExp        int64 `json:"invite_exp"`         // experience from successful invitations
+	InviteCount      int64 `json:"invite_count"`       // accumulated successful invitation count
 	Streak           int64 `json:"streak"`             // current consecutive check-in days
 	Total            int64 `json:"total"`              // total completed check-in days
 	LevelExp         int64 `json:"level_exp"`          // points earned within current level
@@ -66,7 +71,8 @@ type ExperienceStatus struct {
 }
 
 // GetExperience calculates account levels from completed check-ins and recorded
-// invitation counts. Each source contributes one point, and interrupted streaks
+// invitation counts. Completed dates contribute one point and successful
+// invitations contribute ExperienceInviteReward points; interrupted streaks
 // retain every completed date's point. Successive level costs increase by the
 // shared first-level requirement, so cumulative thresholds follow its triangular
 // sequence.
@@ -88,7 +94,8 @@ func (s *UserService) GetExperience(ctx context.Context, userID int64) (*Experie
 	if err != nil {
 		return nil, fmt.Errorf("get account experience: %w", err)
 	}
-	points := totals.CheckinExp + totals.InviteExp
+	invitePoints := totals.InviteCount * ExperienceInviteReward
+	points := totals.CheckinExp + invitePoints
 	level := int64(0)
 	levelPoints := points
 	requiredPoints := ExperienceLevelStep
@@ -103,7 +110,8 @@ func (s *UserService) GetExperience(ctx context.Context, userID int64) (*Experie
 		Level:            level,
 		Exp:              points,
 		CheckinExp:       totals.CheckinExp,
-		InviteExp:        totals.InviteExp,
+		InviteExp:        invitePoints,
+		InviteCount:      totals.InviteCount,
 		Streak:           totals.Streak,
 		Total:            totals.CheckinExp,
 		LevelExp:         levelPoints,

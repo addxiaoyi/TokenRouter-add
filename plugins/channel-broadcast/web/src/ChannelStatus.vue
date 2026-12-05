@@ -15,9 +15,17 @@ import {
 // confirmed send. The server persists delivery timing independently of this view.
 //
 // Configuration stays in the host's native plugin form, including its secret
-// editor. The page receives only credential presence, channel, destination, and
-// scheduling flags. Confirmation names the displayed channel and destination;
-// the delivery endpoint checks both again before sending the photo.
+// editor. The page receives safe readiness details for both platforms while the
+// saved channel controls scheduled delivery. Manual confirmation names the
+// chosen platform and destination; the delivery endpoint checks that selection
+// again before sending the photo.
+
+/** ChannelDestination describes each platform's credential presence and saved destination. */
+interface ChannelDestination {
+  channel: "telegram" | "qq"; // Supported delivery platform.
+  credential_configured: boolean; // Platform credential presence only.
+  destination: string; // Saved platform destination identifier.
+}
 
 /** Preview contains the safe report and delivery fields exposed to administrators. */
 interface Preview {
@@ -27,6 +35,7 @@ interface Preview {
   channel: "telegram" | "qq"; // Configured delivery platform.
   credential_configured: boolean; // Selected platform credential presence only.
   destination: string; // Configured destination for the selected platform.
+  channels: ChannelDestination[]; // Safe readiness details for both platforms.
   last_attempt: string; // Last attempted delivery RFC3339 timestamp.
   last_sent: string; // Last confirmed delivery RFC3339 timestamp.
   last_sent_channel: "telegram" | "qq" | ""; // Platform used by the last confirmed delivery.
@@ -58,8 +67,32 @@ const preview = ref<Preview | null>(null);
 const busy = ref<"preview" | "send" | "">("");
 const error = ref("");
 const lifetime = new AbortController();
+const selectedChannel = ref<"telegram" | "qq">("telegram");
+const platforms = [
+  { channel: "telegram", name: "Telegram" },
+  { channel: "qq", name: "QQ 机器人" },
+] as const;
+const destinations = computed(() =>
+  platforms.map((platform) => ({
+    ...platform,
+    credential_configured:
+      preview.value?.channels.find(
+        (entry) => entry.channel === platform.channel,
+      )?.credential_configured ?? false,
+    destination:
+      preview.value?.channels.find(
+        (entry) => entry.channel === platform.channel,
+      )?.destination ?? "",
+  })),
+);
+const selectedDestination = computed(() =>
+  destinations.value.find((entry) => entry.channel === selectedChannel.value),
+);
 const canSend = computed(
-  () => preview.value?.credential_configured && !!preview.value?.destination,
+  () =>
+    !!preview.value?.image &&
+    !!selectedDestination.value?.credential_configured &&
+    !!selectedDestination.value.destination,
 );
 
 /** refreshPreview collects and displays the current public report through the host.
@@ -77,9 +110,11 @@ async function refreshPreview(): Promise<void> {
   busy.value = "preview";
   error.value = "";
   try {
-    preview.value = await host.request<Preview>("POST", "/admin/preview", {
+    const current = await host.request<Preview>("POST", "/admin/preview", {
       signal: lifetime.signal,
     });
+    if (!preview.value) selectedChannel.value = current.channel;
+    preview.value = current;
   } catch (failure) {
     if (!lifetime.signal.aborted) {
       error.value =
@@ -100,25 +135,23 @@ async function refreshPreview(): Promise<void> {
  */
 async function sendNow(): Promise<void> {
   if (busy.value || !canSend.value || !preview.value) return;
+  const destination = selectedDestination.value;
+  if (!destination) return;
   busy.value = "send";
   error.value = "";
   try {
     const confirmed = await host.confirm({
       title: "发送渠道状态图",
-      message: `将通过 ${channelName.value} 向 ${preview.value.destination} 发送一张最新状态图。`,
+      message: `将通过 ${destination.name} 向 ${destination.destination} 发送一张最新状态图。`,
     });
     if (!confirmed || lifetime.signal.aborted) return;
-    const receipt = await host.request<SendReceipt>(
-      "POST",
-      "/admin/send",
-      {
-        body: {
-          channel: preview.value.channel,
-          destination: preview.value.destination,
-        },
-        signal: lifetime.signal,
+    const receipt = await host.request<SendReceipt>("POST", "/admin/send", {
+      body: {
+        channel: destination.channel,
+        destination: destination.destination,
       },
-    );
+      signal: lifetime.signal,
+    });
     preview.value.last_sent = receipt.sent_at;
     preview.value.last_attempt = receipt.attempted_at;
     preview.value.last_sent_channel = receipt.channel;
@@ -151,9 +184,9 @@ function formatTime(value?: string): string {
   }).format(new Date(value));
 }
 
-/** channelName labels the platform currently bound to the preview destination. */
+/** channelName labels the platform selected for the next manual delivery. */
 const channelName = computed(() =>
-  preview.value?.channel === "qq" ? "QQ 机器人" : "Telegram",
+  selectedChannel.value === "qq" ? "QQ 机器人" : "Telegram",
 );
 
 onMounted(refreshPreview);
@@ -187,18 +220,64 @@ onBeforeUnmount(() => {
     </header>
 
     <TrCard class="channel-report-settings">
+      <fieldset class="channel-report-platforms" :disabled="!!busy || !preview">
+        <legend>手动发送平台</legend>
+        <div class="channel-report-platform-options">
+          <label
+            v-for="destination in destinations"
+            :key="destination.channel"
+            class="channel-report-platform"
+            :class="{ 'is-selected': selectedChannel === destination.channel }"
+          >
+            <input
+              v-model="selectedChannel"
+              type="radio"
+              name="broadcast-platform"
+              :value="destination.channel"
+            />
+            <span>
+              <strong>{{ destination.name }}</strong>
+              <span>{{
+                !preview
+                  ? "正在读取配置"
+                  : !destination.credential_configured
+                    ? "待配置机器人凭据"
+                    : !destination.destination
+                      ? "待配置目标"
+                      : "已配置，可以发送"
+              }}</span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
       <dl class="channel-report-facts">
         <div>
-          <dt>播报平台</dt>
-          <dd>{{ preview ? channelName : "正在读取" }}</dd>
-        </div>
-        <div>
-          <dt>目标群或频道</dt>
-          <dd>{{ preview?.destination || "尚未配置" }}</dd>
+          <dt>
+            {{
+              selectedChannel === "qq" ? "QQ 群 group_openid" : "目标群或频道"
+            }}
+          </dt>
+          <dd>{{ selectedDestination?.destination || "尚未配置" }}</dd>
         </div>
         <div>
           <dt>机器人凭据</dt>
-          <dd>{{ preview?.credential_configured ? "已配置" : "尚未配置" }}</dd>
+          <dd>
+            {{
+              selectedDestination?.credential_configured ? "已配置" : "尚未配置"
+            }}
+          </dd>
+        </div>
+        <div>
+          <dt>定时播报平台</dt>
+          <dd>
+            {{
+              preview
+                ? preview.channel === "qq"
+                  ? "QQ 机器人"
+                  : "Telegram"
+                : "正在读取"
+            }}
+          </dd>
         </div>
         <div>
           <dt>播报间隔</dt>
@@ -209,18 +288,36 @@ onBeforeUnmount(() => {
           <dd>
             {{ formatTime(preview?.last_sent) }}
             <span v-if="preview?.last_sent_channel">
-              · {{ preview.last_sent_channel === "qq" ? "QQ 机器人" : "Telegram" }}
+              ·
+              {{
+                preview.last_sent_channel === "qq" ? "QQ 机器人" : "Telegram"
+              }}
               · {{ preview.last_sent_destination }}
             </span>
             <span v-else-if="preview?.last_sent"> · 历史回执未记录平台</span>
-            <span v-if="preview?.message_id"> · 消息 {{ preview.message_id }}</span>
+            <span v-if="preview?.message_id">
+              · 消息 {{ preview.message_id }}</span
+            >
           </dd>
         </div>
       </dl>
-      <p class="channel-report-hint">
-        在「插件管理 → 公开渠道状态播报 →
-        配置」中设置机器人、目标和播报间隔。首次安装默认关闭定时发送。
-      </p>
+      <div class="channel-report-configure">
+        <p class="channel-report-hint">
+          <template v-if="selectedChannel === 'qq'">
+            QQ 使用官方机器人 AppID、AppSecret 和群 group_openid，目标填写
+            group_openid。
+          </template>
+          <template v-else
+            >Telegram 使用 Bot Token 和目标群 ID 或 @频道名。</template
+          >
+          手动选择平台只影响本次发送，定时播报按插件配置执行。
+        </p>
+        <a
+          class="channel-report-config-link"
+          href="/admin/plugins/helstare.channels?tab=config"
+          >配置 {{ channelName }}</a
+        >
+      </div>
       <p v-if="preview?.last_error" class="channel-report-error" role="status">
         上次播报：{{ preview.last_error }}
       </p>
@@ -263,15 +360,25 @@ onBeforeUnmount(() => {
           >
         </div>
       </div>
+      <p v-if="preview && !canSend" class="channel-report-hint" role="status">
+        请先点击「配置 {{ channelName }}」填写机器人凭据和目标，保存后刷新预览。
+      </p>
       <p v-if="preview?.warning" class="channel-report-warning" role="status">
         {{ preview.warning }}
       </p>
-      <img
+      <div
         v-if="preview?.image"
-        class="channel-report-image"
-        :src="preview.image"
-        alt="公开分组窗口成功率、最近实测时间与历史时间桶状态图"
-      />
+        class="channel-report-image-frame"
+        tabindex="0"
+        role="region"
+        aria-label="全部公开分组状态图，可向下滚动查看"
+      >
+        <img
+          class="channel-report-image"
+          :src="preview.image"
+          alt="全部公开分组窗口成功率、最近实测时间与历史时间桶状态图"
+        />
+      </div>
       <div v-else class="channel-report-empty" role="status">
         {{
           busy === "preview"

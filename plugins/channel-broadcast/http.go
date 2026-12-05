@@ -32,24 +32,32 @@ const (
 
 // pageStatus supplies safe configuration, delivery history, and the current PNG preview.
 type pageStatus struct {
-	Title                string `json:"title"`                 // configured report heading
-	Enabled              bool   `json:"enabled"`               // scheduled sending configuration
-	IntervalMinutes      int64  `json:"interval_minutes"`      // scheduled attempt spacing minutes
-	Channel              string `json:"channel"`               // configured delivery platform
-	CredentialConfigured bool   `json:"credential_configured"` // credential presence flag only
-	Destination          string `json:"destination"`           // configured administrator selected destination
-	LastAttempt          string `json:"last_attempt"`          // latest admitted attempt RFC3339
-	LastSent             string `json:"last_sent"`             // latest confirmed delivery RFC3339
-	LastSentChannel      string `json:"last_sent_channel"`     // platform of the latest confirmed delivery
-	LastSentDestination  string `json:"last_sent_destination"` // destination of the latest confirmed delivery
-	MessageID            string `json:"message_id"`            // latest confirmed message identifier
-	LastError            string `json:"last_error"`            // safe delivery failure summary
-	CollectedAt          string `json:"collected_at"`          // successful catalog retrieval RFC3339
-	GroupCount           int    `json:"group_count"`           // groups shown in image
-	TotalGroups          int    `json:"total_groups"`          // total public catalog groups
-	Stale                bool   `json:"stale"`                 // saved report requires refresh
-	Warning              string `json:"warning"`               // safe preview freshness explanation
-	Image                string `json:"image"`                 // preview PNG data URL
+	Title                string          `json:"title"`                 // configured report heading
+	Enabled              bool            `json:"enabled"`               // scheduled sending configuration
+	IntervalMinutes      int64           `json:"interval_minutes"`      // scheduled attempt spacing minutes
+	Channel              string          `json:"channel"`               // configured delivery platform
+	CredentialConfigured bool            `json:"credential_configured"` // credential presence flag only
+	Destination          string          `json:"destination"`           // configured administrator selected destination
+	Channels             []channelStatus `json:"channels"`              // safe manual delivery platform options
+	LastAttempt          string          `json:"last_attempt"`          // latest admitted attempt RFC3339
+	LastSent             string          `json:"last_sent"`             // latest confirmed delivery RFC3339
+	LastSentChannel      string          `json:"last_sent_channel"`     // platform of the latest confirmed delivery
+	LastSentDestination  string          `json:"last_sent_destination"` // destination of the latest confirmed delivery
+	MessageID            string          `json:"message_id"`            // latest confirmed message identifier
+	LastError            string          `json:"last_error"`            // safe delivery failure summary
+	CollectedAt          string          `json:"collected_at"`          // successful catalog retrieval RFC3339
+	GroupCount           int             `json:"group_count"`           // groups shown in image
+	TotalGroups          int             `json:"total_groups"`          // total public catalog groups
+	Stale                bool            `json:"stale"`                 // saved report requires refresh
+	Warning              string          `json:"warning"`               // safe preview freshness explanation
+	Image                string          `json:"image"`                 // preview PNG data URL
+}
+
+// channelStatus exposes destination readiness for each supported manual sending platform.
+type channelStatus struct {
+	Channel              string `json:"channel"`               // supported delivery platform name
+	CredentialConfigured bool   `json:"credential_configured"` // platform credential presence only
+	Destination          string `json:"destination"`           // saved platform destination identifier
 }
 
 // sendRequest identifies the destination an administrator confirmed for a photo.
@@ -106,7 +114,16 @@ func (app *reporter) Handler() http.Handler {
 				sdk.WriteJSON(response, http.StatusBadRequest, map[string]string{"message": "请刷新预览并确认目标群或频道"})
 				return
 			}
-			if confirmation.Channel != settings.Channel || confirmation.Destination != settings.Destination {
+			selected, err := settings.forChannel(confirmation.Channel)
+			if err != nil {
+				sdk.WriteJSON(response, http.StatusBadRequest, map[string]string{"message": err.Error()})
+				return
+			}
+			if !selected.CredentialConfigured || selected.Destination == "" {
+				sdk.WriteJSON(response, http.StatusBadRequest, map[string]string{"message": "请在插件配置中补全所选平台的机器人凭据和目标"})
+				return
+			}
+			if confirmation.Destination != selected.Destination {
 				// Reject a destination changed after confirmation instead of redirecting the photo to a different channel.
 				sdk.WriteJSON(response, http.StatusConflict, map[string]string{"message": "目标群或频道已更改，请刷新预览并重新确认"})
 				return
@@ -116,7 +133,7 @@ func (app *reporter) Handler() http.Handler {
 				app.unavailable(response, "read delivery", err)
 				return
 			}
-			sent, err := app.send(request.Context(), settings, previous)
+			sent, err := app.send(request.Context(), selected, previous)
 			var saveFailure *receiptSaveError
 			if err != nil && !errors.As(err, &saveFailure) {
 				app.env.Logger.Error("channel broadcast failed", "error", err)
@@ -232,6 +249,16 @@ func (app *reporter) status(ctx context.Context, settings settings) (pageStatus,
 		Destination:     settings.Destination,
 		LastSentChannel: previous.Channel, LastSentDestination: previous.Destination,
 		MessageID: string(previous.MessageID), LastError: previous.Error,
+	}
+	for _, channel := range []string{"telegram", "qq"} {
+		selected, err := settings.forChannel(channel)
+		if err != nil {
+			return pageStatus{}, err
+		}
+		value.Channels = append(value.Channels, channelStatus{
+			Channel: channel, CredentialConfigured: selected.CredentialConfigured,
+			Destination: selected.Destination,
+		})
 	}
 	if !previous.AttemptedAt.IsZero() {
 		value.LastAttempt = previous.AttemptedAt.Format(time.RFC3339)

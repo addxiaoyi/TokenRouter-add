@@ -16,8 +16,10 @@ import (
 // public-group restrictions from the same completed dates and invitation counts.
 // Every stored completed check-in date contributes one point, regardless of
 // interruptions or row expiry; only active dates determine the current streak
-// and today's status. The affiliate profile's accumulated count supplies
-// invitation points, and account status uses the site calendar date.
+// and today's status. The affiliate profile supplies the successful invitation
+// count, which the domain reward converts into points for permission checks.
+// Account status uses the site calendar date. Website and bot dates are merged
+// before counting, so using several channels on one date earns one point.
 //
 // The installed experience plugin enables this site-specific rule; installations
 // without that plugin retain ordinary public-group permissions. The shared domain
@@ -33,24 +35,30 @@ const (
 	experienceTotalsSQL = `
 WITH requested_users AS (
 	SELECT unnest($1::bigint[]) AS user_id
+), checkins AS (
+	SELECT (value->>'user_id')::bigint AS user_id,
+		(value->>'day')::date AS day, expires_at
+	FROM plugin_kv
+	WHERE plugin_id = 'tokenflux.checkin' AND collection = 'checkins'
+		AND value->>'completed' = 'true'
+		AND (value->>'user_id')::bigint = ANY($1::bigint[])
+  UNION ALL
+	SELECT split_part(key, ':', 1)::bigint AS user_id,
+		(value->>'date')::date AS day, expires_at
+	FROM plugin_kv
+	WHERE plugin_id IN ('helstare.qqbot', 'helstare.tgbot') AND collection = 'checkins'
+		AND value->>'status' = 'completed'
+		AND key ~ '^[0-9]+:[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+		AND split_part(key, ':', 2) = value->>'date'
+		AND split_part(key, ':', 1)::bigint = ANY($1::bigint[])
 ), completed_days AS (
-	SELECT DISTINCT (value->>'user_id')::bigint AS user_id,
-		(value->>'day')::date AS day
-	FROM plugin_kv
-	WHERE plugin_id = 'tokenflux.checkin' AND collection = 'checkins'
-		AND value->>'completed' = 'true'
-		AND (value->>'user_id')::bigint = ANY($1::bigint[])
+	SELECT DISTINCT user_id, day FROM checkins
 ), active_days AS (
-	SELECT DISTINCT (value->>'user_id')::bigint AS user_id,
-		(value->>'day')::date AS day
-	FROM plugin_kv
-	WHERE plugin_id = 'tokenflux.checkin' AND collection = 'checkins'
-		AND value->>'completed' = 'true'
-		AND (expires_at IS NULL OR expires_at > NOW())
-		AND (value->>'user_id')::bigint = ANY($1::bigint[])
+	SELECT DISTINCT user_id, day FROM checkins
+	WHERE expires_at IS NULL OR expires_at > NOW()
 ), experience_totals AS (
 	SELECT requested_users.user_id, COUNT(completed_days.day)::bigint AS checkin_exp,
-		COALESCE(user_affiliates.aff_count, 0)::bigint AS invite_exp
+		COALESCE(user_affiliates.aff_count, 0)::bigint AS invite_count
 	FROM requested_users
 	LEFT JOIN completed_days ON completed_days.user_id = requested_users.user_id
 	LEFT JOIN user_affiliates ON user_affiliates.user_id = requested_users.user_id
@@ -64,7 +72,7 @@ FROM experience_totals
 CROSS JOIN groups
 WHERE groups.rate_multiplier = 0 AND groups.is_exclusive = false
 	AND groups.deleted_at IS NULL
-	AND experience_totals.checkin_exp + experience_totals.invite_exp < $2
+	AND experience_totals.checkin_exp + experience_totals.invite_count * $3 < $2
 	AND EXISTS (
 		SELECT 1 FROM plugin_installations WHERE plugin_id = 'helstare.exp'
 	)
@@ -84,7 +92,7 @@ ORDER BY experience_totals.user_id, groups.id
 	GROUP BY user_id, block
 	HAVING MAX(day) >= $2::date - 1
 )
-SELECT checkin_exp, invite_exp,
+SELECT checkin_exp, invite_count,
 	COALESCE(current_streak.streak, 0),
 	EXISTS(SELECT 1 FROM active_days WHERE active_days.user_id = experience_totals.user_id AND day = $2::date)
 FROM experience_totals
@@ -118,7 +126,7 @@ func (r *UserStore) GetExperienceTotals(ctx context.Context, userID int64, today
 		return nil, fmt.Errorf("read account experience: %w", errors.Join(sql.ErrNoRows, rows.Err()))
 	}
 	var totals identity.ExperienceTotals
-	if err := rows.Scan(&totals.CheckinExp, &totals.InviteExp, &totals.Streak, &totals.CheckedInToday); err != nil {
+	if err := rows.Scan(&totals.CheckinExp, &totals.InviteCount, &totals.Streak, &totals.CheckedInToday); err != nil {
 		return nil, fmt.Errorf("read account experience: %w", err)
 	}
 	return &totals, rows.Err()
@@ -139,7 +147,8 @@ func (r *UserStore) loadCheckinGroupRestrictions(ctx context.Context, userIDs []
 	if r.client != nil && r.client.Driver().Dialect() != dialect.Postgres {
 		return groups, nil
 	}
-	rows, err := r.sql.QueryContext(ctx, checkinFreeGroupRestrictionsSQL, pq.Array(userIDs), identity.ExperienceLevelStep)
+	rows, err := r.sql.QueryContext(ctx, checkinFreeGroupRestrictionsSQL,
+		pq.Array(userIDs), identity.ExperienceLevelStep, identity.ExperienceInviteReward)
 	if err != nil {
 		return nil, fmt.Errorf("load check-in group restrictions: %w", err)
 	}

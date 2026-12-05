@@ -29,6 +29,7 @@ func RegisterUserRoutes(authenticated *gin.RouterGroup, endpoint *UsageHandler, 
 	{
 		usage.GET("", endpoint.List)
 		usage.GET("/ranking", endpoint.Ranking)
+		usage.GET("/leaderboards", endpoint.Leaderboard)
 		usage.GET("/errors", endpoint.ListErrors)
 		usage.GET("/errors/:id", endpoint.GetErrorDetail)
 		usage.GET("/stats", endpoint.Stats)

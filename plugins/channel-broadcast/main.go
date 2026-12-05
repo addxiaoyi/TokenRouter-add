@@ -32,7 +32,7 @@ type reporter struct {
 type settings struct {
 	Title                string         // image heading text
 	Location             *time.Location // timestamp presentation timezone
-	Channel              string         // selected telegram or qq destination protocol
+	Channel              string         // scheduled or manually selected platform
 	TelegramToken        string         // host-decrypted Telegram credential
 	TelegramChatID       string         // explicit Telegram destination
 	QQAppID              string         // official QQ bot application identifier
@@ -137,7 +137,8 @@ func (app *reporter) RunTask(ctx context.Context, name string, _ time.Time) erro
 
 // readSettings obtains host-managed configuration and validates runtime-dependent values.
 // A missing title, timezone, or interval uses the manifest default. Enabling
-// scheduling requires both destination fields, while preview works without them.
+// scheduling requires the selected platform's credentials and destination, while
+// preview exposes both platform states even before either platform is configured.
 func readSettings(config sdk.Config) (settings, error) {
 	value := settings{
 		Title: config.String("title"), Channel: config.String("channel"),
@@ -147,9 +148,6 @@ func readSettings(config sdk.Config) (settings, error) {
 	}
 	if value.Channel == "" {
 		value.Channel = "telegram"
-	}
-	if value.Channel != "telegram" && value.Channel != "qq" {
-		return settings{}, fmt.Errorf("broadcast channel must be telegram or qq")
 	}
 	if value.Title == "" {
 		value.Title = "Helstare"
@@ -171,16 +169,31 @@ func readSettings(config sdk.Config) (settings, error) {
 		return settings{}, fmt.Errorf("播报间隔应为 5 到 1440 分钟")
 	}
 	value.Interval = time.Duration(minutes) * time.Minute
-	switch value.Channel {
+	value, err = value.forChannel(value.Channel)
+	if err != nil {
+		return settings{}, err
+	}
+	if value.Enabled && (!value.CredentialConfigured || value.Destination == "") {
+		return settings{}, fmt.Errorf("开启定时播报前，请补全当前渠道的凭据和目标")
+	}
+	return value, nil
+}
+
+// forChannel selects one platform's credentials and destination on a settings copy.
+// Manual sends use the requested platform while scheduled sends retain the saved
+// channel. Credential presence excludes destination readiness so the page can
+// explain which configuration is still required before sending.
+func (value settings) forChannel(channel string) (settings, error) {
+	value.Channel = channel
+	switch channel {
 	case "telegram":
 		value.Destination = value.TelegramChatID
-		value.CredentialConfigured = value.TelegramToken != "" && value.TelegramChatID != ""
+		value.CredentialConfigured = value.TelegramToken != ""
 	case "qq":
 		value.Destination = value.QQGroupOpenID
-		value.CredentialConfigured = value.QQAppID != "" && value.QQAppSecret != "" && value.QQGroupOpenID != ""
-	}
-	if value.Enabled && !value.CredentialConfigured {
-		return settings{}, fmt.Errorf("开启定时播报前，请补全当前渠道的凭据和目标")
+		value.CredentialConfigured = value.QQAppID != "" && value.QQAppSecret != ""
+	default:
+		return settings{}, fmt.Errorf("播报平台请选择 Telegram 或 QQ")
 	}
 	return value, nil
 }

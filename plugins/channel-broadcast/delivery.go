@@ -106,7 +106,7 @@ func (app *reporter) readDelivery(ctx context.Context) (delivery, error) {
 // shares a fifty-second budget; final persistence gets five seconds even when the
 // caller disconnects after the provider has accepted the image.
 func (app *reporter) send(ctx context.Context, settings settings, previous delivery) (delivery, error) {
-	if !settings.CredentialConfigured {
+	if !settings.CredentialConfigured || settings.Destination == "" {
 		return previous, fmt.Errorf("请先补全当前渠道的凭据和目标")
 	}
 	work, cancel := context.WithTimeout(ctx, sendWorkTimeout)

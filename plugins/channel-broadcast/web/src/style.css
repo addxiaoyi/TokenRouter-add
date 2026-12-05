@@ -22,6 +22,10 @@
   flex-wrap: wrap;
 }
 
+.channel-report-header {
+  align-items: flex-end;
+}
+
 .channel-report h1,
 .channel-report h2,
 .channel-report p,
@@ -42,8 +46,8 @@
   letter-spacing: 0.12em;
   color: var(--tr-color-text-muted);
 }
-.channel-report-description {
-  margin-top: 8px !important;
+.channel-report .channel-report-description {
+  margin-top: 8px;
   color: var(--tr-color-text-muted);
 }
 .channel-report-settings,
@@ -58,6 +62,13 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 24px;
+}
+
+/* Give the final delivery receipt a full row so timestamps and channel destinations do not crowd into one quarter column. */
+.channel-report-facts > div:last-child {
+  grid-column: 1 / -1;
+  padding-top: 16px;
+  border-top: 1px solid var(--tr-color-border);
 }
 
 .channel-report-facts dt,
@@ -78,6 +89,74 @@
   border-radius: var(--radius-control, 8px);
   color: var(--tr-color-danger);
 }
+.channel-report-platforms {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.channel-report-platforms legend {
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: var(--tr-color-text-muted);
+}
+.channel-report-platform-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.channel-report-platform {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--tr-color-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.channel-report-platform.is-selected {
+  border-color: var(--tr-color-brand);
+}
+.channel-report-platform input {
+  margin-top: 4px;
+  accent-color: var(--tr-color-brand);
+}
+.channel-report-platform > span {
+  display: grid;
+  gap: 4px;
+}
+.channel-report-platform > span > span {
+  font-size: 14px;
+  color: var(--tr-color-text-muted);
+}
+.channel-report-platforms:disabled .channel-report-platform {
+  cursor: wait;
+}
+.channel-report-configure {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.channel-report-configure .channel-report-hint {
+  flex: 1 1 320px;
+}
+.channel-report-config-link {
+  color: var(--tr-color-brand);
+  text-underline-offset: 4px;
+}
+.channel-report-image-frame {
+  max-height: 72vh;
+  overflow: auto;
+  border: 1px solid var(--tr-color-border);
+  border-radius: var(--radius-control);
+}
+.channel-report-image-frame:focus-visible,
+.channel-report-platform:focus-within,
+.channel-report-config-link:focus-visible {
+  outline: 2px solid var(--tr-color-brand);
+  outline-offset: 4px;
+}
 .channel-report-error {
   color: var(--tr-color-danger);
 }
@@ -88,8 +167,6 @@
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--tr-color-border);
-  border-radius: var(--radius-control, 8px);
 }
 .channel-report-empty {
   display: grid;
@@ -125,7 +202,8 @@
 }
 
 @media (max-width: 480px) {
-  .channel-report-facts {
+  .channel-report-facts,
+  .channel-report-platform-options {
     grid-template-columns: minmax(0, 1fr);
   }
   .channel-report-actions {

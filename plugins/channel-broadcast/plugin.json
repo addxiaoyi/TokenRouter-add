@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "helstare.channels",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "apiVersion": 1,
   "minHostVersion": "0.7.3",
   "name": { "en": "Channel status broadcast", "zh": "公开渠道状态播报" },
@@ -70,8 +70,17 @@
         "type": "select",
         "default": "telegram",
         "options": [
-          { "value": "telegram", "label": { "en": "Telegram", "zh": "Telegram" } },
-          { "value": "qq", "label": { "en": "QQ bot (official API)", "zh": "QQ 机器人（官方接口）" } }
+          {
+            "value": "telegram",
+            "label": { "en": "Telegram", "zh": "Telegram" }
+          },
+          {
+            "value": "qq",
+            "label": {
+              "en": "QQ bot (official API)",
+              "zh": "QQ 机器人（官方接口）"
+            }
+          }
         ],
         "label": { "en": "Broadcast channel", "zh": "播报渠道" }
       },

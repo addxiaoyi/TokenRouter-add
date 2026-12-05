@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/timing"
 	opscore "github.com/TokenFlux/TokenRouter/internal/ops"
@@ -42,6 +43,8 @@ import (
 // Final middleware parses captured bytes once, selects terminal, in-band
 // stream, or recovered-upstream logging, and builds entries through a shared
 // request/identity constructor before handing ownership to OpsErrorLogQueue.
+// Routed model identity comes from the retained plan after key redirection;
+// requested-model evidence keeps the original client spelling for diagnostics.
 
 // Capture byte budgets bound pooled response buffers and split-write SSE
 // terminal probes.
@@ -805,10 +808,23 @@ func OpsErrorLoggerMiddleware(ops *opscore.OpsService, queue OpsErrorLogQueue, a
 // client IP, latency, and upstream attribution fields shared by final,
 // recovered-upstream, and in-band stream Ops log builders. When forceStream is
 // true, Stream is forced true regardless of the request context flag.
+// The retained plan supplies the model after key redirection, matching the
+// catalog's group-scoped identity. RequestedModel keeps the original spelling,
+// including a composite key's prefix, so diagnostics retain client evidence
+// without assigning every prefixed failure to a separate nonexistent model.
+// Requests rejected before planning retain their captured client model instead.
 func buildBaseOpsErrorLogInput(c *gin.Context, access OpsObservationAccess, forceStream bool) *opscore.OpsInsertErrorLogInput {
 	apiKey := access.key(c)
 	platform := resolveOpsPlatform(apiKey, selectedOpsPlatform(c))
-	modelName := GetOpsModel(c)
+	requestedModel := GetOpsModel(c)
+	modelName := requestedModel
+	if c != nil && c.Request != nil {
+		if plan, exists := requeststate.RoutePlanFromContext(c.Request.Context()); exists {
+			if routedModel := strings.TrimSpace(plan.Models().RequestedModel); routedModel != "" {
+				modelName = routedModel
+			}
+		}
+	}
 	stream := true
 	if !forceStream {
 		stream = GetOpsStream(c)
@@ -843,7 +859,7 @@ func buildBaseOpsErrorLogInput(c *gin.Context, access OpsObservationAccess, forc
 		ProviderID:       providerID,
 		Platform:         platform,
 		Model:            modelName,
-		RequestedModel:   modelName,
+		RequestedModel:   requestedModel,
 		RequestPath:      requestPath,
 		Stream:           stream,
 		InboundEndpoint:  GetInboundEndpoint(c),

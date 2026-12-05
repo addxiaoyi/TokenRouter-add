@@ -13,6 +13,7 @@ import (
 	wshttp "github.com/TokenFlux/TokenRouter/internal/gateway/ws/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/idempotency"
 	identityhttp "github.com/TokenFlux/TokenRouter/internal/identity/httpapi"
+	mcphttp "github.com/TokenFlux/TokenRouter/internal/mcp/httpapi"
 	qualityhttp "github.com/TokenFlux/TokenRouter/internal/modelquality/httpapi"
 	notificationhttp "github.com/TokenFlux/TokenRouter/internal/notification/httpapi"
 	opshttp "github.com/TokenFlux/TokenRouter/internal/ops/httpapi"
@@ -177,6 +178,7 @@ func provideUserRouteMount(
 		// Audit user mutations, including TOTP changes, step-up verification, and password changes.
 		authenticated.Use(security.Audit)
 		identityhttp.RegisterUserRoutes(authenticated, eUser, eTotp, ePasskey)
+		mcphttp.RegisterExternalRoutes(authenticated, security.Panel.Heavy())
 		promotionhttp.RegisterUserRoutes(authenticated, eUserPromotion)
 		apikeyhttp.RegisterUserRoutes(authenticated, eAPIKey)
 		routinghttp.RegisterUserMarketplaceRoutes(authenticated, eModelMarketplace)

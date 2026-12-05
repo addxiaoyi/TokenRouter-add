@@ -6,7 +6,7 @@
 
 ## 数据口径
 
-1. 数据来自 `Host.Catalog.Models` 返回的公开模型目录。独享分组再次过滤，按目录顺序最多展示 12 个公开分组。
+1. 数据来自 `Host.Catalog.Models` 返回的公开模型目录。独享分组再次过滤，按目录顺序展示全部公开分组。预览区可滚动查看长图，下载与发送使用完整 PNG。
 2. 窗口成功率直接使用分组的 `availability.availability_rate`。缺失值显示“暂无数据”和灰色色块，`0` 则表示有观测但全部失败。插件不会从请求数量补算缺失比例。
 3. 每行色块保留宿主顺序，最多展示最近 48 个时间桶。图中分别标明完整观测窗口、时间桶粒度和首尾标签，`days` 字段按时间桶处理。
 4. 最近实测时间来自 `last_checked_at`；目录采集时间仅表示目录读取时间。公开目录未提供延迟、TTFT、缓存命中率时，图片只显示已提供的指标。
@@ -22,14 +22,14 @@
 
 - `title`：图片标题，默认 `Helstare`。
 - `timezone`：图片时区，默认 `Asia/Shanghai`。
-- `channel`：选择 `telegram` 或 `qq`，只使用所选平台的凭据和目标。
+- `channel`：选择定时播报使用的 `telegram` 或 `qq`。管理页手动发送可独立选择平台。
 - `bot_token`：Telegram Bot Token，使用宿主加密的 secret 字段。
 - `chat_id`：目标群 ID 或 `@频道名`，机器人须具备该位置的发图权限。
 - `qq_app_id`、`qq_app_secret`、`qq_group_openid`：使用 QQ 开放平台群机器人应用；AppSecret 由宿主加密保存，群目标填写机器人提供的 `group_openid`，普通 QQ 群号和 OneBot 配置不适用。
 - `interval_minutes`：定时播报间隔，默认 60 分钟，范围 5 至 1440 分钟。
 - `enabled`：定时播报开关，默认关闭。
 
-在配置中选择 Telegram 或 QQ 后填写对应平台的凭据和目标。QQ 机器人须在 QQ 开放平台启用群聊能力并获准向目标群发送消息。打开管理员侧“渠道状态播报”，先刷新预览，再确认页面显示的平台和目标后发送。若配置在确认后发生变更，刷新预览并重新确认。手动发送与定时开关分开；定时播报默认关闭。
+管理页同时显示 Telegram 和 QQ 的配置状态。选择手动发送平台后，可点击“配置 Telegram”或“配置 QQ 机器人”直达宿主配置页，填写对应平台的凭据和目标。QQ 机器人须在 QQ 开放平台启用群聊能力并获准向目标群发送消息。保存后返回管理页刷新预览，再确认平台和目标后发送。若目标在确认后发生变更，刷新预览并重新确认。手动选择平台保留定时播报的原有配置；定时播报默认关闭。
 
 Telegram 通过 Bot API 的 `sendPhoto` 发布图片。QQ 通过官方群机器人 API 获取访问令牌、上传 PNG，再发送富媒体消息；QQ 群目标必须使用 `group_openid`，不能填写普通群号，也不兼容 OneBot 协议。QQ 图片上传和群消息权限由 QQ 开放平台应用决定。
 
@@ -58,7 +58,7 @@ cp plugin.json icon.svg dist/
 mkdir -p dist/fonts
 cp fonts/OFL.txt dist/fonts/
 chmod 755 dist/bin/plugin
-tar -czf helstare.channels-0.1.0-linux-amd64.tar.gz -C dist plugin.json icon.svg bin frontend fonts
+tar -czf helstare.channels-0.1.1-linux-amd64.tar.gz -C dist plugin.json icon.svg bin frontend fonts
 ```
 
 离线渲染使用相同的 PNG 实现，输入必须是公开目录的完整成功 envelope：

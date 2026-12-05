@@ -28,7 +28,7 @@ import (
 // routing eligibility. Unknown ratios remain gray even when other buckets have
 // observations. A failed catalog refresh adds a prominent saved-data banner and
 // retains the report's original collection timestamp. The same renderer produces
-// administrator previews, offline exports, and Telegram attachments, so their
+// administrator previews, offline exports, and channel attachments, so their
 // labels and observation semantics stay identical.
 
 const (
