@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { readFreewatchPerformance, type FreewatchPerformance } from '@/api/freewatch'
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useHost } from '@/pluginHost/context'
@@ -15,11 +16,16 @@ import { useHost } from '@/pluginHost/context'
 // window. Their equal widths represent individual requests, rather than elapsed
 // time, and the caption states the limited history size. One mounted page owns
 // polling and cancellation; failed refreshes retain observations with a visible
-// warning, while unmount aborts the request and releases its timer.
+// warning, while unmount aborts the request and releases its timer. Performance
+// reads use original gateway usage and join only matching probe timestamps and
+// durations. Client throughput includes waiting, observed delivery covers output
+// arrivals, and upstream generation speed remains unavailable without its timing.
+// Hidden documents release the polling timer. Returning to a visible document
+// ages retained observations by actual elapsed time and requests a fresh overview.
 
-/** Probe describes one recorded request and its observed completion time. */
+/** Probe describes one recorded request, its start time, and outcome. */
 interface Probe {
-  ts: number // Unix completion seconds.
+  ts: number // Unix probe start seconds.
   ok: boolean // Observed request success.
   ms: number // Request duration milliseconds.
 }
@@ -29,10 +35,9 @@ interface WatchedModel {
   model: string // Gateway model identifier.
   kind: string // Chat or image probe.
   status: 'up' | 'down' | 'unknown' // Latest stored probe classification.
-  last_ts: number // Latest probe Unix seconds.
+  last_ts: number // Latest probe start seconds.
   latency_ms: number // Latest request duration milliseconds.
   ttft_ms: number // First token delay milliseconds.
-  tps: number // Output tokens per second.
   ok_24h: number // Successful daily probe count.
   total_24h: number // All daily probe attempts.
   last_error: string // Latest request failure description.
@@ -59,9 +64,14 @@ const { t, locale } = useI18n()
 const overview = shallowRef<Overview | null>(null)
 const loading = ref(false)
 const failed = ref(false)
+const performanceFailed = ref(false)
+const performance = shallowRef<FreewatchPerformance[]>([])
 const now = ref(Date.now() / 1000)
 const request = new AbortController()
 let poll: ReturnType<typeof setInterval> | undefined
+// This local anchor advances the server-derived clock across suspended polling,
+// keeping retained observations correctly aged when a resumed refresh fails.
+let clockObservedAt = Date.now()
 const DAY_SECONDS = 86400
 const POLL_MS = 60000
 const cards = computed(() =>
@@ -80,6 +90,12 @@ const cards = computed(() =>
     return {
       ...model,
       state,
+      performance: performance.value.find(
+        (sample) =>
+          sample.model === model.model &&
+          sample.probe_ts === model.last_ts &&
+          sample.probe_duration_ms === model.latency_ms,
+      ),
       recent: model.history.filter(
         (probe) => probe.ts > now.value - DAY_SECONDS && probe.ts <= now.value,
       ),
@@ -136,10 +152,21 @@ async function refresh(): Promise<void> {
   if (loading.value || request.signal.aborted) return
   loading.value = true
   try {
-    const snapshot = await host.request<Overview>('GET', '/overview', { signal: request.signal })
+    // Preserve model status when the separate usage lookup fails; its warning
+    // distinguishes unavailable speed measurements from failed synthetic requests.
+    const [snapshot, measurements] = await Promise.all([
+      host.request<Overview>('GET', '/overview', { signal: request.signal }),
+      readFreewatchPerformance(request.signal).then(
+        (samples) => ({ samples, failed: false }),
+        () => ({ samples: [], failed: true }),
+      ),
+    ])
     if (request.signal.aborted) return
     overview.value = snapshot
+    performance.value = measurements.samples
+    performanceFailed.value = measurements.failed
     now.value = snapshot.generated_at
+    clockObservedAt = Date.now()
     failed.value = false
   } catch {
     if (!request.signal.aborted) failed.value = true
@@ -148,18 +175,43 @@ async function refresh(): Promise<void> {
   }
 }
 
-onMounted(() => {
+/** advanceClock ages retained observations by elapsed browser time since synchronization. */
+function advanceClock(): void {
+  const current = Date.now()
+  // Browser milliseconds become seconds to match the plugin's observation timestamps.
+  now.value += (current - clockObservedAt) / 1000
+  clockObservedAt = current
+}
+
+/** syncPolling keeps automatic reads scoped to a visible mounted document.
+ * Visibility changes release the previous interval before starting a new one.
+ * Returning immediately advances observation age and refreshes; an active read
+ * retains publication ownership through refresh's existing concurrency guard.
+ */
+function syncPolling(): void {
+  // Clear the previous timer before checking visibility so hidden documents
+  // stop polling and repeated visibility notifications cannot accumulate intervals.
+  clearInterval(poll)
+  poll = undefined
+  if (document.visibilityState !== 'visible') return
+  advanceClock()
   void refresh()
   poll = setInterval(() => {
-    now.value += POLL_MS / 1000
+    advanceClock()
     void refresh()
   }, POLL_MS)
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', syncPolling)
+  syncPolling()
 })
 onBeforeUnmount(() => {
   // Abort publication before releasing the timer, since an in-flight response can
   // otherwise update observations after the plugin mount has left the current route.
   request.abort()
   clearInterval(poll)
+  document.removeEventListener('visibilitychange', syncPolling)
 })
 </script>
 
@@ -214,6 +266,10 @@ onBeforeUnmount(() => {
         {{ t('freewatch.collectionError') }} {{ collectionError }}
       </p>
       <p v-if="counts.waiting" class="freewatch-note">{{ t('freewatch.freshnessHint') }}</p>
+      <p class="freewatch-note">{{ t('freewatch.speedHint') }}</p>
+      <p v-if="performanceFailed" class="freewatch-alert" role="status">
+        {{ t('freewatch.performanceFailed') }}
+      </p>
       <p v-if="!cards.length" class="freewatch-empty">{{ t('freewatch.empty') }}</p>
       <div class="freewatch-grid">
         <article
@@ -244,14 +300,26 @@ onBeforeUnmount(() => {
               }}</dd></div
             >
             <div v-if="model.kind === 'chat'"
-              ><dt>TPS</dt
+              ><dt>{{ t('freewatch.requestThroughput') }}</dt
               ><dd>{{
-                model.state === 'up' && model.tps > 0
-                  ? `${model.tps.toFixed(1)} t/s`
+                model.state === 'up' && model.performance?.request_tps != null
+                  ? `${model.performance.request_tps.toFixed(1)} t/s`
                   : t('freewatch.noMeasurement')
               }}</dd></div
             >
           </dl>
+          <p v-if="model.kind === 'chat' && model.state === 'up'" class="freewatch-note">
+            {{
+              t(
+                `freewatch.${model.performance?.mode === 'unknown' ? 'outputUnknown' : (model.performance?.mode ?? 'unmeasured')}`,
+              )
+            }}
+            <template v-if="model.performance?.delivery_tps != null">
+              · {{ t('freewatch.deliverySpeed') }}
+              {{ model.performance.delivery_tps.toFixed(1) }} t/s
+            </template>
+            · {{ t('freewatch.generationUnavailable') }}
+          </p>
           <div class="freewatch-availability">
             <div
               ><span>{{ t('freewatch.availability') }}</span
@@ -323,7 +391,7 @@ onBeforeUnmount(() => {
   gap: 1rem;
 }
 .freewatch-heading {
-  align-items: flex-start;
+  align-items: flex-end;
 }
 .freewatch-heading .btn {
   flex-shrink: 0;
@@ -486,6 +554,10 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 @media (max-width: 639px) {
+  .freewatch-heading {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .freewatch-summary,
   .freewatch-model {
     padding: 1rem;

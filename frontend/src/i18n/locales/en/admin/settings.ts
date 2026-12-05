@@ -910,7 +910,7 @@ export default {
       siteNameHint: 'Displayed in emails and page titles',
       siteSubtitle: 'Site Subtitle',
       siteSubtitlePlaceholder: 'Subscription to API Conversion Platform',
-      siteSubtitleHint: 'Displayed on login and register pages',
+      siteSubtitleHint: 'Used for the homepage introduction',
       siteCopyTitle: 'Site Copy',
       siteCopyDescription: 'Configure localized site name, site title, and site subtitle.',
       siteNameZh: 'Site Name (Chinese)',

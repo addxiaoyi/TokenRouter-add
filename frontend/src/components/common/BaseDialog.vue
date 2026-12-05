@@ -30,7 +30,10 @@
                 <h3 :id="dialogId" class="modal-title min-w-0 break-words">
                   {{ title }}
                 </h3>
-                <p v-if="subtitle" class="mt-0.5 truncate text-xs text-gray-500 dark:text-dark-400">
+                <p
+                  v-if="subtitle"
+                  class="mt-0.5 truncate text-[13px] text-gray-600 dark:text-dark-300"
+                >
                   {{ subtitle }}
                 </p>
               </div>
@@ -38,7 +41,7 @@
             <slot name="header-actions"></slot>
             <button
               @click="emit('close')"
-              class="-mr-2 rounded-control p-2 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/10 focus-visible:ring-offset-2 dark:text-dark-500 dark:hover:bg-dark-700 dark:hover:text-dark-300 dark:focus-visible:ring-primary-500/30 dark:focus-visible:ring-offset-dark-900"
+              class="-mr-2 rounded-control p-2 text-gray-500 transition-colors hover:bg-black/[0.05] hover:text-gray-950 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 focus-visible:ring-offset-2 dark:text-dark-300 dark:hover:bg-white/[0.08] dark:hover:text-white dark:focus-visible:ring-primary-400/50 dark:focus-visible:ring-offset-dark-900"
               aria-label="Close modal"
             >
               <Icon name="x" size="sm" />

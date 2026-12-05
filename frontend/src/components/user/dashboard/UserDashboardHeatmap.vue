@@ -1,9 +1,13 @@
 <template>
-  <div ref="cardRef" class="relative py-2" :aria-busy="loading">
+  <div
+    ref="cardRef"
+    class="relative border-t border-black/[0.1] pt-6 dark:border-white/[0.12]"
+    :aria-busy="loading"
+  >
     <!-- Date-shaped placeholders retain the responsive grid while its first request is pending. -->
 
-    <div class="mb-4 flex items-center justify-between gap-2">
-      <h3 class="text-sm font-semibold text-[#141413] dark:text-[#f5f4ed]">
+    <div class="mb-5 flex items-center justify-between gap-2">
+      <h3 class="font-sans text-sm font-medium tracking-[0.02em] text-[color:var(--tr-color-text)]">
         {{ t('dashboard.activityHeatmap') }}
       </h3>
       <!-- Token-volume intensity legend. -->

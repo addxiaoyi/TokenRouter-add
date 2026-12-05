@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitoringGroup } from '@/api/monitoring'
 import { formatCompactNumber } from '@/utils/format'
-import { monitoringBuckets, monitoringStatus } from '@/utils/monitoring'
+import { monitoringBuckets, monitoringRateStatus, monitoringStatus } from '@/utils/monitoring'
 
 // GroupMonitorCard.vue presents routing metadata beside measured group performance.
 // The caller supplies an authorized group and optional aggregate observations;
@@ -104,7 +104,7 @@ function bucketTitle(time: number, rate: number | null): string {
   >
     <div class="group-monitor-heading">
       <span class="group-monitor-name" :title="name">{{ name }}</span>
-      <span v-if="multiplier != null" class="shrink-0 text-xs text-gray-500"
+      <span v-if="multiplier != null" class="shrink-0 text-xs text-gray-500 dark:text-dark-300"
         >×{{ multiplier }}</span
       >
       <span v-if="!compact" class="group-monitor-status" :data-status="status"
@@ -132,8 +132,8 @@ function bucketTitle(time: number, rate: number | null): string {
     <div v-if="!compact" class="group-monitor-availability">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div class="text-left"
-          ><p class="text-xs text-gray-500">{{ t('monitoring.availability') }}</p
-          ><p class="mt-1 text-xs text-gray-500">{{
+          ><p class="text-xs text-gray-500 dark:text-dark-300">{{ t('monitoring.availability') }}</p
+          ><p class="mt-1 text-xs text-gray-500 dark:text-dark-300">{{
             requestCount
               ? t('monitoring.successfulRequests', {
                   success: (stats?.success ?? 0).toLocaleString(),
@@ -166,21 +166,13 @@ function bucketTitle(time: number, rate: number | null): string {
         <span
           v-for="(bucket, index) in history"
           :key="index"
-          :data-state="
-            bucket.rate == null
-              ? 'empty'
-              : bucket.rate >= 0.99
-                ? 'healthy'
-                : bucket.rate >= 0.95
-                  ? 'degraded'
-                  : 'incident'
-          "
+          :data-state="bucket.rate == null ? 'empty' : monitoringRateStatus(bucket.rate * 100)"
           :style="{ '--bar-height': `${bucket.rate == null ? 16 : 25 + bucket.rate * 75}%` }"
           :title="bucketTitle(bucket.time, bucket.rate)"
         />
       </div>
     </div>
-    <div v-if="!compact" class="mt-1 flex justify-between text-xs text-gray-400"
+    <div v-if="!compact" class="mt-1 flex justify-between text-xs text-gray-400 dark:text-dark-400"
       ><span>{{ t('monitoring.past') }}</span
       ><span>{{ t('monitoring.now') }}</span></div
     >
@@ -264,7 +256,7 @@ function bucketTitle(time: number, rate: number | null): string {
   @apply text-red-600 dark:text-red-400;
 }
 [data-status='idle'] {
-  @apply text-gray-500 dark:text-gray-400;
+  @apply text-gray-500 dark:text-dark-400;
 }
 .group-monitor-timings {
   @apply mt-4 grid grid-cols-3 gap-2;

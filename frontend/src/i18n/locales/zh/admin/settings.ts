@@ -853,7 +853,7 @@ export default {
       siteNameHint: '显示在邮件和页面标题中',
       siteNamePlaceholder: 'TokenRouter',
       siteSubtitle: '站点副标题',
-      siteSubtitleHint: '显示在登录和注册页面',
+      siteSubtitleHint: '用于首页介绍',
       siteSubtitlePlaceholder: '订阅转 API 转换平台',
       siteCopyTitle: '站点文案',
       siteCopyDescription: '配置站点名称、站点标题和站点副标题的中英文内容',

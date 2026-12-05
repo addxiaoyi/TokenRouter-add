@@ -229,9 +229,6 @@ export default {
   // Auth
   auth: {
     heroTitle: '一个入口，连接主流 AI',
-    gatewayBadge: '统一 AI 网关',
-    lanePrimary: '主路由',
-    laneStandby: '备用',
     welcomeBack: '欢迎回来',
     signInToAccount: '登录您的账户以继续',
     signIn: '登录',

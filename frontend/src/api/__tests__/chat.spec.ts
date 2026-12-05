@@ -21,6 +21,57 @@ function response(text: string): Response {
 }
 
 describe('gateway chat streaming', () => {
+  // Interleaved tool calls arrive with split argument JSON across separate SSE events.
+  // The parser preserves each index and returns complete calls for the continuation owner.
+  it('assembles interleaved tool call fragments without mixing arguments', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          response(
+            [
+              'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call-a","type":"function","function":{"name":"docs_search","arguments":"{\\\"query\\\":"}},{"index":1,"id":"call-b","type":"function","function":{"name":"repo_read","arguments":"{\\\"repo\\\":"}}]}}]}',
+              'data: {"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"arguments":"\\\"test/repo\\\"}"}},{"index":0,"function":{"arguments":"\\\"streaming\\\"}"}}]},"finish_reason":"tool_calls"}]}',
+              'data: [DONE]',
+              '',
+            ].join('\n\n'),
+          ),
+        ),
+    )
+    const turn = await streamChat('fixture', 'model', [], new AbortController().signal, vi.fn())
+    expect(turn.toolCalls).toEqual([
+      {
+        id: 'call-a',
+        type: 'function',
+        function: { name: 'docs_search', arguments: '{"query":"streaming"}' },
+      },
+      {
+        id: 'call-b',
+        type: 'function',
+        function: { name: 'repo_read', arguments: '{"repo":"test/repo"}' },
+      },
+    ])
+  })
+
+  // A malformed stream finishes a tool call without its provider-issued identifier.
+  // The parser rejects that incomplete identity before a workspace can execute it.
+  it('rejects incomplete tool identities', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          response(
+            'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"docs_search","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n',
+          ),
+        ),
+    )
+    await expect(
+      streamChat('fixture', 'model', [], new AbortController().signal, vi.fn()),
+    ).rejects.toThrow('Incomplete chat tool call')
+  })
+
   // Multibyte content and event delimiters cross arbitrary network chunk boundaries.
   // The parser preserves output, reasoning, and usage while excluding local metadata.
   it('preserves split Unicode, reasoning and usage', async () => {

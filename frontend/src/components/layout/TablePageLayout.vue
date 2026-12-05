@@ -12,7 +12,7 @@
 
     <!-- The table owns the scrollable content area. -->
     <div class="layout-section-scrollable">
-      <div class="card table-scroll-container">
+      <div class="table-scroll-container" :class="{ 'table-ledger': !isMobile }">
         <slot name="table" />
         <!--
           Desktop pagination stays inside the card frame while the table body scrolls
@@ -91,12 +91,11 @@ onUnmounted(() => {
 }
 
 /*
- * The card holds a flexible scroll area and a fixed pagination footer within one
- * clipped frame on desktop, adapting surface tones across Terracotta, Pearl, and Indigo.
+ * The desktop container pairs with the shared `.table-ledger` translucent folio surface to
+ * hold a flexible scroll area and fixed pagination footer without heavy side box walls.
  */
 .table-scroll-container {
-  @apply flex h-full flex-col overflow-hidden rounded-surface border border-black/[0.08] shadow-card dark:border-white/[0.08];
-  background-color: color-mix(in srgb, var(--tr-color-surface) 92%, transparent);
+  @apply flex h-full flex-col overflow-hidden;
 }
 
 .table-scroll-container :deep(.table-wrapper) {
@@ -128,18 +127,22 @@ onUnmounted(() => {
 
 .table-scroll-container :deep(th) {
   /*
-   * Header density matches DataTable and the shared table class, leaving more
-   * vertical room for data rows in the card.
+   * Sentence-case table headings keep column metadata calm and immediately scannable
+   * over the open ledger without wide-tracked all-caps noise.
    */
-  @apply border-b border-black/[0.08] px-4 py-2.5 text-left text-xs font-medium tracking-wider text-gray-600 dark:border-white/[0.07] dark:text-dark-300;
+  @apply border-b border-black/[0.08] px-4 py-3 text-left font-sans text-[13px] font-medium tracking-[0.01em] text-gray-600 dark:border-white/[0.08] dark:text-dark-300;
 }
 
 .table-scroll-container :deep(td) {
-  @apply border-b border-black/[0.05] px-4 py-3 text-sm tabular-nums text-gray-950 dark:border-white/[0.055] dark:text-dark-50;
+  @apply border-b border-black/[0.055] px-4 py-3.5 text-sm tabular-nums text-gray-950 dark:border-white/[0.055] dark:text-dark-50;
 }
 
 .table-scroll-container :deep(tbody tr) {
-  @apply transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.035];
+  @apply transition-[background-color,box-shadow] duration-fast hover:bg-white/70 dark:hover:bg-white/[0.045];
+}
+
+.table-scroll-container :deep(tbody tr:hover) {
+  box-shadow: inset 2.5px 0 0 rgb(var(--color-primary-500));
 }
 
 /*
@@ -179,7 +182,7 @@ onUnmounted(() => {
 }
 
 .table-page-layout.mobile-mode .table-scroll-container {
-  @apply h-auto overflow-visible border-none shadow-none bg-transparent;
+  @apply h-auto overflow-visible border-none bg-transparent shadow-none;
 }
 
 .table-page-layout.mobile-mode .layout-section-scrollable {

@@ -707,11 +707,12 @@ onMounted(() => {
 }
 
 .settings-tabs-shell {
-  @apply -mx-1 rounded-full border border-gray-200 bg-white p-1.5 dark:border-dark-600/70 dark:bg-dark-900;
+  @apply -mx-1 rounded-full border border-black/[0.08] p-1.5 backdrop-blur-xl dark:border-white/[0.10];
+  background-color: color-mix(in srgb, var(--tr-color-surface) 82%, transparent);
   /* The inset edge and lower shadow separate the floating tab shell from scrolling cards. */
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.9) inset,
-    0 10px 24px -16px rgb(15 23 42 / 0.28);
+    0 1px 0 rgb(255 255 255 / 0.75) inset,
+    0 10px 24px -16px rgb(20 20 19 / 0.22);
 }
 
 /* Gateway navigation stacks two rows inside the dialog-radius shell. */
@@ -755,7 +756,11 @@ onMounted(() => {
 .settings-tab::before {
   @apply absolute inset-0 -z-10 rounded-full opacity-0 transition-opacity duration-normal;
   content: '';
-  background: linear-gradient(135deg, rgb(248 250 252 / 0.95), rgb(241 245 249 / 0.8));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--tr-color-surface) 95%, transparent),
+    color-mix(in srgb, var(--table-header-bg) 80%, transparent)
+  );
 }
 
 .settings-tab:hover::before,

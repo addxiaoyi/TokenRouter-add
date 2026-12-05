@@ -1,5 +1,8 @@
 <template>
-  <article class="card subscription-plan-card" :class="{ 'subscription-plan-current': isRenewal }">
+  <article
+    class="card card-hover subscription-plan-card"
+    :class="{ 'subscription-plan-current': isRenewal }"
+  >
     <div class="subscription-plan-heading">
       <h3 :title="plan.name" class="subscription-plan-title">{{ plan.name }}</h3>
       <span v-if="isRenewal" class="subscription-plan-badge inline-flex items-center gap-1">
@@ -31,7 +34,10 @@
 
     <button
       type="button"
-      :class="['btn subscription-plan-action', isRenewal ? 'btn-secondary' : 'btn-primary']"
+      :class="[
+        'btn subscription-plan-action rounded-full',
+        isRenewal ? 'btn-secondary' : 'btn-primary',
+      ]"
       @click="emit('select', plan)"
     >
       {{ isRenewal ? t('payment.renewNow') : t('payment.subscribeNow') }}
@@ -45,16 +51,16 @@
         {{ plan.description }}
       </p>
 
-      <!-- Quota blocks show configured periods; plans with no positive limits display the unlimited state. -->
-      <dl v-if="quotaItems.length > 0" :class="['grid gap-2', quotaGridClass]">
+      <!-- Quota ledgers use hairline top rules and classical serif figures instead of boxed tiles. -->
+      <dl v-if="quotaItems.length > 0" :class="['grid gap-4', quotaGridClass]">
         <div
           v-for="item in quotaItems"
           :key="item.key"
-          class="min-w-0 rounded-control bg-gray-50 px-3 py-2 dark:bg-dark-950"
+          class="min-w-0 border-t border-black/[0.07] pt-2.5 dark:border-white/[0.08]"
         >
           <dt class="truncate text-xs text-gray-500 dark:text-dark-400">{{ item.label }}</dt>
           <dd
-            class="mt-1 truncate text-sm font-semibold tabular-nums text-gray-900 dark:text-dark-50"
+            class="mt-1 truncate font-serif text-lg font-normal tabular-nums text-[color:var(--tr-color-text)]"
           >
             {{ item.value }}
           </dd>
@@ -62,12 +68,16 @@
       </dl>
       <div
         v-else
-        class="flex items-center gap-3 rounded-control bg-gray-50 px-3 py-2 dark:bg-dark-950"
+        class="flex items-center gap-3.5 border-t border-black/[0.07] pt-3 dark:border-white/[0.08]"
       >
-        <span class="text-xl leading-none text-primary-500" aria-hidden="true">∞</span>
+        <span
+          class="font-serif text-3xl font-light leading-none text-[color:var(--tr-color-text)]"
+          aria-hidden="true"
+          >∞</span
+        >
         <div class="min-w-0">
           <p class="text-xs text-gray-500 dark:text-dark-400">{{ t('payment.planCard.quota') }}</p>
-          <p class="text-sm font-semibold text-gray-900 dark:text-dark-50">
+          <p class="text-sm font-medium text-[color:var(--tr-color-text)]">
             {{ t('payment.planCard.unlimited') }}
           </p>
         </div>

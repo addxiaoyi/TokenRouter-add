@@ -16,7 +16,7 @@
           :role="toast.type === 'error' ? 'alert' : 'status'"
           data-testid="toast"
           :data-toast-type="toast.type"
-          class="pointer-events-auto flex w-full items-start gap-3 rounded-surface border border-[#e8e6dc] bg-[#faf9f5]/95 py-3 pl-4 pr-2.5 shadow-lg shadow-black/[0.06] backdrop-blur-xl dark:border-white/[0.10] dark:bg-[#1c1c1a]/95 dark:shadow-black/50"
+          class="pointer-events-auto flex w-full items-start gap-3 rounded-surface border border-[color:var(--tr-color-border)] bg-[color:color-mix(in_srgb,var(--tr-color-surface)_95%,transparent)] py-3 pl-4 pr-2.5 shadow-lg shadow-black/[0.06] backdrop-blur-xl dark:border-white/[0.10] dark:shadow-black/50"
         >
           <Icon
             :name="getToastIconName(toast.type)"
@@ -30,7 +30,7 @@
           <div class="min-w-0 flex-1">
             <p
               v-if="toast.title"
-              class="text-sm font-medium leading-5 text-[#141413] dark:text-[#f5f4ed]"
+              class="text-sm font-medium leading-5 text-[color:var(--tr-color-text)]"
             >
               {{ toast.title }}
             </p>
@@ -38,8 +38,8 @@
               :class="[
                 'break-words text-sm leading-5',
                 toast.title
-                  ? 'mt-0.5 text-[#5e5d59] dark:text-[#b0aea5]'
-                  : 'text-[#141413] dark:text-[#f5f4ed]',
+                  ? 'mt-0.5 text-[color:var(--tr-color-text-muted)]'
+                  : 'text-[color:var(--tr-color-text)]',
               ]"
             >
               {{ toast.message }}
@@ -48,7 +48,7 @@
 
           <button
             type="button"
-            class="-my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-compact text-[#5e5d59] transition-colors hover:bg-[#e8e6dc]/70 hover:text-[#141413] dark:text-[#b0aea5] dark:hover:bg-white/[0.08] dark:hover:text-white"
+            class="-my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-compact text-[color:var(--tr-color-text-muted)] transition-colors hover:bg-black/[0.05] hover:text-[color:var(--tr-color-text)] dark:hover:bg-white/[0.08]"
             :aria-label="t('common.close')"
             @click="removeToast(toast.id)"
           >

@@ -1,16 +1,28 @@
 <template>
   <AppLayout>
     <TablePageLayout>
-      <!-- Place filters directly in the shared list toolbar so its spacing matches neighboring list pages. -->
+      <!-- Swiss statement masthead pairs a serif order count tally with status filtering and quick recharge. -->
       <template #filters>
-        <div class="flex flex-wrap items-center gap-2">
-          <Select
-            v-model="currentFilter"
-            :options="statusFilters"
-            class="w-36"
-            @change="fetchOrders"
-          />
-          <div class="flex flex-1 items-center justify-end gap-2">
+        <div
+          class="flex flex-wrap items-end justify-between gap-4 border-b border-black/[0.08] pb-4 dark:border-white/[0.08]"
+        >
+          <div class="flex items-baseline gap-2.5">
+            <span
+              class="font-serif text-3xl font-light leading-none tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)]"
+            >
+              {{ pagination.total }}
+            </span>
+            <span class="text-[13px] text-gray-500 dark:text-dark-400">
+              {{ t('common.total') }}
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <Select
+              v-model="currentFilter"
+              :options="statusFilters"
+              class="w-40"
+              @change="fetchOrders"
+            />
             <button
               @click="fetchOrders"
               :disabled="loading"
@@ -84,18 +96,21 @@
       @close="closeOrderDetails"
     >
       <div v-if="detailTarget" class="space-y-4">
-        <dl class="space-y-2 rounded-surface bg-gray-50 p-4 text-sm dark:bg-dark-800">
-          <div class="flex flex-wrap justify-between gap-2">
-            <dt class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderNo') }}</dt>
-            <dd class="break-all font-mono text-gray-900 dark:text-white">{{
+        <dl
+          class="space-y-2.5 rounded-control border border-black/[0.08] bg-white/50 p-4 text-sm dark:border-white/[0.08] dark:bg-white/[0.03]"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <dt class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.orderNo') }}</dt>
+            <dd class="break-all font-mono text-[color:var(--tr-color-text)]">{{
               detailTarget.out_trade_no
             }}</dd>
           </div>
-          <div class="flex flex-wrap justify-between gap-2">
-            <dt class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.payAmount') }}</dt>
-            <dd class="text-gray-900 dark:text-white">{{
-              formatGatewayAmount(detailTarget.pay_amount, detailTarget.currency)
-            }}</dd>
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <dt class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.payAmount') }}</dt>
+            <dd
+              class="font-serif text-lg font-normal tabular-nums text-[color:var(--tr-color-text)]"
+              >{{ formatGatewayAmount(detailTarget.pay_amount, detailTarget.currency) }}</dd
+            >
           </div>
         </dl>
         <TaxInvoicePanel :key="detailTarget.id" :order-id="detailTarget.id" />
@@ -134,16 +149,19 @@
       @close="refundTarget = null"
     >
       <div v-if="refundTarget" class="space-y-4">
-        <div class="rounded-surface bg-gray-50 p-4 dark:bg-dark-800">
-          <div class="flex justify-between text-sm">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.orderId') }}</span>
-            <span class="font-mono text-gray-900 dark:text-white">#{{ refundTarget.id }}</span>
+        <div
+          class="rounded-control border border-black/[0.08] bg-white/50 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]"
+        >
+          <div class="flex items-baseline justify-between text-sm">
+            <span class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.orderId') }}</span>
+            <span class="font-mono text-[color:var(--tr-color-text)]">#{{ refundTarget.id }}</span>
           </div>
-          <div class="mt-2 flex justify-between text-sm">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('payment.orders.amount') }}</span>
-            <span class="text-gray-900 dark:text-white">{{
-              formatOrderAmount(refundTarget.amount, refundTarget)
-            }}</span>
+          <div class="mt-2 flex items-baseline justify-between text-sm">
+            <span class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.amount') }}</span>
+            <span
+              class="font-serif text-lg font-normal tabular-nums text-[color:var(--tr-color-text)]"
+              >{{ formatOrderAmount(refundTarget.amount, refundTarget) }}</span
+            >
           </div>
         </div>
         <div>

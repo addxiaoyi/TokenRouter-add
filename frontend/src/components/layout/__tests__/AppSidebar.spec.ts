@@ -20,8 +20,9 @@ import {
 import AppSidebar from '../AppSidebar.vue'
 import type { PluginUI } from '@/api/plugins.types'
 
-// AppSidebar.spec.ts exercises navigation visibility, width selection, and
-// scroll restoration using mounted sidebar instances. Styles and the parent
+// AppSidebar.spec.ts exercises navigation visibility, width selection, scroll
+// restoration, and the hover and keyboard overlay using mounted sidebar instances.
+// Styles and the parent
 // layout are checked through parsed rules and template elements because jsdom
 // does not compile Tailwind utilities or calculate responsive page geometry.
 
@@ -97,6 +98,77 @@ function mountSidebar() {
   })
 }
 
+describe('AppSidebar hover and focus overlay', () => {
+  // dispatchPointer fires a pointer boundary event with the given pointer type; jsdom
+  // lacks a full PointerEvent, so the type is attached to a plain event.
+  function dispatchPointer(element: Element, type: string, pointerType: string) {
+    const event = new Event(type)
+    Object.defineProperty(event, 'pointerType', { value: pointerType })
+    element.dispatchEvent(event)
+  }
+
+  // stubFocusVisible makes :focus-visible match, standing in for keyboard focus, because
+  // jsdom never sets the keyboard modality flag.
+  function stubFocusVisible(matches: boolean) {
+    const original = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+      this: Element,
+      selector: string,
+    ) {
+      if (selector === ':focus-visible') return matches
+      return original.call(this, selector)
+    })
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // A mouse rests on the pinned-collapsed rail and then leaves, while a touch tap enters
+  // the same rail. Only the mouse may float the overlay open, and leaving retracts it.
+  it('expands for mouse hover only and retracts when the mouse leaves', async () => {
+    state.collapsed = true
+    const wrapper = mountSidebar()
+    const aside = wrapper.get('aside')
+
+    dispatchPointer(aside.element, 'pointerenter', 'touch')
+    await nextTick()
+    expect(aside.classes()).not.toContain('sidebar-hover-expanded')
+
+    dispatchPointer(aside.element, 'pointerenter', 'mouse')
+    await nextTick()
+    expect(aside.classes()).toContain('sidebar-hover-expanded')
+
+    dispatchPointer(aside.element, 'pointerleave', 'mouse')
+    await nextTick()
+    expect(aside.classes()).not.toContain('sidebar-hover-expanded')
+  })
+
+  // A keyboard user tabs into the collapsed rail, then presses Escape; a click-focused
+  // control must not open the overlay at all.
+  it('expands for keyboard focus, ignores click focus, and retracts on Escape', async () => {
+    state.collapsed = true
+    const wrapper = mountSidebar()
+    const aside = wrapper.get('aside')
+    const control = aside.get('button').element
+
+    stubFocusVisible(false)
+    control.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    expect(aside.classes()).not.toContain('sidebar-hover-expanded')
+
+    vi.restoreAllMocks()
+    stubFocusVisible(true)
+    control.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    await nextTick()
+    expect(aside.classes()).toContain('sidebar-hover-expanded')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(aside.classes()).not.toContain('sidebar-hover-expanded')
+  })
+})
+
 describe('AppSidebar layout controls', () => {
   // Selecting a different administrator page can unmount the current sidebar before
   // its route watcher runs. The click must close shared mobile state immediately.
@@ -108,7 +180,8 @@ describe('AppSidebar layout controls', () => {
     expect(state.closeMobile).toHaveBeenCalledWith(false)
   })
   // Expanded and collapsed sidebars use shared width tokens while retaining their
-  // theme and collapse controls. The content column references matching margin
+  // theme and collapse controls; the collapse control clears hover overlays before
+  // toggling. The content column references matching margin
   // tokens so the two widths agree.
   it.each([false, true])('uses shared widths when collapsed=%s', (collapsed) => {
     state.collapsed = collapsed
@@ -125,7 +198,7 @@ describe('AppSidebar layout controls', () => {
       'var(--sidebar-w)',
     )
     expect(sidebar.elements.map((element) => directive(element, 'on', 'click'))).toEqual(
-      expect.arrayContaining(['toggleTheme', 'appStore.toggleSidebar()']),
+      expect.arrayContaining(['toggleTheme', 'handleCollapseToggle']),
     )
   })
 

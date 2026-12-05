@@ -43,13 +43,11 @@
       class="relative z-10 flex-1 w-full max-w-5xl mx-auto px-6 py-12"
     >
       <!-- Hero -->
-      <div class="text-center mb-12">
-        <h1
-          class="text-3xl sm:text-4xl font-bold tracking-tight mb-3 text-gray-900 dark:text-white"
-        >
+      <div class="mb-12 text-center">
+        <h1 class="page-title mb-3">
           {{ t('keyUsage.title') }}
         </h1>
-        <p class="text-gray-500 dark:text-dark-400 text-base max-w-md mx-auto">
+        <p class="mx-auto max-w-md text-base text-gray-600 dark:text-dark-300">
           {{ t('keyUsage.subtitle') }}
         </p>
       </div>

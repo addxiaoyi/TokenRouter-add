@@ -229,7 +229,7 @@ describe('ModelDistributionChart', () => {
     expect(options.plugins.tooltip.callbacks.label({ label: 'Others', dataIndex: 3 })).toBe(
       'Others: $10.00 (33.3%)',
     )
-    expect(chartData.datasets[0].backgroundColor[0]).toBe('#C46346')
+    expect(chartData.datasets[0].backgroundColor[0]).toBe('#C96442')
     expect(chartData.datasets[0].backgroundColor[3]).toBe('#9C968B')
     expect(chartData.datasets[0].backgroundColor[3]).not.toBe(
       chartData.datasets[0].backgroundColor[0],

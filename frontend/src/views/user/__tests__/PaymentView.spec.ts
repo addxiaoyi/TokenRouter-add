@@ -658,11 +658,9 @@ describe('PaymentView subscription confirmation amounts', () => {
       plan: { price: 128, currency: 'USD' },
     })
 
-    expect(
-      wrapper
-        .findAll('button.btn-wxpay')
-        .every((button) => button.attributes('disabled') !== undefined),
-    ).toBe(true)
+    const buttons = wrapper.findAll('[data-testid="checkout-summary"] button.btn-primary')
+    expect(buttons.length).toBeGreaterThan(0)
+    expect(buttons.every((button) => button.attributes('disabled') !== undefined)).toBe(true)
     expect(wrapper.text()).toContain('payment.errors.SUBSCRIPTION_CURRENCY_UNSUPPORTED')
   })
 
@@ -675,7 +673,7 @@ describe('PaymentView subscription confirmation amounts', () => {
       plan: { price: 20, currency: 'USD' },
     })
 
-    const buttons = wrapper.findAll('button.btn-wxpay')
+    const buttons = wrapper.findAll('[data-testid="checkout-summary"] button.btn-primary')
     expect(buttons.length).toBeGreaterThan(0)
     expect(buttons.every((button) => button.attributes('disabled') === undefined)).toBe(true)
   })

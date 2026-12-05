@@ -1,10 +1,99 @@
 /*
- * experience.css presents the host-owned experience page and legacy plugin as a
- * focused progress dashboard under the installed plugin root. Both presentations
- * share the site's surface and accent tokens. The host page reads XP, level
- * thresholds, check-in state, and Free-group eligibility from the main application's
- * authenticated user experience endpoint; styles arrange that server-provided progress.
+ * experience.css styles the host-owned experience page and legacy plugin as
+ * progress dashboards under the installed plugin root, sharing the site's
+ * surface and accent tokens. The host page shows server-provided XP, level,
+ * check-in, and Free-group values alongside achievement progress derived from
+ * those counters.
  */
+
+/* Rankings share the experience surfaces and semantic tokens. Cells wrap names
+ * independently from numeric values so narrow layouts retain all three columns. */
+[data-tr-plugin='helstare.exp'] .experience-ranking-choices,
+[data-tr-plugin='helstare.exp'] .experience-ranking-toolbar,
+[data-tr-plugin='helstare.exp'] .experience-ranking-mine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-choices {
+  gap: 0.5rem;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-toolbar {
+  justify-content: space-between;
+  color: var(--tr-color-text-muted);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-mine {
+  padding: 1rem;
+  border: 1px solid var(--tr-color-border);
+  border-radius: var(--radius-control);
+  background: var(--tr-color-surface-muted);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-warning {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--tr-color-warning);
+  border-radius: var(--radius-control);
+  background: var(--tr-color-surface-muted);
+  color: var(--tr-color-text);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table th,
+[data-tr-plugin='helstare.exp'] .experience-ranking-table td {
+  padding: 0.75rem 0.5rem;
+  border-bottom: 1px solid var(--tr-color-border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table th {
+  color: var(--tr-color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table th:first-child {
+  width: 4.5rem;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table th:last-child {
+  width: 30%;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table td:last-child,
+[data-tr-plugin='helstare.exp'] .experience-ranking-table th:last-child {
+  text-align: end;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--tr-color-text-muted);
+  font-size: 0.75rem;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table .is-mine {
+  background: var(--tr-color-surface-muted);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-ranking-table .experience-ranking-empty {
+  padding-block: 2rem;
+  text-align: center;
+  color: var(--tr-color-text-muted);
+}
 
 [data-tr-plugin='helstare.exp'] .experience-page {
   display: grid;
@@ -26,6 +115,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-heading,
+[data-tr-plugin='helstare.exp'] .experience-journey-heading {
+  align-items: flex-end;
 }
 
 [data-tr-plugin='helstare.exp'] .experience-heading p,
@@ -302,6 +396,101 @@
   font-size: 0.75rem;
 }
 
+[data-tr-plugin='helstare.exp'] .experience-achievement-count {
+  color: var(--tr-color-accent);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem 0.75rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--tr-color-border);
+  border-radius: var(--radius-control);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-card.is-complete {
+  border-color: var(--tr-color-accent);
+  background: var(--tr-color-surface-muted);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-marker {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-control);
+  background: var(--tr-color-surface-muted);
+  color: var(--tr-color-text-muted);
+}
+
+[data-tr-plugin='helstare.exp']
+  .experience-achievement-card.is-complete
+  .experience-achievement-marker {
+  color: var(--tr-color-accent);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-copy {
+  min-width: 0;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-title h3 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-title > span {
+  flex-shrink: 0;
+  color: var(--tr-color-text-muted);
+  font-size: 0.75rem;
+}
+
+[data-tr-plugin='helstare.exp']
+  .experience-achievement-card.is-complete
+  .experience-achievement-title
+  > span {
+  color: var(--tr-color-accent);
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-copy p {
+  margin: 0.375rem 0 0;
+  color: var(--tr-color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-progress {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+
+[data-tr-plugin='helstare.exp'] .experience-achievement-progress .experience-progress-label {
+  margin-bottom: 0.5rem;
+}
+
 [data-tr-plugin='helstare.exp'] .experience-error {
   margin: 0;
   color: var(--tr-color-danger);
@@ -319,6 +508,10 @@
   [data-tr-plugin='helstare.exp'] .experience-stages {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  [data-tr-plugin='helstare.exp'] .experience-achievement-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 639px) {
@@ -334,6 +527,10 @@
 
   [data-tr-plugin='helstare.exp'] .experience-stages {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-tr-plugin='helstare.exp'] .experience-achievement-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   [data-tr-plugin='helstare.exp'] .experience-overview,

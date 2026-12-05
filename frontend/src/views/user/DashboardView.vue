@@ -1,36 +1,58 @@
 <template>
-  <AppLayout>
-    <template #page-heading-meta>
-      <UserDashboardLiveStats ref="liveStatsRef" />
-    </template>
-    <template #page-heading-actions>
-      <UserDashboardUsageToolbar :refreshing="refreshing" @refresh="refreshAll" />
-    </template>
-
-    <!-- Stagger initial sections with --rise-i, then remove the entrance class after the final section finishes. -->
+  <AppLayout hide-page-heading>
+    <!--
+      Stagger initial sections with --rise-i, then remove the entrance class after the final
+      section finishes. Hiding the stacked layout masthead lets the exhibition header, active
+      serif sculpture, and sticky washi curatorial pillar open immediately in the first viewport.
+    -->
     <div
-      class="space-y-4"
+      class="space-y-8 lg:space-y-10"
       :class="{ 'dash-rise': entering }"
       :style="dashboardMotionVars"
       data-testid="dashboard-root"
       @animationend="onRiseEnd"
     >
-      <UserDashboardUsageChart ref="usageChartRef" />
-      <div class="dash-rise-item" :style="{ '--rise-i': 2 }">
-        <UserDashboardHeatmap ref="heatmapRef" @select-day="revealChart" />
-      </div>
-      <div
-        class="dash-rise-item grid grid-cols-1 gap-4 lg:grid-cols-3"
-        :style="{ '--rise-i': 3 }"
-        data-rise-last="true"
+      <!-- Single-baseline exhibition masthead pairing the display title, live pulse, and range toolbar. -->
+      <header
+        class="dash-rise-item flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-black/[0.08] pb-5 dark:border-white/[0.09]"
+        :style="{ '--rise-i': 0 }"
       >
-        <!-- The contact card fills the remaining height so both desktop columns end at the same bottom edge. -->
-        <div class="flex flex-col gap-4 lg:order-2 lg:col-span-1">
-          <UserDashboardQuickActions />
-          <UserDashboardContact class="lg:flex-1" />
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-6 gap-y-2">
+          <h1
+            class="text-balance text-[clamp(2rem,3.4vw,3rem)] font-light leading-[1.06] tracking-[-0.04em] text-gray-950 dark:text-dark-50"
+          >
+            {{ pageTitle }}
+          </h1>
+          <UserDashboardLiveStats ref="liveStatsRef" />
         </div>
-        <div class="lg:order-1 lg:col-span-2"><UserDashboardAnnouncements /></div>
-      </div>
+        <UserDashboardUsageToolbar :refreshing="refreshing" @refresh="refreshAll" />
+      </header>
+
+      <!--
+        Unified 8:4 exhibition spread: the left wall flows continuously from the serif data
+        sculpture and kinetic curve into the wide ink-scroll heatmap and editorial announcements,
+        while the right sticky curatorial pillar keeps metric switches, top models, and quick
+        actions poised beside the reading flow.
+      -->
+      <UserDashboardUsageChart ref="usageChartRef">
+        <template #below-chart>
+          <UserDashboardHeatmap
+            ref="heatmapRef"
+            class="dash-rise-item"
+            :style="{ '--rise-i': 2 }"
+            @select-day="revealChart"
+          />
+          <UserDashboardAnnouncements
+            class="dash-rise-item"
+            :style="{ '--rise-i': 3 }"
+            data-rise-last="true"
+          />
+        </template>
+        <template #rail-footer>
+          <UserDashboardQuickActions class="dash-rise-item" :style="{ '--rise-i': 2 }" />
+          <UserDashboardContact class="dash-rise-item" :style="{ '--rise-i': 3 }" />
+        </template>
+      </UserDashboardUsageChart>
     </div>
   </AppLayout>
 </template>
@@ -40,6 +62,7 @@ import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
 import { onMounted, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAnnouncementStore } from '@/stores/announcements'
+import { usePageMeta } from '@/composables/usePageMeta'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import UserDashboardUsageChart from '@/components/user/dashboard/UserDashboardUsageChart.vue'
 import UserDashboardUsageToolbar from '@/components/user/dashboard/UserDashboardUsageToolbar.vue'
@@ -68,6 +91,7 @@ import UserDashboardContact from '@/components/user/dashboard/UserDashboardConta
 // section owns its displayed result state.
 const authStore = useAuthStore()
 const announcementStore = useAnnouncementStore()
+const { pageTitle } = usePageMeta()
 
 // usageState is provided once by this page so the heading toolbar and body chart share
 // filter and interval selections.

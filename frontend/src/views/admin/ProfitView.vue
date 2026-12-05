@@ -51,17 +51,21 @@
         </section>
 
         <section
-          class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          class="grid items-start gap-x-8 gap-y-8 sm:grid-cols-2 xl:grid-cols-12 xl:gap-x-10"
           :aria-label="t('admin.profit.summary')"
         >
-          <div class="profit-metric">
+          <div
+            class="profit-metric border-t border-primary-500/75 pt-4 xl:col-span-4 dark:border-primary-400/75"
+          >
             <p class="profit-label">{{ t('admin.profit.revenue') }}</p>
-            <p class="profit-number">{{ money(report.revenue) }}</p>
+            <p class="profit-number text-4xl font-light sm:text-5xl">{{ money(report.revenue) }}</p>
             <p class="profit-caption">{{
               t('admin.profit.requests', { count: report.requests })
             }}</p>
           </div>
-          <div class="profit-metric">
+          <div
+            class="profit-metric border-t border-black/[0.1] pt-4 xl:col-span-3 dark:border-white/[0.12]"
+          >
             <p class="profit-label">{{ t('admin.profit.upstreamCost') }}</p>
             <p class="profit-number">{{
               costText(report.upstream_cost, report.confirmed_requests, report.missing_requests)
@@ -73,7 +77,9 @@
               })
             }}</p>
           </div>
-          <div class="profit-metric">
+          <div
+            class="profit-metric border-t border-black/[0.1] pt-4 xl:col-span-3 dark:border-white/[0.12]"
+          >
             <p class="profit-label">{{ t('admin.profit.grossProfit') }}</p>
             <p
               class="profit-number"
@@ -85,7 +91,9 @@
             </p>
             <p class="profit-caption">{{ t('admin.profit.formula') }}</p>
           </div>
-          <div class="profit-metric">
+          <div
+            class="profit-metric border-t border-black/[0.1] pt-4 xl:col-span-2 dark:border-white/[0.12]"
+          >
             <p class="profit-label">{{ t('admin.profit.systemCost') }}</p>
             <p class="profit-number">{{
               costText(
@@ -111,9 +119,11 @@
 
         <section class="space-y-4" :aria-labelledby="'profit-providers-title'">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="profit-providers-title" class="text-lg font-semibold">{{
-              t('admin.profit.providers')
-            }}</h2>
+            <h2
+              id="profit-providers-title"
+              class="font-sans text-lg font-semibold tracking-[-0.015em]"
+              >{{ t('admin.profit.providers') }}</h2
+            >
             <label class="flex w-full items-center gap-2 sm:w-80">
               <span class="sr-only">{{ t('admin.profit.search') }}</span>
               <input
@@ -128,7 +138,7 @@
             t('admin.profit.emptyProviders')
           }}</p>
 
-          <article v-for="row in providers" :key="row.id" class="profit-provider">
+          <article v-for="row in providers" :key="row.id" class="profit-provider glass-card">
             <div class="min-w-0 space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="break-words font-semibold">{{ row.name }}</h3>
@@ -251,43 +261,48 @@
           </article>
         </section>
 
-        <section class="space-y-3">
-          <h2 class="text-lg font-semibold">{{ t('admin.profit.history') }}</h2>
-          <p v-if="report.days.length === 0" class="card p-8 text-center text-gray-500">{{
-            t('admin.profit.emptyHistory')
-          }}</p>
-          <div
-            v-else
-            class="overflow-x-auto rounded-surface border border-gray-200 dark:border-dark-600"
+        <section class="space-y-4">
+          <h2 class="font-sans text-lg font-semibold tracking-[-0.015em]">{{
+            t('admin.profit.history')
+          }}</h2>
+          <p
+            v-if="report.days.length === 0"
+            class="card p-8 text-center text-gray-600 dark:text-dark-300"
+            >{{ t('admin.profit.emptyHistory') }}</p
           >
+          <div v-else class="table-ledger overflow-x-auto">
             <table class="w-full text-sm">
-              <thead class="text-left text-gray-500"
+              <thead
+                class="profit-table-head text-left text-xs font-medium text-gray-600 dark:text-dark-300"
                 ><tr
-                  ><th class="p-3">{{ t('admin.profit.date') }}</th
-                  ><th class="p-3">{{ t('admin.profit.revenue') }}</th
-                  ><th class="p-3">{{ t('admin.profit.upstreamCost') }}</th
-                  ><th class="p-3">{{ t('admin.profit.grossProfit') }}</th
-                  ><th class="p-3">{{ t('admin.profit.systemCost') }}</th
-                  ><th class="p-3">{{ t('admin.profit.missingRecords') }}</th></tr
+                  ><th class="px-4 py-3">{{ t('admin.profit.date') }}</th
+                  ><th class="px-4 py-3">{{ t('admin.profit.revenue') }}</th
+                  ><th class="px-4 py-3">{{ t('admin.profit.upstreamCost') }}</th
+                  ><th class="px-4 py-3">{{ t('admin.profit.grossProfit') }}</th
+                  ><th class="px-4 py-3">{{ t('admin.profit.systemCost') }}</th
+                  ><th class="px-4 py-3">{{ t('admin.profit.missingRecords') }}</th></tr
                 ></thead
               >
-              <tbody class="divide-y divide-gray-200 dark:divide-dark-600"
-                ><tr v-for="day in report.days" :key="day.date"
-                  ><td class="whitespace-nowrap p-3">{{ day.date }}</td
-                  ><td class="p-3 font-mono">{{ money(day.revenue) }}</td
-                  ><td class="p-3 font-mono">{{
+              <tbody class="divide-y divide-black/[0.06] dark:divide-white/[0.07]"
+                ><tr
+                  v-for="day in report.days"
+                  :key="day.date"
+                  class="transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
+                  ><td class="whitespace-nowrap px-4 py-3 tabular-nums">{{ day.date }}</td
+                  ><td class="px-4 py-3 font-mono tabular-nums">{{ money(day.revenue) }}</td
+                  ><td class="px-4 py-3 font-mono tabular-nums">{{
                     costText(day.upstream_cost, day.confirmed_requests, day.missing_requests)
                   }}</td
-                  ><td class="p-3 font-mono">{{
+                  ><td class="px-4 py-3 font-mono tabular-nums">{{
                     costText(day.gross_profit, day.confirmed_requests, day.missing_requests)
                   }}</td
-                  ><td class="p-3 font-mono">{{ money(day.system_cost) }}</td
-                  ><td class="p-3">{{ day.missing_requests }}</td></tr
+                  ><td class="px-4 py-3 font-mono tabular-nums">{{ money(day.system_cost) }}</td
+                  ><td class="px-4 py-3 tabular-nums">{{ day.missing_requests }}</td></tr
                 ></tbody
               >
             </table>
           </div>
-          <p class="text-xs text-gray-500">{{ t('admin.profit.retention') }}</p>
+          <p class="text-xs text-gray-600 dark:text-dark-300">{{ t('admin.profit.retention') }}</p>
         </section>
       </template>
     </div>
@@ -350,21 +365,27 @@ function safeSiteUrl(url: string): string {
 
 <style scoped>
 .profit-notice {
-  @apply flex flex-wrap items-start gap-3 rounded-surface border border-amber-200 bg-transparent p-4 text-amber-800 dark:border-amber-800 dark:text-amber-200;
+  @apply flex flex-wrap items-start gap-3 rounded-surface border border-amber-300/60 bg-amber-50/75 p-4 text-amber-900 backdrop-blur-md dark:border-amber-500/30 dark:bg-amber-950/35 dark:text-amber-200;
+}
+.profit-notice h2 {
+  font-family: var(--font-app);
 }
 .profit-metric {
-  @apply min-w-0 rounded-surface border border-gray-200 bg-transparent p-5 dark:border-dark-600;
+  @apply min-w-0;
 }
 .profit-label {
-  @apply text-xs font-medium text-gray-500 dark:text-gray-400;
+  @apply text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300;
 }
 .profit-number {
-  @apply mt-3 break-all font-mono text-2xl font-semibold tracking-tight;
+  @apply mt-2.5 break-all font-serif text-3xl font-light tabular-nums tracking-[-0.04em] text-gray-950 dark:text-white;
 }
 .profit-caption {
-  @apply mt-2 text-xs text-gray-500 dark:text-gray-400;
+  @apply mt-2 text-xs text-gray-600 dark:text-dark-300;
 }
 .profit-provider {
-  @apply grid gap-5 rounded-surface border border-gray-200 bg-transparent p-4 dark:border-dark-600 xl:grid-cols-3;
+  @apply grid gap-5 p-5 xl:grid-cols-3;
+}
+.profit-table-head {
+  background-color: var(--table-header-bg);
 }
 </style>

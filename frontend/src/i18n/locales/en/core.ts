@@ -12,6 +12,7 @@ import monitoring from './monitoring'
 import experience from './experience'
 import lottery from './lottery'
 import freewatch from './freewatch'
+import partnerPurchase from './partnerPurchase'
 import chat from './chat'
 import quality from './quality'
 import taskHistory from './taskHistory'
@@ -26,6 +27,7 @@ import seo from './seo'
 // administrator-only dictionaries in the deferred admin chunk.
 
 export default {
+  partnerPurchase,
   seo,
   groupTemplates,
   apiDocs,

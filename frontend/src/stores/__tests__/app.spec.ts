@@ -219,17 +219,17 @@ describe('useAppStore', () => {
   })
 
   describe('侧边栏管理', () => {
-    // The desktop sidebar starts expanded and is toggled twice. The shared collapsed
-    // state follows both transitions and returns to its initial expanded value.
+    // The desktop sidebar starts in collapsed hover-rail mode and is toggled twice. The
+    // shared collapsed state follows both transitions and returns to its initial value.
     it('toggleSidebar 切换折叠状态', () => {
       const store = useAppStore()
-      expect(store.sidebarCollapsed).toBe(false)
-
-      store.toggleSidebar()
       expect(store.sidebarCollapsed).toBe(true)
 
       store.toggleSidebar()
       expect(store.sidebarCollapsed).toBe(false)
+
+      store.toggleSidebar()
+      expect(store.sidebarCollapsed).toBe(true)
     })
 
     // Callers assign the desktop sidebar collapse state directly. Both true and false

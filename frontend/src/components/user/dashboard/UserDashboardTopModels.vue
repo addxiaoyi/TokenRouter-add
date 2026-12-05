@@ -1,12 +1,12 @@
 <template>
   <div
-    class="flex min-w-0 flex-col pt-4 xl:pl-6 xl:pt-2"
+    class="relative flex min-w-0 flex-col border-t border-black/[0.1] pt-5 dark:border-white/[0.12]"
     data-testid="top-models"
     :aria-busy="!modelsLoaded"
   >
-    <div class="mb-4 flex min-h-7 items-center justify-between gap-2">
+    <div class="mb-5 flex min-h-7 items-center justify-between gap-2">
       <div class="flex min-w-0 items-baseline gap-2">
-        <h3 class="text-sm font-semibold text-gray-900 dark:text-dark-50">
+        <h3 class="font-sans text-sm font-medium tracking-[0.02em] text-gray-900 dark:text-dark-50">
           {{ t('dashboard.topModels.title') }}
         </h3>
         <span
@@ -49,11 +49,11 @@
       <li v-for="(row, index) in rows" :key="`${row.model}-${version}`">
         <button
           type="button"
-          class="group w-full rounded-control px-2 py-2 text-left transition-colors duration-fast"
+          class="group w-full cursor-pointer rounded-control px-2.5 py-2 text-left transition-colors duration-fast"
           :class="
             row.active
-              ? 'bg-primary-500/8 ring-1 ring-primary-500/15'
-              : 'hover:bg-gray-50 dark:hover:bg-dark-800'
+              ? 'bg-primary-500/10 ring-1 ring-primary-500/20'
+              : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
           "
           :aria-pressed="row.active"
           :title="
@@ -64,7 +64,7 @@
         >
           <div class="flex min-w-0 items-center gap-2">
             <span
-              class="w-4 shrink-0 text-center text-xs font-semibold tabular-nums"
+              class="w-5 shrink-0 font-mono text-xs font-medium tabular-nums"
               :class="
                 index === 0
                   ? 'text-primary-600 dark:text-primary-500'
@@ -74,7 +74,7 @@
             >
             <ModelIcon :model="row.model" size="16px" class="shrink-0" />
             <span
-              class="min-w-0 flex-1 truncate text-sm"
+              class="min-w-0 flex-1 truncate font-mono text-xs sm:text-sm"
               :class="
                 row.active
                   ? 'font-medium text-primary-700 dark:text-primary-400'
@@ -83,14 +83,14 @@
               >{{ row.model }}</span
             >
             <span
-              class="shrink-0 text-sm font-medium tabular-nums text-gray-900 dark:text-dark-50"
+              class="shrink-0 font-mono text-sm font-medium tabular-nums text-gray-900 dark:text-dark-50"
               >{{ row.value }}</span
             >
           </div>
-          <div class="mt-2 flex items-center gap-2 pl-6">
-            <div class="h-1 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-dark-800">
+          <div class="mt-2.5 flex items-center gap-2 pl-7">
+            <div class="h-0.5 flex-1 overflow-hidden bg-black/[0.08] dark:bg-white/[0.09]">
               <div
-                class="top-model-bar h-full rounded-full"
+                class="top-model-bar h-full"
                 :style="{
                   '--bar-w': `${row.share}%`,
                   '--bar-delay': `${index * TOP_MODEL_BAR_STEP_MS}ms`,

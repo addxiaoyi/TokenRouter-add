@@ -1,32 +1,43 @@
 <template>
-  <AppLayout fit-viewport>
-    <!-- Keep the main content stretched within the flex-column layout. Narrow screens stack redemption, history, and subscriptions; wide screens reserve the left column for benefits and let history scroll across both rows. -->
-    <div
-      class="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[22.5rem_minmax(0,1fr)] lg:grid-rows-[auto_minmax(0,1fr)]"
-    >
-      <section data-testid="redeem-panel" class="card p-4 sm:p-6">
-        <div class="flex flex-col gap-4">
+  <AppLayout>
+    <!-- Ceremonial Redemption Desk: generous centered top desk above an asymmetric ledger and companion folio. -->
+    <div class="space-y-10 pb-6">
+      <section
+        data-testid="redeem-panel"
+        class="mx-auto w-full max-w-3xl border-y border-black/[0.10] bg-[color:color-mix(in_srgb,var(--tr-color-surface)_55%,transparent)] px-5 py-8 backdrop-blur-md dark:border-white/[0.10] sm:px-10 sm:py-10"
+      >
+        <div class="flex flex-col">
           <RedeemCelebration
             :sequence="celebration?.sequence ?? 0"
             :title="celebration?.title ?? ''"
             :detail="celebration?.detail ?? ''"
           >
-            <dl class="grid grid-cols-2 gap-4">
-              <div>
-                <dt class="text-xs font-medium text-gray-500 dark:text-dark-400">
+            <dl
+              class="grid grid-cols-2 divide-x divide-black/[0.08] text-center dark:divide-white/[0.09]"
+            >
+              <div class="px-3">
+                <dt
+                  class="text-[13px] font-medium tracking-[0.02em] text-gray-500 dark:text-dark-400"
+                >
                   {{ t('redeem.currentBalance') }}
                 </dt>
-                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
+                <dd
+                  class="mt-2 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)] sm:text-4xl"
+                >
                   {{ formatBalanceAmount(user?.balance, { fractionDigits: 2 }) }}
                 </dd>
               </div>
-              <div>
-                <dt class="text-xs font-medium text-gray-500 dark:text-dark-400">
+              <div class="px-3">
+                <dt
+                  class="text-[13px] font-medium tracking-[0.02em] text-gray-500 dark:text-dark-400"
+                >
                   {{ t('redeem.concurrency') }}
                 </dt>
-                <dd class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
+                <dd
+                  class="mt-2 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)] sm:text-4xl"
+                >
                   {{ user?.concurrency || 0 }}
-                  <span class="text-sm font-normal text-gray-500 dark:text-dark-400">{{
+                  <span class="font-sans text-sm font-normal text-gray-500 dark:text-dark-400">{{
                     t('redeem.requests')
                   }}</span>
                 </dd>
@@ -34,10 +45,10 @@
             </dl>
           </RedeemCelebration>
 
-          <!-- Medium widths place input and submit beside each other; the narrower wide-layout column stacks them again. -->
+          <!-- Centered code entry separates cleanly from the sculptural balance display above. -->
           <form
             ref="redeemForm"
-            class="flex flex-col gap-3 border-t border-gray-100 pt-4 dark:border-dark-700 sm:flex-row lg:flex-col"
+            class="mt-8 flex flex-col gap-3 border-t border-black/[0.08] pt-7 dark:border-white/[0.09] sm:flex-row sm:items-center"
             @submit.prevent="handleRedeem"
           >
             <label for="code" class="sr-only">{{ t('redeem.redeemCodeLabel') }}</label>
@@ -55,13 +66,13 @@
                 spellcheck="false"
                 :placeholder="t('redeem.redeemCodePlaceholder')"
                 :disabled="submitting"
-                class="input input-has-icon"
+                class="input input-has-icon h-12 font-mono text-base tracking-[0.04em]"
               />
             </div>
             <button
               type="submit"
               :disabled="!redeemCode || submitting"
-              class="btn btn-primary w-full sm:w-auto sm:px-6 lg:w-full"
+              class="btn btn-primary btn-lg w-full rounded-full sm:w-auto sm:px-8"
             >
               <Icon
                 v-if="submitting"
@@ -76,143 +87,146 @@
         </div>
       </section>
 
-      <!-- Separators divide recent activity while rows share the card padding on narrow screens. -->
-      <section
-        data-testid="redeem-history"
-        class="card flex min-w-0 flex-col overflow-hidden lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:min-h-0"
+      <!-- Bottom asymmetric editorial band: frameless activity scroll alongside sticky subscription folio. -->
+      <div
+        class="mx-auto grid w-full max-w-5xl gap-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.85fr)] lg:items-start"
       >
-        <div class="border-b border-gray-100 px-4 py-3 dark:border-dark-700 sm:px-6 sm:py-4">
-          <h2 class="text-base font-semibold text-gray-900 dark:text-white">
-            {{ t('redeem.recentActivity') }}
-          </h2>
-        </div>
-
-        <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-          <!-- Initial loading uses a skeleton; pagination dims existing rows to retain their occupied space while another page loads. -->
-          <ContentSkeleton
-            v-if="loadingHistory && history.length === 0"
-            variant="list"
-            :rows="4"
-            class="p-6"
-          />
-
-          <ul
-            v-else-if="history.length > 0"
-            :class="[
-              'divide-y divide-gray-100 transition-opacity dark:divide-dark-700',
-              loadingHistory ? 'opacity-60' : '',
-            ]"
-          >
-            <li
-              v-for="item in history"
-              :key="item.id"
-              class="flex items-center gap-3 px-4 py-3 sm:gap-4 sm:px-6"
-            >
-              <div
-                :class="[
-                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-compact',
-                  getHistoryTone(item).bg,
-                ]"
-              >
-                <BalanceIcon
-                  v-if="isBalanceType(item.type)"
-                  size="sm"
-                  :class="getHistoryTone(item).text"
-                />
-                <Icon
-                  v-else-if="isSubscriptionType(item.type)"
-                  name="badge"
-                  size="sm"
-                  :class="getHistoryTone(item).text"
-                />
-                <Icon v-else name="bolt" size="sm" :class="getHistoryTone(item).text" />
-              </div>
-
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium text-gray-900 dark:text-white">
-                  {{ getHistoryItemTitle(item) }}
-                </p>
-                <p
-                  class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-gray-500 dark:text-dark-400"
-                >
-                  <span v-if="item.used_at" class="shrink-0">{{
-                    formatDateTime(item.used_at)
-                  }}</span>
-                  <template v-if="getHistoryItemMeta(item)">
-                    <span v-if="item.used_at" aria-hidden="true">·</span>
-                    <span
-                      :class="['truncate', isAdjustment(item.type) ? '' : 'font-mono']"
-                      :title="getHistoryItemMeta(item)"
-                    >
-                      {{ getHistoryItemMeta(item) }}
-                    </span>
-                  </template>
-                </p>
-              </div>
-
-              <p
-                :class="[
-                  'max-w-40 shrink-0 truncate text-right text-sm font-semibold tabular-nums',
-                  getHistoryTone(item).text,
-                ]"
-              >
-                {{ formatHistoryValue(item) }}
-              </p>
-            </li>
-          </ul>
-
-          <div v-else class="empty-state lg:h-full">
-            <div
-              class="mb-4 flex h-12 w-12 items-center justify-center rounded-surface bg-gray-100 dark:bg-dark-800"
-            >
-              <Icon name="clock" size="lg" class="text-gray-400 dark:text-dark-500" />
-            </div>
-            <p class="text-sm text-gray-500 dark:text-dark-400">
-              {{ t('redeem.historyWillAppear') }}
-            </p>
+        <section
+          data-testid="redeem-history"
+          class="flex min-w-0 flex-col border-t border-black/[0.10] pt-5 dark:border-white/[0.10]"
+        >
+          <div class="pb-4">
+            <h2 class="text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300">
+              {{ t('redeem.recentActivity') }}
+            </h2>
           </div>
-        </div>
 
-        <Pagination
-          v-if="historyTotal > HISTORY_PAGE_SIZE"
-          class="shrink-0"
-          :total="historyTotal"
-          :page="historyPage"
-          :page-size="HISTORY_PAGE_SIZE"
-          :show-page-size-selector="false"
-          @update:page="fetchHistory"
-        />
-      </section>
+          <div>
+            <!-- Initial loading uses a skeleton; pagination dims existing rows to retain their occupied space while another page loads. -->
+            <ContentSkeleton
+              v-if="loadingHistory && history.length === 0"
+              variant="list"
+              :rows="4"
+              class="py-4"
+            />
 
-      <!-- Subscriptions fill the remaining wide-layout space below redemption and follow history in the narrow document layout. -->
-      <section
-        data-testid="redeem-subscriptions"
-        class="card flex min-w-0 flex-col overflow-hidden lg:col-start-1 lg:row-start-2 lg:min-h-0"
-      >
-        <div
-          class="flex items-center justify-between gap-4 border-b border-gray-100 px-4 py-3 dark:border-dark-700 sm:px-6 sm:py-4"
+            <ul
+              v-else-if="history.length > 0"
+              :class="[
+                'divide-y divide-black/[0.06] transition-opacity dark:divide-white/[0.07]',
+                loadingHistory ? 'opacity-60' : '',
+              ]"
+            >
+              <li
+                v-for="item in history"
+                :key="item.id"
+                class="flex items-center gap-3 py-3.5 sm:gap-4"
+              >
+                <div
+                  :class="[
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-compact',
+                    getHistoryTone(item).bg,
+                  ]"
+                >
+                  <BalanceIcon
+                    v-if="isBalanceType(item.type)"
+                    size="sm"
+                    :class="getHistoryTone(item).text"
+                  />
+                  <Icon
+                    v-else-if="isSubscriptionType(item.type)"
+                    name="badge"
+                    size="sm"
+                    :class="getHistoryTone(item).text"
+                  />
+                  <Icon v-else name="bolt" size="sm" :class="getHistoryTone(item).text" />
+                </div>
+
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-medium text-[color:var(--tr-color-text)]">
+                    {{ getHistoryItemTitle(item) }}
+                  </p>
+                  <p
+                    class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-gray-500 dark:text-dark-400"
+                  >
+                    <span v-if="item.used_at" class="shrink-0">{{
+                      formatDateTime(item.used_at)
+                    }}</span>
+                    <template v-if="getHistoryItemMeta(item)">
+                      <span v-if="item.used_at" aria-hidden="true">·</span>
+                      <span
+                        :class="['truncate', isAdjustment(item.type) ? '' : 'font-mono']"
+                        :title="getHistoryItemMeta(item)"
+                      >
+                        {{ getHistoryItemMeta(item) }}
+                      </span>
+                    </template>
+                  </p>
+                </div>
+
+                <p
+                  :class="[
+                    'max-w-40 shrink-0 truncate text-right font-serif text-lg font-normal tabular-nums',
+                    getHistoryTone(item).text,
+                  ]"
+                >
+                  {{ formatHistoryValue(item) }}
+                </p>
+              </li>
+            </ul>
+
+            <div v-else class="empty-state py-10">
+              <div
+                class="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.10]"
+              >
+                <Icon name="clock" size="lg" class="text-gray-400 dark:text-dark-500" />
+              </div>
+              <p class="text-sm text-gray-500 dark:text-dark-400">
+                {{ t('redeem.historyWillAppear') }}
+              </p>
+            </div>
+          </div>
+
+          <Pagination
+            v-if="historyTotal > HISTORY_PAGE_SIZE"
+            class="mt-2 shrink-0"
+            :total="historyTotal"
+            :page="historyPage"
+            :page-size="HISTORY_PAGE_SIZE"
+            :show-page-size-selector="false"
+            @update:page="fetchHistory"
+          />
+        </section>
+
+        <!-- Sticky companion subscription folio balances the frameless ledger column on desktop. -->
+        <section
+          data-testid="redeem-subscriptions"
+          class="washi-folio flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-[calc(var(--header-h)+1.5rem)]"
         >
-          <h2 class="text-base font-semibold text-gray-900 dark:text-white">
-            {{ t('subscriptionProgress.title') }}
-          </h2>
-          <router-link to="/subscriptions" class="shrink-0 text-sm text-link">
-            {{ t('subscriptionProgress.viewAll') }}
-          </router-link>
-        </div>
+          <div
+            class="flex items-center justify-between gap-4 border-b border-black/[0.07] px-5 py-4 dark:border-white/[0.08]"
+          >
+            <h2 class="text-[13px] font-medium tracking-[0.02em] text-gray-700 dark:text-dark-200">
+              {{ t('subscriptionProgress.title') }}
+            </h2>
+            <router-link to="/subscriptions" class="shrink-0 text-sm text-link">
+              {{ t('subscriptionProgress.viewAll') }}
+            </router-link>
+          </div>
 
-        <SubscriptionUsageList
-          v-if="activeSubscriptions.length > 0"
-          class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto"
-          :subscriptions="activeSubscriptions"
-          item-class="border-b border-gray-100 px-4 py-3 last:border-b-0 dark:border-dark-700 sm:px-6"
-        />
-        <p
-          v-else
-          class="flex items-center justify-center px-4 py-8 text-sm text-gray-500 dark:text-dark-400 lg:flex-1"
-        >
-          {{ t('subscriptionProgress.noSubscriptions') }}
-        </p>
-      </section>
+          <SubscriptionUsageList
+            v-if="activeSubscriptions.length > 0"
+            :subscriptions="activeSubscriptions"
+            item-class="border-b border-black/[0.06] px-5 py-3.5 last:border-b-0 dark:border-white/[0.07]"
+          />
+          <p
+            v-else
+            class="flex items-center justify-center px-5 py-10 text-sm text-gray-500 dark:text-dark-400"
+          >
+            {{ t('subscriptionProgress.noSubscriptions') }}
+          </p>
+        </section>
+      </div>
     </div>
   </AppLayout>
 </template>

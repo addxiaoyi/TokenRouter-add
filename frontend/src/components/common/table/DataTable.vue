@@ -166,7 +166,7 @@
             :style="{ width: column.width }"
             :aria-sort="column.sortable ? getColumnAriaSort(column.key) : undefined"
             :class="[
-              'sticky-header-cell py-2 text-left text-xs font-medium tracking-wider text-gray-500 dark:text-dark-300',
+              'sticky-header-cell py-2.5 text-left text-[13px] font-medium tracking-[0.01em] text-gray-600 dark:text-dark-300',
               getColumnLayoutClass(column),
               { 'cursor-pointer hover:bg-gray-100 dark:hover:bg-dark-700': column.sortable },
               {
@@ -1398,16 +1398,12 @@ defineExpose({
   box-shadow: inset -3px 0 0 theme('colors.primary.500');
 }
 
-/* Sticky headers cover scrolling body rows. */
+/* Sticky headers use the palette-aligned opaque surface so scrolled rows stay covered cleanly. */
 .table-wrapper .table-header {
   position: sticky;
   top: 0;
   z-index: 200; /* check-ui-allow: Table-local header and sticky-column stacking. */
-  background-color: rgb(249 250 251);
-}
-
-.dark .table-wrapper .table-header {
-  background-color: rgb(15 15 16);
+  background-color: var(--table-header-bg);
 }
 
 /* Body rows remain below the sticky header. */
@@ -1421,11 +1417,7 @@ defineExpose({
   position: sticky;
   top: 0;
   z-index: 210; /* Above table body content. */ /* check-ui-allow: Table-local stacking. */
-  background-color: rgb(249 250 251);
-}
-
-.dark .sticky-header-cell {
-  background-color: rgb(15 15 16);
+  background-color: var(--table-header-bg);
 }
 
 /* Shared sticky column positioning. */
@@ -1449,22 +1441,24 @@ defineExpose({
   z-index: 220; /* Above ordinary headers and sticky body columns. */ /* check-ui-allow: Table-local stacking. */
 }
 
-/* Sticky body cells use an opaque background. */
+/*
+ * Keep sticky body cells transparent when no horizontal scroll is needed so the living
+ * Topography canvas flows uninterrupted; only apply a frosted palette veil when columns
+ * actually scroll beneath the pinned edges.
+ */
 tbody .sticky-col {
-  background-color: white;
+  background-color: transparent;
 }
 
-.dark tbody .sticky-col {
-  background-color: rgb(15 15 16);
+.is-scrollable tbody .sticky-col {
+  background-color: color-mix(in srgb, var(--page-bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
-/* Sticky cells follow the containing row hover state. */
-tbody tr:hover .sticky-col {
-  background-color: rgb(249 250 251);
-}
-
-.dark tbody tr:hover .sticky-col {
-  background-color: rgb(23 23 26);
+/* Sticky cells follow the containing row hover state when pinned over scrolled content. */
+.is-scrollable tbody tr:hover .sticky-col {
+  background-color: color-mix(in srgb, var(--tr-color-surface) 95%, transparent);
 }
 
 /* Thin separators mark the edges of sticky columns. */

@@ -27,6 +27,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { monitoringRateStatus } from '@/utils/monitoring'
 import type {
   MarketplaceGroupAvailability,
   MarketplaceGroupAvailabilityDay,
@@ -132,20 +133,18 @@ const ariaLabel = computed(
 
 // bucketClass maps measured success rates to the shared availability color bands.
 // A zero or missing request count, or a nonnumeric rate, uses the empty color.
-// Numeric rates otherwise use the existing inclusive threshold comparisons.
+// Populated buckets share monitoring's mixed-result and all-failed interpretation.
 function bucketClass(rate?: number | null, totalCount?: number): string {
   if (!totalCount || typeof rate !== 'number') {
     return 'bg-gray-200 dark:bg-dark-700'
   }
-  if (rate >= 0.995) {
+  const status = monitoringRateStatus(rate * 100)
+  if (status === 'healthy') {
     return 'bg-emerald-500'
   }
-  if (rate >= 0.98) {
-    return 'bg-lime-500'
-  }
-  if (rate >= 0.9) {
+  if (status === 'degraded') {
     return 'bg-amber-400'
   }
-  return 'bg-rose-400'
+  return status === 'incident' ? 'bg-rose-400' : 'bg-gray-200 dark:bg-dark-700'
 }
 </script>

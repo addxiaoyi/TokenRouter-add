@@ -21,8 +21,10 @@ import { useAuthStore } from '@/stores'
 import { useClipboard } from '@/composables/useClipboard'
 import { useMarketplaceCatalog, type PricingFilter } from '@/composables/useMarketplaceCatalog'
 import { useGroupMonitoring } from '@/composables/useGroupMonitoring'
+import { useModelMonitoring } from '@/composables/useModelMonitoring'
 import { buildModelIndex, groupBrandSource } from '@/utils/marketplaceCatalog'
 import { providerBrandDisplayName } from '@/utils/providerBrand'
+import { monitoringStatus } from '@/utils/monitoring'
 
 // ModelMarketplaceView.vue presents model discovery, comparable quotes, and routing choices.
 // Search and persistent sidebar filters precede a model-level catalog, while
@@ -35,6 +37,10 @@ import { providerBrandDisplayName } from '@/utils/providerBrand'
 // guests retain the public probe history when it exists. Detail dialogs keep
 // model capabilities and complete price controls beside the selected offer,
 // allowing users to compare routing choices without merging their distinct quotes.
+// Model cards read separate group-and-model observations for their quoted offers;
+// group summaries remain confined to group selectors and comparison cards.
+// The detail dialog owns a separate single-offer observation scope, so changing
+// its routing group immediately retires the previous model measurements.
 
 // Browsing presentation belongs to this mounted page; catalog and measurement
 // ownership remain encapsulated in composables that invalidate retired account scopes.
@@ -128,6 +134,38 @@ const cardQuotes = computed(
       ]),
     ),
 )
+// Model observations follow the same original offer as each visible price pair;
+// changing a quote or switching to table view retires measurements immediately.
+const monitoredOffers = computed(() =>
+  viewMode.value === 'cards'
+    ? [...cardQuotes.value.values()].flatMap((quote) =>
+        quote ? [{ group_id: quote.group.id, model: quote.model.id }] : [],
+      )
+    : [],
+)
+const modelMonitoring = useModelMonitoring(monitoredOffers)
+// Detail observations follow the dialog's selected quote independently of card
+// pagination; closing the dialog clears its scope and cancels its pending read.
+const detailOffers = computed(() => {
+  const offer = catalog.selectedOffer.value
+  return offer ? [{ group_id: offer.group.id, model: offer.model.id }] : []
+})
+const detailMonitoring = useModelMonitoring(detailOffers)
+const detailStats = computed(() => detailMonitoring.snapshot.value?.models[0])
+const detailMessage = computed(() => {
+  switch (detailMonitoring.state.value) {
+    case 'guest':
+      return t('monitoring.signInForModels')
+    case 'loading':
+      return t('common.loading')
+    case 'failed':
+      return t('monitoring.refreshFailed')
+    case 'disabled':
+      return t('monitoring.disabled')
+    default:
+      return detailStats.value ? '' : t('monitoring.noSamples')
+  }
+})
 const countDigits = computed(() =>
   catalog.loading.value ? ['—'] : String(catalog.allModels.value.length).split(''),
 )
@@ -151,8 +189,8 @@ function goBack(): void {
 
 // groupState labels observed group traffic without inventing a running state.
 function groupState(id: number): string {
-  const rate = monitoring.byID.value.get(id)?.success_rate
-  return rate == null ? 'idle' : rate >= 99 ? 'healthy' : rate >= 95 ? 'degraded' : 'incident'
+  const group = monitoring.byID.value.get(id)
+  return group ? monitoringStatus(group) : 'idle'
 }
 
 // chooseGroup applies an authorized catalog identity and returns to model browsing.
@@ -188,6 +226,7 @@ async function closeFilters(): Promise<void> {
 function refresh(): void {
   void catalog.refresh()
   void monitoring.refresh()
+  void modelMonitoring.refresh()
 }
 
 // Route search remains reactive for links from global search and monitoring.
@@ -202,9 +241,9 @@ watch(
 </script>
 
 <template>
-  <div class="reference-shell">
+  <div class="reference-shell ba-theme-shell">
     <AppHeader public-page class="reference-header" />
-    <main id="main-content" class="catalog-page catalog-public">
+    <main id="main-content" class="catalog-page catalog-public relative z-10">
       <header class="reference-title-row">
         <button type="button" class="offer-toolbar-button catalog-back" @click="goBack"
           ><Icon name="arrowLeft" size="sm" />{{ t('common.back') }}</button
@@ -383,6 +422,29 @@ watch(
                 ><Icon name="refresh" size="sm" /></button
             ></div>
           </div>
+          <div
+            v-if="selectedGroup?.description"
+            class="border-l-2 border-gray-200 pl-3 text-sm leading-6 text-gray-500 dark:border-dark-600 dark:text-dark-300"
+          >
+            <p class="font-medium text-gray-900 dark:text-white">
+              {{ selectedGroup.name }} · {{ t('marketplace.referenceGroupNote') }}
+            </p>
+            <p>{{ selectedGroup.description }}</p>
+          </div>
+          <p v-if="monitoringEnabled" class="text-xs leading-5 text-gray-500 dark:text-dark-300">
+            {{ t('monitoring.statusHint') }}
+            {{ t('monitoring.modelScope') }}
+          </p>
+          <div
+            v-if="monitoring.failed.value || modelMonitoring.failed.value"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-300"
+            role="alert"
+          >
+            <span>{{ t('monitoring.refreshFailed') }}</span>
+            <button type="button" class="btn btn-secondary" @click="refresh">
+              {{ t('common.retry') }}
+            </button>
+          </div>
           <ModelMarketplaceSkeleton v-if="catalog.loading.value" />
           <div v-else-if="catalog.error.value" class="reference-empty" role="alert"
             ><h2>{{ t('common.error') }}</h2
@@ -405,8 +467,15 @@ watch(
                 :key="entry.id"
                 :entry="entry"
                 :quote="cardQuotes.get(entry.id)"
-                :stats="monitoring.byID.value.get(cardQuotes.get(entry.id)?.group.id ?? -1)"
-                :window-end="monitoring.snapshot.value?.end"
+                :stats="
+                  modelMonitoring.byOffer.value.get(
+                    `${cardQuotes.get(entry.id)?.group.id}:${cardQuotes.get(entry.id)?.model.id}`,
+                  )
+                "
+                :monitoring-state="modelMonitoring.state.value"
+                :window-start="modelMonitoring.snapshot.value?.start"
+                :window-end="modelMonitoring.snapshot.value?.end"
+                :bucket-minutes="modelMonitoring.snapshot.value?.bucket_minutes"
                 :token-unit="tokenUnit"
                 @details="openDetails"
                 @copy="copyToClipboard"
@@ -470,7 +539,7 @@ watch(
       />
       <div
         v-if="monitoring.failed.value"
-        class="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-red-600"
+        class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/30 dark:text-red-400"
         role="alert"
         ><span>{{ t('monitoring.refreshFailed') }}</span
         ><button type="button" class="btn btn-secondary" @click="monitoring.refresh">{{
@@ -538,6 +607,99 @@ watch(
           "
           :aria-label="t('marketplace.filterGroup')"
         />
+        <section
+          class="space-y-4 rounded-surface border border-gray-200 p-4 dark:border-dark-600"
+          aria-labelledby="catalog-model-performance"
+          :aria-busy="detailMonitoring.loading.value"
+        >
+          <div class="flex flex-wrap items-end justify-between gap-2">
+            <div class="min-w-0 space-y-2">
+              <h3 id="catalog-model-performance" class="text-sm font-medium">
+                {{ t('monitoring.modelPerformance') }}
+              </h3>
+              <p class="break-all text-sm text-gray-500 dark:text-dark-300">
+                {{ catalog.selectedOffer.value.group.name }} ·
+                {{ catalog.selectedOffer.value.model.id }}
+              </p>
+            </div>
+            <button
+              v-if="auth.isAuthenticated"
+              type="button"
+              class="btn btn-secondary"
+              :disabled="detailMonitoring.loading.value"
+              @click="detailMonitoring.refresh"
+            >
+              {{ t(detailMonitoring.failed.value ? 'common.retry' : 'common.refresh') }}
+            </button>
+          </div>
+          <p
+            v-if="detailMessage"
+            class="text-sm text-gray-500 dark:text-dark-300"
+            :role="detailMonitoring.failed.value ? 'alert' : 'status'"
+          >
+            {{ detailMessage }}
+          </p>
+          <!-- Timings convert milliseconds to seconds and cache fractions become
+               percentages; missing measurements retain their explicit empty labels. -->
+          <dl v-if="detailStats" class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
+            <div>
+              <dt class="text-gray-500 dark:text-dark-300">{{
+                t('monitoring.modelSuccessRate')
+              }}</dt>
+              <dd class="mt-2 font-mono tabular-nums">
+                {{
+                  detailStats.success_rate == null
+                    ? t('monitoring.idle')
+                    : `${detailStats.success_rate.toFixed(1)}%`
+                }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.requests') }}</dt>
+              <dd class="mt-2 font-mono tabular-nums">{{
+                (detailStats.success + detailStats.errors).toLocaleString()
+              }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.latency') }}</dt>
+              <dd class="mt-2 font-mono tabular-nums">{{
+                detailStats.avg_duration_ms == null
+                  ? '—'
+                  : `${(detailStats.avg_duration_ms / 1000).toFixed(2)}s`
+              }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.ttft') }}</dt>
+              <dd class="mt-2 font-mono tabular-nums">{{
+                detailStats.avg_ttft_ms == null
+                  ? '—'
+                  : `${(detailStats.avg_ttft_ms / 1000).toFixed(2)}s`
+              }}</dd>
+            </div>
+            <div :title="t('monitoring.tpsHint')">
+              <dt class="text-gray-500 dark:text-dark-300">TPS</dt>
+              <dd class="mt-2 font-mono tabular-nums">{{
+                detailStats.avg_tps == null ? '—' : `${detailStats.avg_tps.toFixed(1)} t/s`
+              }}</dd>
+            </div>
+            <div :title="t('monitoring.cacheHitRateHint')">
+              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.cacheHitRate') }}</dt>
+              <dd class="mt-2 font-mono tabular-nums">{{
+                detailStats.cache_hit_rate == null
+                  ? t('monitoring.noCacheSamples')
+                  : `${(detailStats.cache_hit_rate * 100).toFixed(1)}%`
+              }}</dd>
+            </div>
+          </dl>
+          <p
+            v-if="detailStats && detailMonitoring.snapshot.value"
+            class="text-xs text-gray-500 dark:text-dark-300"
+          >
+            {{ new Date(detailMonitoring.snapshot.value.start).toLocaleString() }}
+            · {{ new Date(detailMonitoring.snapshot.value.end).toLocaleString() }}
+          </p>
+        </section>
+        <h3 class="text-sm font-medium">{{ t('monitoring.groupSummary') }}</h3>
         <GroupMonitorCard
           :name="catalog.selectedOffer.value.group.name"
           :description="catalog.selectedOffer.value.group.description"
@@ -567,60 +729,65 @@ watch(
 </template>
 
 <style scoped>
-/* The reference layout uses a wide white comparison surface, rectangular cards,
-   and aligned controls. Dark mode changes surrounding surfaces while selections
-   retain the designated brand foreground rather than borrowing an accent shade. */
+/*
+ * The exhibition marketplace inherits the shared sunlit parchment shell, replacing boxed
+ * comparison walls with a sticky translucent curatorial filter rail, classical serif count
+ * sculpture, and top-hairline model sheets.
+ */
 .reference-shell {
-  @apply min-h-dvh bg-white pt-[var(--header-h)] text-gray-950 dark:bg-dark-900 dark:text-white;
+  @apply min-h-dvh pt-[var(--header-h)] text-gray-950 dark:text-white;
 }
 .reference-header :deep(a[href='/login']) {
   white-space: nowrap;
   flex-shrink: 0;
 }
 .catalog-public {
-  @apply mx-auto w-full max-w-[1800px] px-4 pb-10 pt-7 sm:px-6;
+  @apply mx-auto w-full max-w-[1800px] px-5 pb-14 pt-8 sm:px-8 lg:pt-10;
 }
 .reference-title-row {
-  @apply mb-6 flex flex-wrap items-center gap-3;
+  @apply mb-7 flex flex-wrap items-baseline gap-x-5 gap-y-3 border-b border-black/[0.08] pb-6 dark:border-white/[0.09];
 }
 .reference-title-row h1 {
-  @apply text-lg font-semibold;
+  @apply text-[clamp(2rem,3.6vw,3.15rem)] font-light leading-[1.06] tracking-[-0.04em];
 }
 .reference-model-count {
-  @apply inline-flex gap-1;
+  @apply ml-auto inline-flex items-baseline font-serif font-light tabular-nums tracking-[-0.05em];
+  font-size: clamp(2.15rem, 3.8vw, 3.3rem);
+  line-height: 0.92;
+  color: var(--tr-color-brand);
 }
 .reference-model-count span {
-  @apply inline-flex h-9 min-w-8 items-center justify-center border border-gray-100 bg-gray-50 font-mono text-lg font-semibold tabular-nums dark:border-dark-600 dark:bg-dark-800;
+  @apply inline-block;
 }
 .reference-billing {
-  @apply mb-6 border border-gray-200 bg-gray-50 dark:border-dark-600 dark:bg-dark-800;
+  @apply mb-7 border-b border-black/[0.07] bg-transparent dark:border-white/[0.08];
 }
 .reference-billing :deep(.reference-billing-summary) {
-  @apply flex w-full cursor-pointer items-center gap-3 p-4 text-left;
+  @apply flex w-full cursor-pointer items-center gap-3 px-0 py-3 text-left;
 }
 .reference-billing :deep(.reference-billing-summary > svg) {
   display: none;
 }
 .reference-billing-icon {
-  @apply flex h-10 w-10 shrink-0 items-center justify-center bg-gray-200 dark:bg-dark-700;
+  @apply flex h-7 w-7 shrink-0 items-center justify-center text-gray-500 dark:text-dark-400;
 }
 .reference-billing strong {
-  @apply block text-sm font-semibold;
+  @apply mr-2 inline text-[13px] font-medium text-gray-900 dark:text-white;
 }
 .reference-billing-copy {
-  @apply mt-1 block text-sm leading-6 text-gray-600 dark:text-dark-300;
+  @apply inline text-[13px] leading-6 text-gray-500 dark:text-dark-400;
 }
 .reference-billing-toggle {
-  @apply ml-auto inline-flex shrink-0 items-center gap-1 text-xs;
+  @apply ml-auto inline-flex shrink-0 items-center gap-1 text-[13px] text-gray-600 transition-colors hover:text-gray-950 dark:text-dark-300 dark:hover:text-white;
 }
 .reference-billing p {
-  @apply border-t border-gray-200 px-4 py-3 text-sm leading-6 text-gray-600 dark:border-dark-600 dark:text-dark-300;
+  @apply border-t border-black/[0.06] py-3 pl-10 text-sm leading-6 text-gray-600 dark:border-white/[0.07] dark:text-dark-300;
 }
 .catalog-workspace {
-  @apply grid min-w-0 grid-cols-1 items-start gap-4;
+  @apply grid min-w-0 grid-cols-1 items-start gap-8 lg:gap-12;
 }
 .catalog-sidebar {
-  @apply hidden min-w-0 border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-900;
+  @apply hidden min-w-0 border-t border-black/[0.12] px-0 pt-5 dark:border-white/[0.12];
 }
 .catalog-sidebar-open {
   @apply block;
@@ -629,7 +796,7 @@ watch(
   @apply mb-5 flex items-start gap-2;
 }
 .reference-filter-heading h2 {
-  @apply text-base font-semibold;
+  @apply font-sans text-sm font-medium tracking-[0.01em];
 }
 .reference-filter-heading p {
   @apply mt-1 text-xs leading-5 text-gray-600 dark:text-dark-300;
@@ -638,21 +805,21 @@ watch(
   @apply ml-auto min-h-9 shrink-0 cursor-pointer text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 disabled:cursor-not-allowed disabled:opacity-50 dark:text-dark-300 dark:hover:text-white;
 }
 .catalog-filter-title {
-  @apply mb-3 text-sm font-semibold;
+  @apply mb-3 font-sans text-[13px] font-medium tracking-[0.01em] text-gray-700 dark:text-dark-200;
 }
 .reference-group-list {
   @apply min-w-0 overflow-y-auto;
   max-height: calc(100dvh - var(--header-h) - 16rem);
 }
 .catalog-filter {
-  @apply flex min-h-11 w-full cursor-pointer items-center gap-2 px-2.5 py-2.5 text-left text-sm text-gray-600 transition-colors duration-fast ease-standard hover:bg-gray-50 hover:text-gray-950 dark:text-dark-200 dark:hover:bg-dark-800 dark:hover:text-white;
+  @apply flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-compact px-2.5 py-2.5 text-left text-sm text-gray-600 transition-colors duration-fast ease-standard hover:bg-black/[0.035] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.05] dark:hover:text-white;
 }
 .catalog-filter-active {
-  @apply bg-gray-100 font-semibold dark:bg-dark-700;
+  @apply bg-black/[0.05] font-medium dark:bg-white/[0.08];
   color: var(--tr-color-brand);
 }
 .catalog-filter-active:hover {
-  @apply bg-gray-100 dark:bg-dark-700;
+  @apply bg-black/[0.06] dark:bg-white/[0.09];
 }
 .reference-group-name {
   @apply min-w-0 flex-1 truncate;
@@ -673,91 +840,93 @@ watch(
   @apply bg-gray-300 dark:bg-dark-500;
 }
 .reference-group-ratio {
-  @apply shrink-0 bg-gray-50 px-1.5 py-0.5 text-xs tabular-nums text-gray-600 dark:bg-dark-800 dark:text-dark-300;
+  @apply shrink-0 px-1.5 py-0.5 font-mono text-xs tabular-nums text-gray-600 dark:text-dark-300;
 }
 .reference-exclusive {
   @apply shrink-0 text-xs text-amber-700 dark:text-amber-400;
 }
 .reference-more-filters {
-  @apply mt-5 border-t border-gray-100 pt-3 text-xs dark:border-dark-600;
+  @apply mt-5 border-t border-black/[0.07] pt-3 text-xs dark:border-white/[0.08];
 }
 .reference-more-filters :deep(.reference-more-summary) {
-  @apply flex w-full cursor-pointer items-center gap-2 py-2;
+  @apply flex w-full cursor-pointer items-center gap-2 py-2 text-[13px] font-medium;
 }
 .reference-more-filters label {
   @apply mb-1 mt-3 block;
 }
 .reference-select :deep(.input) {
-  @apply text-base;
-  border-radius: 0;
+  @apply text-sm;
 }
 .reference-monitor-link {
-  @apply mt-4 flex min-h-10 w-full items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 dark:border-dark-600 dark:text-dark-200 dark:hover:text-white;
+  @apply mt-4 flex min-h-10 w-full items-center justify-between border-t border-black/[0.07] pt-3 text-[13px] text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 dark:border-white/[0.08] dark:text-dark-200 dark:hover:text-white;
 }
 .reference-results {
-  @apply min-w-0 space-y-4;
+  @apply min-w-0 space-y-5;
 }
 .catalog-toolbar {
-  @apply flex min-w-0 flex-wrap items-center gap-2 border border-gray-200 bg-white p-3 dark:border-dark-600 dark:bg-dark-900;
+  @apply flex min-w-0 flex-wrap items-center gap-3 border-y border-black/[0.08] py-3 dark:border-white/[0.09];
 }
 .reference-result-count {
-  @apply shrink-0 text-sm tabular-nums;
+  @apply shrink-0 text-sm tabular-nums text-gray-600 dark:text-dark-300;
+}
+.reference-result-count strong {
+  @apply font-serif text-lg font-normal text-gray-950 dark:text-white;
 }
 .catalog-search {
-  @apply flex min-w-0 flex-1 basis-48 items-center gap-2 border border-gray-200 px-3 py-2 text-gray-500 transition-colors duration-fast ease-standard hover:border-gray-300 dark:border-dark-600 dark:text-dark-400 dark:hover:border-dark-500;
+  @apply flex min-w-0 flex-1 basis-48 items-center gap-2 border-b border-black/[0.12] bg-transparent px-2 py-1.5 text-gray-500 transition-colors duration-fast ease-standard hover:border-black/[0.28] dark:border-white/[0.14] dark:text-dark-400 dark:hover:border-white/[0.28];
 }
 .catalog-search input {
-  @apply min-w-0 flex-1 bg-transparent text-base text-gray-950 outline-none dark:text-white;
+  @apply min-w-0 flex-1 bg-transparent text-sm text-gray-950 outline-none dark:text-white;
 }
 .reference-toolbar-options {
-  @apply ml-auto flex flex-wrap items-center gap-2;
+  @apply ml-auto flex flex-wrap items-center gap-2.5;
 }
 .reference-standard {
-  @apply border border-gray-200 px-2 py-2 text-xs dark:border-dark-600;
+  @apply px-2 py-1.5 text-[13px] text-gray-600 dark:text-dark-300;
 }
 .reference-segment {
-  @apply inline-flex border border-gray-200 bg-gray-50 p-0.5 dark:border-dark-600 dark:bg-dark-800;
+  @apply inline-flex rounded-control border border-black/[0.08] bg-white/55 p-0.5 dark:border-white/[0.10] dark:bg-white/[0.04];
 }
 .reference-segment button {
-  @apply min-h-9 cursor-pointer px-2 text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 dark:text-dark-300 dark:hover:text-white;
+  @apply min-h-9 cursor-pointer rounded-compact px-2.5 text-xs text-gray-600 transition-colors duration-fast ease-standard hover:text-gray-950 dark:text-dark-300 dark:hover:text-white;
 }
 .reference-active {
-  @apply bg-white shadow-sm dark:bg-dark-700;
+  @apply bg-white font-medium shadow-sm dark:bg-white/[0.12];
   color: var(--tr-color-brand);
 }
 .offer-toolbar-button {
-  @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1 border border-gray-200 bg-transparent px-2 text-xs text-gray-700 transition-colors duration-fast ease-standard hover:border-gray-300 hover:bg-gray-50 hover:text-gray-950 dark:border-dark-600 dark:text-dark-200 dark:hover:border-dark-500 dark:hover:bg-dark-800 dark:hover:text-white;
+  @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control border border-black/[0.08] bg-white/55 px-2.5 text-[13px] text-gray-700 transition-colors duration-fast ease-standard hover:border-black/[0.18] hover:bg-white/85 hover:text-gray-950 dark:border-white/[0.10] dark:bg-white/[0.04] dark:text-dark-200 dark:hover:border-white/[0.2] dark:hover:bg-white/[0.08] dark:hover:text-white;
 }
 .reference-sort {
   @apply w-32;
 }
 .catalog-model-grid {
-  @apply grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3;
+  @apply grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3;
 }
 .reference-table {
-  @apply min-w-0 overflow-x-auto border border-gray-200 dark:border-dark-600;
+  @apply min-w-0 overflow-x-auto border-t border-black/[0.12] dark:border-white/[0.12];
 }
 .reference-table table {
   @apply w-full min-w-[540px] text-left text-sm;
 }
 .reference-table th,
 .reference-table td {
-  @apply border-b border-gray-100 p-4 dark:border-dark-600;
+  @apply border-b border-black/[0.06] px-4 py-3.5 dark:border-white/[0.07];
 }
 .reference-table td {
   @apply tabular-nums;
 }
 .reference-table tbody tr {
-  @apply transition-colors duration-fast ease-standard hover:bg-gray-50/80 dark:hover:bg-dark-800/60;
+  @apply transition-colors duration-fast ease-standard hover:bg-white/65 dark:hover:bg-white/[0.04];
 }
 .reference-table th {
-  @apply bg-gray-50 text-xs text-gray-600 dark:bg-dark-800 dark:text-dark-300;
+  @apply bg-transparent text-[13px] font-medium tracking-[0.01em] text-gray-600 dark:text-dark-300;
 }
 .reference-table td:first-child {
   @apply font-mono;
 }
 .reference-empty {
-  @apply border border-gray-200 p-6 dark:border-dark-600;
+  @apply border-t border-black/[0.10] py-10 dark:border-white/[0.10];
 }
 .reference-empty h2 {
   @apply font-semibold;

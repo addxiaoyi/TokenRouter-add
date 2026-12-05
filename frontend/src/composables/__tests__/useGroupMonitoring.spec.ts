@@ -8,7 +8,7 @@ import type { MonitoringSnapshot } from '@/api/monitoring'
 // Delayed API promises reproduce a private response completing after replacement,
 // while the mounted composable keeps real synchronous invalidation and cleanup.
 const read = vi.hoisted(() => vi.fn())
-const auth = reactive({ user: { id: 1 } })
+const auth = reactive({ isAuthenticated: true, user: { id: 1 } })
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/monitoring', () => ({ readMonitoring: read }))
 

@@ -90,9 +90,9 @@ function amount(value: number | null, scale = 1): string {
 /* Compact rows keep billing amounts and their units adjacent while allowing
    long currencies and token scales to reflow inside narrow comparison cards. */
 .price-inline {
-  @apply flex flex-wrap gap-x-3 gap-y-1 text-sm leading-6 text-gray-600 dark:text-dark-300;
+  @apply flex flex-wrap items-baseline gap-x-4 gap-y-1.5 text-[13px] leading-6 text-gray-600 dark:text-dark-300;
 }
 .price-inline strong {
-  @apply font-mono tabular-nums text-gray-950 dark:text-white;
+  @apply font-serif text-[1.15rem] font-normal leading-none tracking-[-0.025em] tabular-nums text-gray-950 dark:text-white;
 }
 </style>

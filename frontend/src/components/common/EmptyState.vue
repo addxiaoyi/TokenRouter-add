@@ -1,11 +1,11 @@
 <template>
   <div class="empty-state">
     <div
-      class="mb-5 flex h-20 w-20 items-center justify-center rounded-surface bg-gray-100 dark:bg-dark-800"
+      class="mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-black/[0.08] bg-white/45 dark:border-white/[0.10] dark:bg-white/[0.03]"
     >
       <slot name="icon">
-        <component v-if="icon" :is="icon" class="empty-state-icon h-10 w-10" aria-hidden="true" />
-        <Icon name="inbox" size="md" v-else class="empty-state-icon h-10 w-10" />
+        <component v-if="icon" :is="icon" class="empty-state-icon h-7 w-7" aria-hidden="true" />
+        <Icon name="inbox" size="md" v-else class="empty-state-icon h-7 w-7" />
       </slot>
     </div>
 

@@ -15,32 +15,33 @@
   </div>
 
   <!-- The built-in page supplies marketplace summaries when no custom home content is configured. -->
-  <div
-    v-else
-    class="ba-theme-shell relative flex min-h-dvh flex-col pt-[var(--header-h)] text-gray-950 dark:text-white"
-  >
-    <!-- Share the application header while reserving its fixed height in the public page shell. -->
+  <div v-else class="ba-theme-shell relative flex min-h-dvh flex-col text-gray-950 dark:text-white">
+    <!-- The public header floats borderlessly over the hero at y = 0 and frosted-blurs on scroll. -->
     <AppHeader public-page />
 
     <main v-content-reveal="motionRoute?.path" class="relative z-10 flex-1 pb-24 md:pb-32">
-      <!-- The hero renders immediately; lower artwork waits until its reserved section approaches the viewport. -->
-      <section class="relative w-full overflow-hidden px-6 md:px-10">
+      <!--
+        Full-bleed hero stage starting at y = 0: monumental display typography layers over
+        the feathered edge of the orbital monolith artwork with one dominant primary CTA
+        and zero below-title KPI strip clutter.
+      -->
+      <section class="relative w-full overflow-hidden">
         <div class="pointer-events-none absolute inset-0 z-0">
           <GradientASCII
             :colors="heroAsciiColors"
             shape="horizon"
             characters=" =+xX0S8#@"
             :cell-size="18"
-            :density="0.86"
-            :glyph-opacity="isDarkTheme ? 0.9 : 0.85"
-            :gradient-opacity="isDarkTheme ? 0.9 : 0.82"
+            :density="0.82"
+            :glyph-opacity="isDarkTheme ? 0.72 : 0.62"
+            :gradient-opacity="isDarkTheme ? 0.78 : 0.72"
             :glow="0"
-            :flicker="0.45"
-            :softness="0.5"
+            :flicker="0.4"
+            :softness="0.55"
             :scale="1.05"
-            :flow="1.4"
-            :speed="1.8"
-            :grain="0.06"
+            :flow="1.25"
+            :speed="1.5"
+            :grain="0.05"
             :mouse-interaction="true"
             :scramble-radius="0.18"
             click-effect="wave"
@@ -51,41 +52,64 @@
           />
           <!-- Soft bottom fade seamlessly transitions the hero light field into the gallery canvas below. -->
           <div
-            class="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[var(--page-bg)] to-transparent"
+            class="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[var(--page-bg)] to-transparent"
+          ></div>
+        </div>
+
+        <!--
+          Right-anchored orbital monolith plate dissolves smoothly into the canvas on
+          desktop so foreground display lettering can cross its feathered left margin.
+        -->
+        <div
+          class="home-hero-plate pointer-events-none relative hidden lg:absolute lg:inset-y-0 lg:right-0 lg:block lg:w-[56%] lg:will-change-transform"
+          :style="
+            parallaxOffset ? { transform: `translate3d(0, ${parallaxOffset}px, 0)` } : undefined
+          "
+          aria-hidden="true"
+        >
+          <img
+            :src="heroDitherArt"
+            alt=""
+            decoding="async"
+            fetchpriority="high"
+            class="h-full w-full object-cover object-center opacity-90 dark:opacity-80"
+          />
+          <!-- Top atmospheric feather preserves crisp header nav and balance contrast across bright horizon highlights. -->
+          <div
+            class="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[var(--page-bg)] via-[var(--page-bg)]/70 to-transparent"
           ></div>
         </div>
 
         <div
-          class="pointer-events-none relative z-10 mx-auto flex min-h-[min(calc(100dvh-var(--header-h)),44rem)] max-w-7xl flex-col justify-between gap-12 pb-10 pt-12 sm:pt-16 lg:pb-12 lg:pt-20"
+          class="pointer-events-none relative z-10 mx-auto flex min-h-[min(100dvh,54rem)] max-w-7xl flex-col justify-center px-6 pb-14 pt-[calc(var(--header-h)+3rem)] md:px-10 lg:pb-20 lg:pt-[calc(var(--header-h)+3.5rem)]"
         >
-          <div class="flex max-w-2xl flex-col items-start">
+          <div
+            class="home-hero-copy flex max-w-3xl flex-col items-start lg:max-w-[34rem] xl:max-w-[38rem]"
+          >
             <h1
-              class="text-balance text-left text-5xl font-light leading-[1.04] tracking-[-0.04em] text-gray-950 sm:text-6xl lg:text-[4.5rem] dark:text-white"
+              class="text-balance text-left text-[clamp(2.75rem,6.4vw,5.65rem)] font-light leading-[0.98] tracking-[-0.045em] text-gray-950 dark:text-white"
             >
               {{ homeHeroTitle }}
             </h1>
 
             <p
-              class="mt-6 max-w-[44ch] text-pretty text-left text-base leading-relaxed text-gray-900/75 sm:text-lg dark:text-dark-50/75"
+              class="mt-7 max-w-[42ch] text-pretty text-left text-base leading-relaxed text-gray-900/80 sm:text-lg dark:text-dark-50/80"
             >
               {{ homeHeroSubtitle }}
             </p>
 
-            <div
-              class="pointer-events-auto mt-9 flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center"
-            >
+            <div class="pointer-events-auto mt-10 flex flex-wrap items-center gap-x-7 gap-y-4">
               <router-link
                 :to="isAuthenticated ? dashboardPath : '/login'"
-                class="inline-flex min-h-12 min-w-[176px] items-center justify-center gap-2.5 rounded-full bg-gray-950 px-7 py-3 text-sm font-medium text-gray-50 shadow-sm transition-[transform,background-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] active:scale-[0.98] dark:bg-dark-50 dark:text-dark-950 dark:hover:bg-dark-200"
+                class="inline-flex min-h-12 min-w-[184px] items-center justify-center gap-2.5 rounded-full bg-gray-950 px-8 py-3 text-sm font-medium text-gray-50 shadow-sm transition-[transform,background-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] active:scale-[0.98] dark:bg-dark-50 dark:text-dark-950 dark:hover:bg-dark-200"
               >
                 {{ isAuthenticated ? t('home.goToDashboard') : t('home.getStarted') }}
                 <Icon name="arrowRight" size="sm" :stroke-width="2" />
               </router-link>
               <router-link
                 to="/models"
-                class="inline-flex min-h-12 min-w-[176px] items-center justify-center gap-2.5 rounded-full border border-black/[0.12] bg-white/85 px-7 py-3 text-sm font-medium text-gray-950 shadow-sm transition-[transform,background-color,border-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--page-bg)] active:scale-[0.98] dark:border-white/[0.16] dark:bg-black/55 dark:text-dark-50 dark:hover:bg-black/75"
+                class="group inline-flex min-h-11 items-center gap-2.5 text-sm font-medium text-gray-900 transition-colors duration-fast hover:text-primary-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 dark:text-dark-100 dark:hover:text-primary-400"
               >
-                {{ t('home.exploreMarketplace') }}
                 <span class="relative flex h-4 w-4 items-center justify-center overflow-hidden">
                   <MotionTransition name="home-marketplace-icon" mode="out-in">
                     <ProviderIcon
@@ -103,10 +127,38 @@
                     />
                   </MotionTransition>
                 </span>
+                <span
+                  class="border-b border-current/30 pb-0.5 transition-colors group-hover:border-current"
+                >
+                  {{ t('home.exploreMarketplace') }}
+                </span>
+                <Icon
+                  name="arrowRight"
+                  size="xs"
+                  class="transition-transform duration-fast group-hover:translate-x-0.5"
+                />
               </router-link>
             </div>
           </div>
 
+          <!-- Narrow-viewport stage artwork strip keeps the composition cohesive on mobile. -->
+          <div
+            class="mt-10 aspect-[16/10] w-full overflow-hidden rounded-surface lg:hidden"
+            aria-hidden="true"
+          >
+            <img
+              :src="heroDitherArt"
+              alt=""
+              decoding="async"
+              class="h-full w-full object-cover object-center"
+            />
+          </div>
+        </div>
+      </section>
+
+      <div class="px-6 md:px-10">
+        <!-- Below-the-fold architectural metrics ledger kept independent of the opening hero stage. -->
+        <section v-scroll-reveal class="mx-auto mt-10 max-w-7xl lg:mt-16">
           <div
             v-if="!homeStatsError"
             class="grid grid-cols-2 divide-y divide-black/[0.08] border-y border-black/[0.08] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-white/[0.10] dark:border-white/[0.10]"
@@ -114,13 +166,13 @@
             <div
               v-for="card in homeStatsCards"
               :key="card.key"
-              class="min-w-0 py-5 sm:px-5 sm:first:pl-0 sm:last:pr-0"
+              class="min-w-0 py-6 sm:px-6 sm:first:pl-0 sm:last:pr-0"
             >
-              <p class="text-xs text-gray-900/75 dark:text-dark-50/75">
+              <p class="text-[13px] text-gray-900/70 dark:text-dark-50/70">
                 {{ card.label }}
               </p>
               <p
-                class="mt-1 truncate text-2xl font-light tabular-nums tracking-[-0.03em] text-gray-950 sm:text-3xl lg:text-4xl dark:text-white"
+                class="mt-1.5 truncate font-serif text-3xl font-light tabular-nums tracking-[-0.035em] text-gray-950 lg:text-4xl dark:text-white"
               >
                 {{ card.value }}
               </p>
@@ -128,7 +180,7 @@
           </div>
           <div
             v-else
-            class="flex flex-wrap items-center gap-3 border-y border-black/[0.08] py-4 dark:border-white/[0.10]"
+            class="flex flex-wrap items-center gap-3 border-y border-black/[0.08] py-5 dark:border-white/[0.10]"
           >
             <span
               v-for="brand in ['anthropic', 'openai', 'gemini', 'deepseek', 'xai']"
@@ -137,21 +189,20 @@
             >
               <ProviderIcon :brand="brand" size="18px" />
             </span>
-            <span class="text-xs text-gray-900/75 dark:text-dark-50/75">
+            <span class="text-[13px] text-gray-900/75 dark:text-dark-50/75">
               {{ t('home.stats.unavailable') }}
             </span>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <div class="px-6 md:px-10">
-        <!-- Section 2: Single uncluttered editorial band pairing interactive DitherVeil with borderless hairline feature rows (zero stacked card bloat) -->
+        <!-- Section 2: Uncluttered editorial band pairing interactive DitherVeil with borderless hairline feature rows. -->
         <section
-          class="mx-auto mt-20 grid max-w-7xl grid-cols-1 items-center gap-12 lg:mt-28 lg:grid-cols-12"
+          v-scroll-reveal="40"
+          class="mx-auto mt-20 grid max-w-7xl grid-cols-1 items-center gap-12 lg:mt-24 lg:grid-cols-12"
         >
           <div class="lg:col-span-6">
             <div
-              class="group relative isolate h-[380px] w-full overflow-hidden rounded-surface border border-black/[0.08] bg-gray-950 shadow-xl sm:h-[440px] dark:border-white/[0.12]"
+              class="group relative isolate h-[380px] w-full overflow-hidden rounded-surface bg-gray-950 sm:h-[440px]"
             >
               <LazyVisual class="absolute inset-0">
                 <template #fallback>
@@ -182,15 +233,6 @@
                   :click-burst="true"
                 />
               </LazyVisual>
-
-              <div class="pointer-events-none absolute inset-x-4 top-4 z-10 sm:inset-x-5 sm:top-5">
-                <span
-                  class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/75 px-3 py-1 font-mono text-xs text-white/95"
-                >
-                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-                  {{ homeRouteLabel }}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -274,7 +316,7 @@
           </div>
         </section>
 
-        <section class="mx-auto mt-24 max-w-7xl">
+        <section v-scroll-reveal="60" class="mx-auto mt-24 max-w-7xl">
           <div class="mb-7 flex items-end justify-between gap-4">
             <div class="min-w-0">
               <h2
@@ -451,11 +493,11 @@
         </section>
 
         <!-- Interactive FallingText physics band showcasing multi-provider routing with Matter.js rigid bodies. -->
-        <section class="mx-auto mt-16 max-w-7xl md:mt-20">
+        <section v-scroll-reveal="40" class="mx-auto mt-16 max-w-7xl md:mt-20">
           <div class="glass-card relative overflow-hidden">
             <div class="pointer-events-none absolute inset-x-5 top-4 z-10">
-              <span class="font-mono text-xs text-gray-500 dark:text-dark-400">
-                Hover · Drag · Throw
+              <span class="text-[13px] text-gray-500 dark:text-dark-400">
+                Hover, drag, or throw
               </span>
             </div>
 
@@ -500,9 +542,9 @@
               :key="step.key"
               class="glass-card flex min-w-0 flex-col gap-4 p-6"
             >
-              <div class="flex items-center gap-3">
+              <div class="flex items-baseline gap-3">
                 <span
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/[0.08] bg-white/80 font-mono text-xs font-semibold tabular-nums text-gray-700 shadow-sm dark:border-white/[0.10] dark:bg-white/[0.06] dark:text-dark-200"
+                  class="shrink-0 font-mono text-sm font-medium tabular-nums text-primary-600 dark:text-primary-400"
                 >
                   {{ step.index }}
                 </span>
@@ -625,7 +667,7 @@
         </section>
 
         <!-- The closing signal band reserves its dark surface while its renderer waits near the viewport. -->
-        <section class="mx-auto mt-20 max-w-7xl md:mt-24">
+        <section v-scroll-reveal="40" class="mx-auto mt-20 max-w-7xl md:mt-24">
           <div
             class="relative isolate min-h-[340px] overflow-hidden rounded-surface border border-black/[0.10] bg-[#141413] shadow-xl sm:min-h-[380px] dark:border-white/[0.12]"
           >
@@ -670,19 +712,22 @@
                 >
                   {{ homeHeroSubtitle }}
                 </p>
-                <div class="pointer-events-auto mt-7 flex flex-wrap items-center gap-3">
+                <div class="pointer-events-auto mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
                   <router-link
                     :to="isAuthenticated ? dashboardPath : '/login'"
-                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-medium text-gray-950 shadow-sm transition duration-fast ease-standard hover:-translate-y-0.5 hover:bg-gray-100 active:scale-[0.98]"
+                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-7 py-2.5 text-sm font-medium text-gray-950 shadow-sm transition duration-fast ease-standard hover:-translate-y-0.5 hover:bg-gray-100 active:scale-[0.98]"
                   >
                     {{ isAuthenticated ? t('home.goToDashboard') : t('home.getStarted') }}
                     <Icon name="arrowRight" size="sm" :stroke-width="2" />
                   </router-link>
                   <router-link
                     to="/models"
-                    class="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-white/25 bg-black/45 px-6 py-2.5 text-sm font-medium text-white transition duration-fast ease-standard hover:-translate-y-0.5 hover:bg-black/65 active:scale-[0.98]"
+                    class="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-white/85 transition-colors duration-fast hover:text-white"
                   >
-                    {{ t('home.exploreMarketplace') }}
+                    <span class="border-b border-white/35 pb-0.5">{{
+                      t('home.exploreMarketplace')
+                    }}</span>
+                    <Icon name="arrowRight" size="xs" />
                   </router-link>
                 </div>
               </div>
@@ -782,7 +827,9 @@
 
 <script setup lang="ts">
 import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
+import { useScrollAtmosphere } from '@/composables/useScrollAtmosphere'
 import { vContentReveal } from '@/directives/contentReveal'
+import { vScrollReveal } from '@/directives/scrollReveal'
 import { useRoute as useMotionRoute } from 'vue-router'
 
 import MotionTransition from '@/components/common/MotionTransition.vue'
@@ -843,31 +890,33 @@ const motionRoute = useMotionRoute()
 
 // Theme state supplies the active palette and light mode to the homepage artwork.
 const { isDark: isDarkTheme, themePalette } = useTheme()
+// parallaxOffset gently shifts the hero architectural sculpture plate as the page scrolls.
+const { parallaxOffset } = useScrollAtmosphere({ parallaxFactor: 0.12, maxParallaxPx: 64 })
 
 // heroVeilTheme follows the active theme and palette to color the fixed Floyd dither artwork.
 const heroVeilTheme = computed(() => {
   const palette = themePalette.value
   if (isDarkTheme.value) {
-    if (palette === 'indigo') return { ink: '#0C0F17', paper: '#C8D0E4', rim: '#8B9AD1' }
-    if (palette === 'pearl') return { ink: '#0E0E0D', paper: '#D4D4D0', rim: '#E7E5DF' }
-    return { ink: '#0E0E0D', paper: '#D6CEC2', rim: '#E38A6E' }
+    if (palette === 'indigo') return { ink: '#0C0F17', paper: '#C8D0E4', rim: '#828FFF' }
+    if (palette === 'pearl') return { ink: '#141413', paper: '#D5D0C7', rim: '#E8E6DC' }
+    return { ink: '#141413', paper: '#D5D0C7', rim: '#D97757' }
   }
-  if (palette === 'indigo') return { ink: '#171B26', paper: '#F1F3F8', rim: '#4E5D94' }
-  if (palette === 'pearl') return { ink: '#191918', paper: '#F4F4F2', rim: '#6B6A66' }
-  return { ink: '#1E1A17', paper: '#F5F2EC', rim: '#C46346' }
+  if (palette === 'indigo') return { ink: '#141413', paper: '#F5F4ED', rim: '#4E59C2' }
+  if (palette === 'pearl') return { ink: '#141413', paper: '#F5F4ED', rim: '#5E5D59' }
+  return { ink: '#141413', paper: '#F5F4ED', rim: '#C96442' }
 })
 
 // heroAsciiColors follows the active theme and palette to color the GradientASCII backdrop.
 const heroAsciiColors = computed<string[]>(() => {
   const palette = themePalette.value
   if (isDarkTheme.value) {
-    if (palette === 'indigo') return ['#1e3fd8', '#38bdf8', '#a5d8ff', '#f6f8ff']
-    if (palette === 'pearl') return ['#2E2D2B', '#6B6963', '#B8B4AC', '#FAF9F6']
-    return ['#7C2D12', '#C46346', '#E59A78', '#FDE6D8']
+    if (palette === 'indigo') return ['#1e3fd8', '#38bdf8', '#a5d8ff', '#faf9f5']
+    if (palette === 'pearl') return ['#30302e', '#5e5d59', '#b0aea5', '#faf9f5']
+    return ['#763722', '#c96442', '#d97757', '#f9e7de']
   }
-  if (palette === 'indigo') return ['#1e3fd8', '#3b82f6', '#93c5fd', '#eff6ff']
-  if (palette === 'pearl') return ['#18181B', '#52525B', '#A1A1AA', '#F4F4F5']
-  return ['#9A3412', '#C46346', '#E08E6D', '#F7D9C8']
+  if (palette === 'indigo') return ['#4e59c2', '#5e6ad2', '#828fff', '#faf9f5']
+  if (palette === 'pearl') return ['#141413', '#413e39', '#b0aea5', '#f5f4ed']
+  return ['#934429', '#c96442', '#e6ab90', '#f9e7de']
 })
 
 // slatsTheme follows the active palette to color the closing MicroSlats fluid signal band.
@@ -1125,10 +1174,6 @@ const homeAnimatedStats = ref<Record<HomeStatsKey, number>>({
 const homeAnimatedStatKeys = new Set<HomeStatsKey>()
 const homeStatAnimationFrames = new Map<HomeStatsKey, number>()
 const homeStatAnimationDurationMs = 3200
-
-// homeRouteLabel identifies the example model shown above the DitherVeil artwork
-// on the public landing page.
-const homeRouteLabel = 'GPT-6 Astra'
 
 // totalModelCount counts model entries across groups, including aliases repeated
 // in separate groups; it supplies both the summary and supported-model animation target.
@@ -1705,6 +1750,32 @@ useLocaleRefresh(fetchHomeMarketplace)
 </script>
 
 <style scoped>
+/*
+ * Dissolve the left, top, and bottom edges of the desktop hero artwork plate so
+ * foreground display typography overlaps its feathered margin without a hard frame.
+ * The horizontal and vertical masks intersect: the top fade hides the strip that the
+ * downward parallax would otherwise expose, and the bottom fade melts the artwork
+ * into the canvas instead of ending at the section edge.
+ */
+.home-hero-plate {
+  mask-image:
+    linear-gradient(90deg, transparent 0%, rgb(0 0 0 / 0.14) 16%, rgb(0 0 0 / 0.82) 46%, #000 80%),
+    linear-gradient(180deg, transparent 0%, #000 14%, #000 72%, transparent 100%);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 0%, rgb(0 0 0 / 0.14) 16%, rgb(0 0 0 / 0.82) 46%, #000 80%),
+    linear-gradient(180deg, transparent 0%, #000 14%, #000 72%, transparent 100%);
+  -webkit-mask-composite: source-in;
+}
+
+/*
+ * Keep hero lettering razor-sharp where display strokes cross into the hero
+ * artwork's feathered margin without introducing an opaque card container.
+ */
+.home-hero-copy {
+  text-shadow: 0 1px 24px color-mix(in srgb, var(--page-bg) 72%, transparent);
+}
+
 /* Keep wrapped modality badges aligned with the left column's label. */
 .home-featured-modalities {
   justify-content: flex-start;

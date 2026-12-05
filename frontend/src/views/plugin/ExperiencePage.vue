@@ -6,11 +6,12 @@ import { readExperience, type ExperienceStatus } from '@/api/experience'
 import Icon from '@/components/icons/Icon.vue'
 import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
 import { useAppStore } from '@/stores/app'
+import ExperienceRankings from './ExperienceRankings.vue'
 
 // ExperiencePage.vue presents cumulative check-in and invitation experience as
-// membership progress. The main application's authenticated experience endpoint
-// owns level thresholds and Free-group eligibility, while this page explains daily
-// rewards, the next level, and growth stages with the application's shared controls.
+// membership progress. The authenticated experience endpoint supplies level and
+// Free-group eligibility, while this page explains daily rewards, growth stages,
+// and achievement progress using the application's shared controls.
 
 // Stage thresholds select milestone translation keys; the server response determines
 // Free-group eligibility while higher stages introduce names without additional privileges.
@@ -20,6 +21,17 @@ const stages = [
   { level: 3, key: 'findingYourStride' },
   { level: 5, key: 'alongTheWay' },
   { level: 10, key: 'amongTheStars' },
+] as const
+// These display-only targets use existing progress counters and grant no separate rewards.
+const achievementGoals = [
+  { key: 'streakWeek', field: 'streak', target: 7, unit: 'days' },
+  { key: 'checkin7', field: 'total', target: 7, unit: 'days' },
+  { key: 'checkin21', field: 'total', target: 21, unit: 'days' },
+  { key: 'checkin42', field: 'total', target: 42, unit: 'days' },
+  { key: 'checkin70', field: 'total', target: 70, unit: 'days' },
+  { key: 'invite1', field: 'invite_count', target: 1, unit: 'people' },
+  { key: 'invite3', field: 'invite_count', target: 3, unit: 'people' },
+  { key: 'invite5', field: 'invite_count', target: 5, unit: 'people' },
 ] as const
 // Shared public settings gate the affiliate route, while server progress and locale
 // supply the page display; this mount owns and cancels its experience request.
@@ -38,6 +50,23 @@ const currentStage = computed(
     [...stages].reverse().find((stage) => (status.value?.level ?? 0) >= stage.level) ?? stages[0],
 )
 const nextStage = computed(() => stages.find((stage) => stage.level > (status.value?.level ?? 0)))
+// achievementCards converts server counters into the progress values shown by the page.
+const achievementCards = computed(() => {
+  const progress = status.value
+  if (!progress) return []
+  return achievementGoals.map((goal) => {
+    const current = progress[goal.field]
+    return {
+      ...goal,
+      progress: Math.min(current, goal.target),
+      completed: current >= goal.target,
+    }
+  })
+})
+// completedAchievementCount reports how many visible targets the account has reached.
+const completedAchievementCount = computed(
+  () => achievementCards.value.filter((achievement) => achievement.completed).length,
+)
 
 /** refresh reads and displays the signed-in user's cumulative experience progress.
  * It ignores a second refresh while one request is active; failures retain the last
@@ -225,8 +254,10 @@ onBeforeUnmount(() => request.abort())
 
       <section class="experience-journey" :aria-labelledby="'experience-stages-title'">
         <div class="experience-journey-heading">
-          <h2 id="experience-stages-title">{{ t('experience.milestones') }}</h2>
-          <p>{{ t('experience.milestonesIntro') }}</p>
+          <div>
+            <h2 id="experience-stages-title">{{ t('experience.milestones') }}</h2>
+            <p>{{ t('experience.milestonesIntro') }}</p>
+          </div>
         </div>
         <ol class="experience-stages">
           <li
@@ -257,6 +288,73 @@ onBeforeUnmount(() => request.abort())
           </li>
         </ol>
       </section>
+
+      <section
+        class="experience-journey experience-achievements"
+        aria-labelledby="experience-achievements-title"
+      >
+        <div class="experience-journey-heading">
+          <div>
+            <h2 id="experience-achievements-title">{{ t('experience.achievements.title') }}</h2>
+            <p>{{ t('experience.achievements.description') }}</p>
+          </div>
+          <span class="experience-achievement-count">
+            {{
+              t('experience.achievements.completedCount', {
+                completed: completedAchievementCount,
+                total: achievementCards.length,
+              })
+            }}
+          </span>
+        </div>
+        <ul class="experience-achievement-list">
+          <li
+            v-for="achievement in achievementCards"
+            :key="achievement.key"
+            class="experience-achievement-card"
+            :class="{ 'is-complete': achievement.completed }"
+          >
+            <span class="experience-achievement-marker" aria-hidden="true">
+              <Icon :name="achievement.completed ? 'checkCircle' : 'lock'" size="md" />
+            </span>
+            <div class="experience-achievement-copy">
+              <div class="experience-achievement-title">
+                <h3>{{ t(`experience.achievements.items.${achievement.key}.title`) }}</h3>
+                <span>{{
+                  achievement.completed
+                    ? t('experience.achievements.completed')
+                    : t('experience.achievements.inProgress')
+                }}</span>
+              </div>
+              <p>{{ t(`experience.achievements.items.${achievement.key}.description`) }}</p>
+            </div>
+            <div class="experience-achievement-progress">
+              <div class="experience-progress-label">
+                <span>{{ t('experience.achievements.progressLabel') }}</span>
+                <strong>
+                  {{ achievement.progress }} / {{ achievement.target }}
+                  {{
+                    achievement.unit === 'days'
+                      ? t('experience.days')
+                      : t('experience.achievements.people')
+                  }}
+                </strong>
+              </div>
+              <progress
+                class="experience-progress"
+                :value="achievement.progress"
+                :max="achievement.target"
+                :aria-label="
+                  t('experience.achievements.progressFor', {
+                    title: t(`experience.achievements.items.${achievement.key}.title`),
+                  })
+                "
+              />
+            </div>
+          </li>
+        </ul>
+      </section>
     </template>
+    <ExperienceRankings />
   </section>
 </template>

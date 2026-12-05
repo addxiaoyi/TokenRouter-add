@@ -1,9 +1,9 @@
 <template>
   <AppLayout>
-    <div class="space-y-4">
+    <div class="space-y-6">
       <div
         v-if="loading"
-        class="grid gap-4 lg:grid-cols-2"
+        class="space-y-6"
         role="status"
         :aria-label="t('common.loading')"
         aria-busy="true"
@@ -12,47 +12,40 @@
         <article
           v-for="card in 2"
           :key="card"
-          class="card flex flex-col overflow-hidden"
+          class="card grid grid-cols-1 overflow-hidden lg:grid-cols-[minmax(16rem,0.9fr)_minmax(0,1.5fr)_auto]"
           aria-hidden="true"
         >
-          <header
-            class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-6"
-          >
-            <div class="min-w-0 flex-1 space-y-2">
-              <div class="flex items-center gap-2">
-                <Skeleton :width="112" :height="20" class="max-w-full" />
-                <Skeleton :width="48" :height="18" class="shrink-0 rounded-full" />
-              </div>
-              <Skeleton :width="176" :height="14" class="max-w-full" />
-            </div>
-            <Skeleton :width="0" :height="28" class="w-full shrink-0 sm:w-24" />
-          </header>
           <div
-            class="grid grid-cols-2 border-y border-gray-100 dark:border-dark-700 sm:grid-cols-3"
+            class="flex flex-col justify-between gap-4 border-b border-black/[0.07] p-5 dark:border-white/[0.08] lg:border-b-0 lg:border-r lg:p-6"
           >
+            <div class="space-y-2">
+              <div class="flex items-center gap-2">
+                <Skeleton :width="120" :height="22" class="max-w-full" />
+                <Skeleton :width="52" :height="18" class="shrink-0 rounded-full" />
+              </div>
+              <Skeleton :width="180" :height="14" class="max-w-full" />
+            </div>
             <div
-              v-for="field in 3"
-              :key="field"
-              class="space-y-2 px-4 py-3 sm:px-6"
-              :class="
-                field === 3
-                  ? 'col-span-2 border-t border-gray-100 dark:border-dark-700 sm:col-span-1 sm:border-t-0'
-                  : 'border-r border-gray-100 dark:border-dark-700'
-              "
+              class="grid grid-cols-2 gap-3 border-t border-black/[0.07] pt-3.5 dark:border-white/[0.08]"
             >
-              <Skeleton :width="68" :height="12" class="max-w-full" />
-              <Skeleton :width="88" :height="14" class="max-w-full" />
+              <div v-for="field in 2" :key="field" class="space-y-1.5">
+                <Skeleton :width="64" :height="12" />
+                <Skeleton :width="92" :height="14" />
+              </div>
             </div>
           </div>
-          <div class="space-y-4 px-4 py-4 sm:px-6">
-            <div v-for="period in 3" :key="period">
-              <div class="flex justify-between gap-3">
-                <Skeleton :width="76" :height="16" />
-                <Skeleton :width="88" :height="16" />
-              </div>
-              <Skeleton :height="6" class="mt-2 rounded-full" />
-              <Skeleton :width="112" :height="12" class="mt-1.5" />
+          <div class="grid gap-5 p-5 sm:grid-cols-3 lg:items-center lg:px-7 lg:py-6">
+            <div v-for="period in 3" :key="period" class="space-y-2">
+              <Skeleton :width="68" :height="12" />
+              <Skeleton :width="104" :height="24" />
+              <Skeleton :height="4" class="rounded-full" />
+              <Skeleton :width="96" :height="12" />
             </div>
+          </div>
+          <div
+            class="flex items-center gap-2 border-t border-black/[0.07] px-5 py-4 dark:border-white/[0.08] lg:flex-col lg:justify-center lg:border-l lg:border-t-0 lg:px-6"
+          >
+            <Skeleton :width="88" :height="32" class="shrink-0" />
           </div>
         </article>
       </div>
@@ -65,19 +58,22 @@
         </EmptyState>
       </div>
 
-      <div v-else class="grid gap-4 lg:grid-cols-2">
-        <!-- Each plan card separates identity and actions, period and group metadata, and the quota-window usage summaries. -->
+      <div v-else class="space-y-6">
+        <!-- Full-width editorial dossier strip separating identity folio, quota ruler bank, and action rail. -->
         <article
           v-for="chain in planChains"
           :key="chain.plan_id"
-          class="card flex flex-col overflow-hidden"
+          class="card grid grid-cols-1 overflow-hidden lg:grid-cols-[minmax(16rem,0.9fr)_minmax(0,1.5fr)_auto]"
         >
-          <header
-            class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-end sm:justify-between sm:px-6"
+          <!-- Zone 1: Identity & period metadata folio. -->
+          <div
+            class="flex flex-col justify-between gap-4 border-b border-black/[0.07] p-5 dark:border-white/[0.08] lg:border-b-0 lg:border-r lg:p-6"
           >
-            <div class="min-w-0">
+            <header class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <h3 class="truncate text-base font-semibold text-gray-900 dark:text-dark-50">
+                <h3
+                  class="truncate text-xl font-medium tracking-[-0.02em] text-[color:var(--tr-color-text)]"
+                >
                   {{ chain.plan?.name || `Plan #${chain.plan_id}` }}
                 </h3>
                 <span
@@ -98,170 +94,200 @@
               </div>
               <p
                 v-if="chain.plan?.description"
-                class="mt-1 text-sm text-gray-500 dark:text-dark-400"
+                class="mt-1.5 text-sm leading-relaxed text-gray-500 dark:text-dark-400"
               >
                 {{ chain.plan.description }}
               </p>
-            </div>
+            </header>
 
-            <div class="flex shrink-0 items-center gap-2">
-              <button
-                v-if="canRevokeChain(chain)"
-                type="button"
-                data-testid="revoke-subscription"
-                class="btn btn-danger btn-sm flex-1 sm:flex-none"
-                :disabled="revoking"
-                @click="openRevokeDialog(chain)"
-              >
-                <Icon name="ban" size="sm" />
-                {{ t('userSubscriptions.revoke') }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-primary btn-sm flex-1 sm:flex-none"
-                @click="
-                  router.push({
-                    path: '/purchase',
-                    query: { tab: 'subscription', plan: String(chain.plan_id) },
-                  })
-                "
-              >
-                <Icon name="refresh" size="sm" />
-                {{ t('payment.renewNow') }}
-              </button>
-            </div>
-          </header>
-
-          <!-- Groups occupy a full row in the narrow two-column layout; larger screens align all three metadata items with corresponding separators. -->
-          <dl class="grid grid-cols-2 border-y border-gray-100 dark:border-dark-700 sm:grid-cols-3">
-            <div class="border-r border-gray-100 px-4 py-3 dark:border-dark-700 sm:px-6">
-              <dt class="text-xs text-gray-500 dark:text-dark-400">
-                {{ t('userSubscriptions.startsAt') }}
-              </dt>
-              <dd class="mt-1 text-sm font-medium tabular-nums text-gray-900 dark:text-dark-100">
-                {{ formatDateOnly(new Date(chain.starts_at)) }}
-              </dd>
-            </div>
-            <div class="px-4 py-3 sm:border-r sm:border-gray-100 sm:px-6 sm:dark:border-dark-700">
-              <dt class="text-xs text-gray-500 dark:text-dark-400">
-                {{ t('userSubscriptions.expires') }}
-              </dt>
-              <dd class="mt-1 text-sm font-medium" :class="getExpirationClass(chain.expires_at)">
-                {{ chain.expiration.primary }}
-              </dd>
-              <dd
-                v-if="chain.expiration.secondary"
-                class="mt-0.5 text-xs tabular-nums text-gray-500 dark:text-dark-400"
-              >
-                {{ chain.expiration.secondary }}
-              </dd>
-              <dd
-                v-if="chain.pending_count > 0 && chain.active"
-                class="mt-0.5 text-xs text-gray-500 dark:text-dark-400"
-              >
-                {{
-                  t('userSubscriptions.currentPackEnds', {
-                    date: formatDateOnly(new Date(chain.active.expires_at)),
-                  })
-                }}
-              </dd>
-            </div>
-            <div
-              class="col-span-2 border-t border-gray-100 px-4 py-3 dark:border-dark-700 sm:col-span-1 sm:border-t-0 sm:px-6"
+            <dl
+              class="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-black/[0.07] pt-3.5 dark:border-white/[0.08]"
             >
-              <dt class="text-xs text-gray-500 dark:text-dark-400">
-                {{ t('userSubscriptions.groupAccess') }}
-              </dt>
-              <dd
-                v-if="chain.plan?.groups_restricted && chain.plan.applicable_groups?.length"
-                class="mt-1 flex flex-wrap gap-1.5"
-              >
-                <span
-                  v-for="group in chain.plan.applicable_groups"
-                  :key="group.id"
-                  class="rounded-compact bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-dark-700 dark:text-dark-200"
+              <div>
+                <dt class="text-xs text-gray-500 dark:text-dark-400">
+                  {{ t('userSubscriptions.startsAt') }}
+                </dt>
+                <dd
+                  class="mt-0.5 text-sm font-medium tabular-nums text-gray-900 dark:text-dark-100"
                 >
-                  {{ group.name || `#${group.id}` }}
-                </span>
-              </dd>
-              <dd
-                v-else
-                class="mt-1 text-sm font-medium"
-                :class="
-                  chain.plan?.groups_restricted
-                    ? 'text-amber-700 dark:text-amber-300'
-                    : 'text-gray-900 dark:text-dark-100'
-                "
-              >
-                {{
-                  chain.plan?.groups_restricted
-                    ? t('userSubscriptions.restrictedGroups')
-                    : t('userSubscriptions.allGroups')
-                }}
-              </dd>
-            </div>
-          </dl>
+                  {{ formatDateOnly(new Date(chain.starts_at)) }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-gray-500 dark:text-dark-400">
+                  {{ t('userSubscriptions.expires') }}
+                </dt>
+                <dd
+                  class="mt-0.5 text-sm font-medium"
+                  :class="getExpirationClass(chain.expires_at)"
+                >
+                  {{ chain.expiration.primary }}
+                </dd>
+                <dd
+                  v-if="chain.expiration.secondary"
+                  class="mt-0.5 text-xs tabular-nums text-gray-500 dark:text-dark-400"
+                >
+                  {{ chain.expiration.secondary }}
+                </dd>
+                <dd
+                  v-if="chain.pending_count > 0 && chain.active"
+                  class="mt-0.5 text-xs text-gray-500 dark:text-dark-400"
+                >
+                  {{
+                    t('userSubscriptions.currentPackEnds', {
+                      date: formatDateOnly(new Date(chain.active.expires_at)),
+                    })
+                  }}
+                </dd>
+              </div>
+              <div class="col-span-2">
+                <dt class="text-xs text-gray-500 dark:text-dark-400">
+                  {{ t('userSubscriptions.groupAccess') }}
+                </dt>
+                <dd
+                  v-if="chain.plan?.groups_restricted && chain.plan.applicable_groups?.length"
+                  class="mt-1 flex flex-wrap gap-1.5"
+                >
+                  <span
+                    v-for="group in chain.plan.applicable_groups"
+                    :key="group.id"
+                    class="rounded-compact bg-black/[0.05] px-2 py-0.5 text-xs text-gray-700 dark:bg-white/[0.07] dark:text-dark-200"
+                  >
+                    {{ group.name || `#${group.id}` }}
+                  </span>
+                </dd>
+                <dd
+                  v-else
+                  class="mt-0.5 text-sm font-medium"
+                  :class="
+                    chain.plan?.groups_restricted
+                      ? 'text-amber-700 dark:text-amber-300'
+                      : 'text-gray-900 dark:text-dark-100'
+                  "
+                >
+                  {{
+                    chain.plan?.groups_restricted
+                      ? t('userSubscriptions.restrictedGroups')
+                      : t('userSubscriptions.allGroups')
+                  }}
+                </dd>
+              </div>
+            </dl>
+          </div>
 
-          <div class="flex-1 px-4 py-4 sm:px-6">
-            <div v-if="chain.active" class="space-y-4">
-              <div v-for="window in usageWindows(chain.active)" :key="window.key">
-                <div class="flex items-baseline justify-between gap-3">
-                  <span class="text-sm font-medium text-gray-700 dark:text-dark-100">
-                    {{ window.label }}
-                  </span>
-                  <span class="text-sm tabular-nums">
-                    <span class="font-medium text-gray-900 dark:text-dark-50">
-                      {{ formatBalanceAmount(window.used) }}
-                    </span>
-                    <span class="text-gray-400 dark:text-dark-500">
-                      / {{ formatBalanceAmount(window.limit) }}
-                    </span>
-                  </span>
-                </div>
+          <!-- Zone 2: Parallel quota ruler bank or sculptural unlimited emblem. -->
+          <div class="flex flex-col justify-center p-5 lg:px-7 lg:py-6">
+            <template v-if="chain.active">
+              <div
+                v-if="usageWindows(chain.active).length > 0"
+                :class="[
+                  'grid gap-6',
+                  usageWindows(chain.active).length >= 3
+                    ? 'sm:grid-cols-2 xl:grid-cols-3'
+                    : usageWindows(chain.active).length === 2
+                      ? 'sm:grid-cols-2'
+                      : 'grid-cols-1',
+                ]"
+              >
                 <div
-                  class="relative mt-2 h-1.5 overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700"
+                  v-for="window in usageWindows(chain.active)"
+                  :key="window.key"
+                  class="flex min-w-0 flex-col justify-between"
                 >
-                  <div
-                    class="absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-layout"
-                    :class="getProgressBarClass(window.used, window.limit)"
-                    :style="{ width: getProgressWidth(window.used, window.limit) }"
-                  />
-                </div>
-                <div
-                  class="mt-1.5 flex items-center justify-between gap-3 text-xs text-gray-500 dark:text-dark-400"
-                >
-                  <span>{{
-                    window.window_start ? formatUsageWindow(chain.active, window) : ''
-                  }}</span>
-                  <span class="tabular-nums">{{
-                    getUsagePercentLabel(window.used, window.limit)
-                  }}</span>
+                  <div>
+                    <span class="block text-[13px] text-gray-600 dark:text-dark-300">
+                      {{ window.label }}
+                    </span>
+                    <div class="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
+                      <span
+                        class="font-serif text-2xl font-light tracking-[-0.02em] text-[color:var(--tr-color-text)]"
+                      >
+                        {{ formatBalanceAmount(window.used) }}
+                      </span>
+                      <span class="text-xs text-gray-500 dark:text-dark-400">
+                        / {{ formatBalanceAmount(window.limit) }}
+                      </span>
+                    </div>
+                  </div>
+                  <div class="mt-3">
+                    <div
+                      class="relative h-[3px] overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.09]"
+                    >
+                      <div
+                        class="absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-layout"
+                        :class="getProgressBarClass(window.used, window.limit)"
+                        :style="{ width: getProgressWidth(window.used, window.limit) }"
+                      />
+                    </div>
+                    <div
+                      class="mt-1.5 flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-dark-400"
+                    >
+                      <span class="truncate">{{
+                        window.window_start ? formatUsageWindow(chain.active, window) : ''
+                      }}</span>
+                      <span class="shrink-0 tabular-nums">{{
+                        getUsagePercentLabel(window.used, window.limit)
+                      }}</span>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div v-if="usageWindows(chain.active).length === 0" class="flex items-center gap-3">
-                <div
-                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-compact bg-emerald-50 text-xl text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"
+              <div v-else class="flex items-center gap-6 py-2">
+                <!-- Unlimited plans display a monumental serif infinity mark with generous negative space. -->
+                <span
+                  class="font-serif text-6xl font-light leading-none text-[color:var(--tr-color-text)]"
+                  aria-hidden="true"
                 >
                   ∞
-                </div>
+                </span>
                 <div>
-                  <p class="text-sm font-medium text-gray-900 dark:text-dark-50">
+                  <p class="text-base font-medium text-[color:var(--tr-color-text)]">
                     {{ t('userSubscriptions.unlimited') }}
                   </p>
-                  <p class="text-xs text-gray-500 dark:text-dark-400">
+                  <p class="mt-0.5 text-sm text-gray-500 dark:text-dark-400">
                     {{ t('userSubscriptions.unlimitedDesc') }}
                   </p>
                 </div>
               </div>
-            </div>
+            </template>
 
             <p
               v-else
-              class="rounded-control bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+              class="rounded-control bg-amber-50 px-3.5 py-2.5 text-sm text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
             >
               {{ t('userSubscriptions.pendingOnly') }}
             </p>
+          </div>
+
+          <!-- Zone 3: Dedicated vertical/horizontal action rail. -->
+          <div
+            class="flex items-center gap-2 border-t border-black/[0.07] px-5 py-4 dark:border-white/[0.08] lg:flex-col lg:justify-center lg:border-l lg:border-t-0 lg:px-6"
+          >
+            <button
+              type="button"
+              class="btn btn-primary btn-sm flex-1 lg:w-full lg:flex-none"
+              @click="
+                router.push({
+                  path: '/purchase',
+                  query: { tab: 'subscription', plan: String(chain.plan_id) },
+                })
+              "
+            >
+              <Icon name="refresh" size="sm" />
+              {{ t('payment.renewNow') }}
+            </button>
+            <button
+              v-if="canRevokeChain(chain)"
+              type="button"
+              data-testid="revoke-subscription"
+              class="btn btn-danger btn-sm flex-1 lg:w-full lg:flex-none"
+              :disabled="revoking"
+              @click="openRevokeDialog(chain)"
+            >
+              <Icon name="ban" size="sm" />
+              {{ t('userSubscriptions.revoke') }}
+            </button>
           </div>
         </article>
       </div>

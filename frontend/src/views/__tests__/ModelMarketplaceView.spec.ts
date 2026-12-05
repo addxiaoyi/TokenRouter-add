@@ -3,6 +3,7 @@ import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import ModelMarketplaceView from '../ModelMarketplaceView.vue'
 import type { MarketplaceGroup } from '@/api/marketplace.types'
+import type { MonitoringModelOffer } from '@/api/monitoring'
 
 // ModelMarketplaceView.spec.ts exercises model-level browsing and original group offers.
 // Public and private catalogs use separate API doubles, while real catalog and
@@ -15,6 +16,7 @@ const fixture = vi.hoisted(() => ({
   public: vi.fn(),
   available: vi.fn(),
   monitoring: vi.fn(),
+  modelMonitoring: vi.fn(), // Exact quoted-model observation reads.
   copy: vi.fn(),
   back: vi.fn(),
   push: vi.fn(),
@@ -25,7 +27,10 @@ vi.mock('@/api/marketplace', () => ({
   getMarketplaceModels: fixture.public,
   getAvailableMarketplaceModels: fixture.available,
 }))
-vi.mock('@/api/monitoring', () => ({ readMonitoring: fixture.monitoring }))
+vi.mock('@/api/monitoring', () => ({
+  readMonitoring: fixture.monitoring,
+  readModelMonitoring: fixture.modelMonitoring,
+}))
 vi.mock('@/stores', () => ({
   useAuthStore: () => auth,
   useAppStore: () => ({ publicSettingsLoaded: true, fetchPublicSettings: vi.fn() }),
@@ -124,6 +129,23 @@ beforeEach(() => {
     end: '2026-11-23T00:00:00Z',
     groups: [],
   })
+  fixture.modelMonitoring.mockImplementation(async (offers: readonly MonitoringModelOffer[]) => ({
+    enabled: true,
+    start: '2026-11-22T00:00:00Z',
+    end: '2026-11-23T00:00:00Z',
+    bucket_minutes: 30,
+    models: offers.map((offer) => ({
+      ...offer,
+      success: offer.group_id,
+      errors: 1,
+      success_rate: (offer.group_id * 100) / (offer.group_id + 1),
+      avg_duration_ms: 1000,
+      avg_ttft_ms: 100,
+      avg_tps: 20,
+      cache_hit_rate: 0,
+      trend: [],
+    })),
+  }))
 })
 
 describe('model catalog', () => {
@@ -174,15 +196,30 @@ describe('model catalog', () => {
 
   // Repeated model identities share a browsing row while their original routing quotes remain distinct.
   // Switching the offer inside details must use that group's price without changing the catalog summary.
+  // Independently loaded performance must follow the same group and exact model,
+  // even though the browsing card continues to show its original starting quote.
   it('merges models and preserves every group-specific quote', async () => {
     const view = mountCatalog()
     await flushPromises()
     expect(view.findAll('article')).toHaveLength(2)
     expect(view.get('[data-model-id="shared"]').text()).toContain('1.00 USD')
     await view.get('[data-model-id="shared"] .catalog-detail-button').trigger('click')
+    await flushPromises()
     expect(view.get('[data-testid="offer-price"]').text()).toBe('0.000001')
+    const performance = view.get('section[aria-labelledby="catalog-model-performance"]')
+    expect(performance.findAll('dd')[0]!.text()).toBe('50.0%')
+    expect(fixture.modelMonitoring).toHaveBeenLastCalledWith(
+      [{ group_id: 1, model: 'shared' }],
+      expect.any(AbortSignal),
+    )
     await view.get('#catalog-offer').setValue(2)
+    await flushPromises()
     expect(view.get('[data-testid="offer-price"]').text()).toBe('0.000002')
+    expect(performance.findAll('dd')[0]!.text()).toBe('66.7%')
+    expect(fixture.modelMonitoring).toHaveBeenLastCalledWith(
+      [{ group_id: 2, model: 'shared' }],
+      expect.any(AbortSignal),
+    )
     view.unmount()
   })
 
@@ -213,10 +250,15 @@ describe('model catalog', () => {
     await view.get('[aria-label="common.copy shared"]').trigger('click')
     expect(fixture.copy).toHaveBeenCalledWith('shared')
     await buttons.find((button) => button.text() === 'marketplace.catalogTable')!.trigger('click')
+    await flushPromises()
     expect(view.findAll('tbody tr')).toHaveLength(1)
     expect((view.get('[data-testid="marketplace-search"]').element as HTMLInputElement).value).toBe(
       'shared',
     )
+    const callsInTable = fixture.modelMonitoring.mock.calls.length
+    await buttons.find((button) => button.text() === 'marketplace.catalogCards')!.trigger('click')
+    await flushPromises()
+    expect(fixture.modelMonitoring.mock.calls.length).toBeGreaterThan(callsInTable)
     view.unmount()
   })
 

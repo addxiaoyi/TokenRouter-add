@@ -12,50 +12,47 @@
       </button>
     </template>
 
-    <div class="space-y-4">
+    <div class="space-y-10 lg:space-y-14">
       <ProfitReminder />
       <DashboardSkeleton v-if="loading && !stats" />
 
       <template v-else-if="stats">
-        <!-- Unified liquid-glass telemetry bar merges primary throughput and token totals into one translucent surface over the Topography backdrop. -->
-        <div
-          class="bento-hero-card grid grid-cols-1 divide-y divide-white/[0.08] lg:grid-cols-12 lg:divide-x lg:divide-y-0"
-        >
+        <!-- Frameless curatorial hero telemetry floats directly over the Topography backdrop. -->
+        <div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
           <!-- Primary Hero Centerpiece: Today's Tokens & Cost Receipt -->
-          <div class="flex flex-col justify-between p-6 lg:col-span-5">
-            <div class="relative z-10 flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2.5">
-                <span
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-white/10 text-primary-300 ring-1 ring-white/15"
-                >
-                  <Icon name="cube" size="sm" :stroke-width="2" />
-                </span>
-                <p class="text-xs font-medium tracking-[0.02em] text-white/70">
-                  {{ t('admin.dashboard.todayTokens') }}
-                </p>
-              </div>
-              <span
-                class="inline-flex items-center gap-1.5 rounded-full bg-white/[0.08] px-2.5 py-0.5 text-xs font-medium tabular-nums text-white/80 ring-1 ring-white/10"
+          <div
+            class="flex flex-col justify-between border-t border-primary-500/75 pt-5 lg:col-span-5 dark:border-primary-400/75"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div
+                class="flex items-center gap-2 text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300"
               >
-                <span class="h-1.5 w-1.5 rounded-full bg-primary-400"></span>
+                <span class="h-1.5 w-1.5 bg-primary-500 dark:bg-primary-400" aria-hidden="true" />
+                <p>{{ t('admin.dashboard.todayTokens') }}</p>
+              </div>
+              <span class="text-xs font-medium tabular-nums text-gray-600 dark:text-dark-300">
                 {{ formatNumber(stats.today_requests) }} {{ t('admin.dashboard.todayRequests') }}
               </span>
             </div>
 
-            <div class="relative z-10 my-5">
+            <div class="my-6">
               <p
-                class="whitespace-nowrap text-4xl font-light tracking-[-0.04em] tabular-nums text-white sm:text-5xl"
+                class="whitespace-nowrap font-serif text-5xl font-light leading-none tracking-[-0.055em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-6xl"
               >
                 {{ formatTokens(stats.today_tokens) }}
               </p>
             </div>
 
             <div
-              class="relative z-10 grid grid-cols-3 gap-3 border-t border-white/10 pt-3.5 text-xs"
+              class="grid grid-cols-3 gap-4 border-t border-black/[0.08] pt-4 text-xs dark:border-white/[0.1]"
             >
               <div class="min-w-0" :title="t('admin.dashboard.actualDescription')">
-                <p class="truncate text-white/50">{{ t('admin.dashboard.actual') }}</p>
-                <p class="mt-0.5 truncate font-medium tabular-nums text-emerald-300">
+                <p class="truncate text-gray-500 dark:text-dark-400">
+                  {{ t('admin.dashboard.actual') }}
+                </p>
+                <p
+                  class="mt-1 truncate font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
+                >
                   {{
                     formatBalanceAmount(stats.today_actual_cost, {
                       withSymbol: true,
@@ -65,10 +62,12 @@
                 </p>
               </div>
               <div class="min-w-0" :title="t('admin.dashboard.providerCostDescription')">
-                <p class="truncate text-white/50">
+                <p class="truncate text-gray-500 dark:text-dark-400">
                   {{ t('admin.dashboard.providerCost') }}
                 </p>
-                <p class="mt-0.5 truncate font-medium tabular-nums text-amber-300">
+                <p
+                  class="mt-1 truncate font-medium tabular-nums text-amber-700 dark:text-amber-300"
+                >
                   {{
                     formatUsdAmount(stats.today_provider_cost, {
                       withSymbol: true,
@@ -78,8 +77,10 @@
                 </p>
               </div>
               <div class="min-w-0" :title="t('admin.dashboard.standardDescription')">
-                <p class="truncate text-white/50">{{ t('admin.dashboard.standard') }}</p>
-                <p class="mt-0.5 truncate font-medium tabular-nums text-white/75">
+                <p class="truncate text-gray-500 dark:text-dark-400">
+                  {{ t('admin.dashboard.standard') }}
+                </p>
+                <p class="mt-1 truncate font-medium tabular-nums text-gray-700 dark:text-dark-200">
                   {{
                     formatUsdAmount(stats.today_cost, {
                       withSymbol: true,
@@ -91,50 +92,45 @@
             </div>
           </div>
 
-          <!-- Dual-Stack Telemetry Column: Live Throughput (RPM/TPM) + Response Latency -->
-          <div class="flex flex-col justify-between p-6 lg:col-span-4">
-            <div class="pb-4">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium text-white/60">
-                  {{ t('admin.dashboard.performance') }}
-                </span>
-                <span
-                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-white/[0.08] text-primary-300 ring-1 ring-white/[0.12]"
-                >
-                  <Icon name="bolt" size="sm" :stroke-width="2" />
-                </span>
-              </div>
-              <div class="mt-2.5 flex flex-wrap items-baseline gap-x-5 gap-y-1">
+          <!-- Aligned Dual-Stack Telemetry Column: Live Throughput (RPM/TPM) + Response Latency -->
+          <div
+            class="flex flex-col justify-between gap-6 border-t border-black/[0.1] pt-5 lg:col-span-4 dark:border-white/[0.12]"
+          >
+            <div>
+              <span class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+                {{ t('admin.dashboard.performance') }}
+              </span>
+              <div class="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1">
                 <div class="flex items-baseline gap-1.5">
                   <span
-                    class="whitespace-nowrap text-2xl font-light tracking-[-0.03em] tabular-nums text-white sm:text-3xl"
+                    class="whitespace-nowrap font-serif text-3xl font-light tracking-[-0.04em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-4xl"
                   >
                     {{ formatTokens(stats.rpm) }}
                   </span>
-                  <span class="text-xs font-medium text-white/50">RPM</span>
+                  <span class="text-xs text-gray-500 dark:text-dark-400">RPM</span>
                 </div>
                 <div class="flex items-baseline gap-1.5">
                   <span
-                    class="whitespace-nowrap text-xl font-normal tracking-[-0.02em] tabular-nums text-primary-300"
+                    class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-primary-600 dark:text-primary-400"
                   >
                     {{ formatTokens(stats.tpm) }}
                   </span>
-                  <span class="text-xs font-medium text-white/50">TPM</span>
+                  <span class="text-xs text-gray-500 dark:text-dark-400">TPM</span>
                 </div>
               </div>
             </div>
 
-            <div class="border-t border-white/[0.08] pt-4">
+            <div class="border-t border-black/[0.08] pt-4 dark:border-white/[0.1]">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-medium text-white/60">
+                <span class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
                   {{ t('admin.dashboard.avgResponse') }}
                 </span>
-                <span class="text-xs tabular-nums text-white/50">
+                <span class="text-xs tabular-nums text-gray-500 dark:text-dark-400">
                   {{ stats.active_users }} {{ t('admin.dashboard.activeUsers') }}
                 </span>
               </div>
               <p
-                class="mt-2 whitespace-nowrap text-2xl font-light tracking-[-0.03em] tabular-nums text-white sm:text-3xl"
+                class="mt-2 whitespace-nowrap font-serif text-3xl font-light tracking-[-0.04em] tabular-nums text-gray-950 dark:text-dark-50"
               >
                 {{ formatDuration(stats.average_duration_ms) }}
               </p>
@@ -142,29 +138,24 @@
           </div>
 
           <!-- Cumulative Lifetime Tokens & Cost Summary Column -->
-          <div class="flex flex-col justify-between p-6 lg:col-span-3">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-white/60">
-                {{ t('admin.dashboard.totalTokens') }}
-              </span>
-              <span
-                class="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-white/[0.08] text-white/80 ring-1 ring-white/[0.12]"
-              >
-                <Icon name="database" size="sm" :stroke-width="2" />
-              </span>
-            </div>
+          <div
+            class="flex flex-col justify-between border-t border-black/[0.1] pt-5 lg:col-span-3 dark:border-white/[0.12]"
+          >
+            <span class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+              {{ t('admin.dashboard.totalTokens') }}
+            </span>
 
             <p
-              class="my-4 whitespace-nowrap text-3xl font-light tracking-[-0.035em] tabular-nums text-white"
+              class="my-5 whitespace-nowrap font-serif text-4xl font-light tracking-[-0.04em] tabular-nums text-gray-950 dark:text-dark-50"
             >
               {{ formatTokens(stats.total_tokens) }}
             </p>
 
             <div
-              class="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-white/[0.08] pt-3 text-xs"
+              class="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-black/[0.08] pt-3 text-xs dark:border-white/[0.1]"
             >
               <span
-                class="whitespace-nowrap font-medium tabular-nums text-emerald-300"
+                class="whitespace-nowrap font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
                 :title="t('admin.dashboard.actualDescription')"
                 >{{
                   formatBalanceAmount(stats.total_actual_cost, {
@@ -173,9 +164,9 @@
                   })
                 }}</span
               >
-              <span class="text-white/35">/</span>
+              <span class="text-gray-400 dark:text-dark-500">/</span>
               <span
-                class="whitespace-nowrap font-medium tabular-nums text-amber-300"
+                class="whitespace-nowrap font-medium tabular-nums text-amber-700 dark:text-amber-300"
                 :title="t('admin.dashboard.providerCostDescription')"
                 >{{
                   formatUsdAmount(stats.total_provider_cost, {
@@ -184,9 +175,9 @@
                   })
                 }}</span
               >
-              <span class="text-white/35">/</span>
+              <span class="text-gray-400 dark:text-dark-500">/</span>
               <span
-                class="whitespace-nowrap tabular-nums text-white/60"
+                class="whitespace-nowrap tabular-nums text-gray-600 dark:text-dark-300"
                 :title="t('admin.dashboard.standardDescription')"
                 >{{
                   formatUsdAmount(stats.total_cost, {
@@ -218,7 +209,7 @@
               </span>
             </div>
             <p
-              class="whitespace-nowrap text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
+              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
             >
               {{ stats.total_api_keys }}
             </p>
@@ -247,7 +238,7 @@
               </div>
             </div>
             <p
-              class="whitespace-nowrap text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
+              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
             >
               {{ stats.total_providers }}
             </p>
@@ -266,7 +257,7 @@
               </span>
             </div>
             <p
-              class="whitespace-nowrap text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
+              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
             >
               {{ formatNumber(stats.today_requests) }}
             </p>
@@ -285,14 +276,14 @@
               </span>
             </div>
             <p
-              class="whitespace-nowrap text-2xl font-light tracking-[-0.03em] tabular-nums text-teal-700 dark:text-teal-400 sm:text-3xl"
+              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-teal-700 dark:text-teal-400 sm:text-3xl"
             >
               +{{ stats.today_new_users }}
             </p>
           </div>
         </div>
 
-        <div class="space-y-4">
+        <div class="space-y-10 lg:space-y-14">
           <div class="py-1">
             <div class="time-controls flex flex-wrap items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
@@ -323,9 +314,11 @@
           </div>
 
           <div
-            class="grid grid-cols-1 divide-y divide-black/[0.08] border-y border-black/[0.08] py-2 lg:grid-cols-2 lg:divide-x lg:divide-y-0 dark:divide-white/[0.08] dark:border-white/[0.08]"
+            v-scroll-reveal
+            class="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12"
           >
             <ModelDistributionChart
+              class="lg:col-span-7"
               :model-stats="modelStats"
               :enable-ranking-view="true"
               :ranking-items="rankingItems"
@@ -340,13 +333,14 @@
               @ranking-click="goToUserUsage"
             />
             <TokenUsageTrend
+              class="lg:col-span-5 lg:mt-10"
               :trend-data="trendData"
               :loading="chartsLoading"
               :granularity="granularity"
             />
           </div>
 
-          <div class="py-3">
+          <div v-scroll-reveal="80" class="py-3">
             <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
               {{ t('admin.dashboard.recentUsage') }} (Top 12)
             </h3>
@@ -397,6 +391,7 @@ import ProfitReminder from '@/components/admin/ProfitReminder.vue'
 import ChartSkeleton from '@/components/common/ChartSkeleton.vue'
 import DashboardSkeleton from '@/components/common/DashboardSkeleton.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { vScrollReveal } from '@/directives/scrollReveal'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import Select from '@/components/common/Select.vue'
 import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'

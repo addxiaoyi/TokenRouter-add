@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { vScrollReveal } from '@/directives/scrollReveal'
 import { buildGatewayUrl } from '@/api/url'
 import { useClipboard } from '@/composables/useClipboard'
 import { useAppStore } from '@/stores/app'
@@ -84,8 +85,10 @@ async function copyExample(event: MouseEvent) {
     <div class="ba-theme-backdrop pointer-events-none fixed inset-0" aria-hidden="true"></div>
     <AppHeader public-page />
 
-    <main class="relative z-10 mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
-      <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <main class="relative z-10 mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 sm:py-12">
+      <header
+        class="mb-10 flex flex-wrap items-end justify-between gap-6 border-b border-black/[0.08] pb-6 dark:border-white/[0.09]"
+      >
         <div class="page-heading min-w-0">
           <h1 class="page-title">{{ t('apiDocs.title') }}</h1>
           <p class="page-description">{{ t('apiDocs.intro') }}</p>
@@ -96,21 +99,33 @@ async function copyExample(event: MouseEvent) {
         </RouterLink>
       </header>
 
-      <div class="grid min-w-0 items-start gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]">
+      <div class="grid min-w-0 items-start gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
         <nav
           :aria-label="t('apiDocs.sections')"
-          class="card flex flex-wrap gap-2 p-4 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:flex-col"
+          class="washi-folio flex flex-wrap gap-1 p-3 lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:flex-col"
         >
-          <a href="#connect" class="btn btn-secondary btn-sm lg:justify-start">
+          <a
+            href="#connect"
+            class="rounded-compact px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-black/[0.04] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          >
             {{ t('apiDocs.connect') }}
           </a>
-          <a href="#examples" class="btn btn-secondary btn-sm lg:justify-start">
+          <a
+            href="#examples"
+            class="rounded-compact px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-black/[0.04] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          >
             {{ t('apiDocs.examples') }}
           </a>
-          <a href="#errors" class="btn btn-secondary btn-sm lg:justify-start">
+          <a
+            href="#errors"
+            class="rounded-compact px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-black/[0.04] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          >
             {{ t('apiDocs.errors') }}
           </a>
-          <RouterLink to="/models" class="btn btn-secondary btn-sm lg:justify-start">
+          <RouterLink
+            to="/models"
+            class="rounded-compact px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-black/[0.04] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          >
             {{ t('nav.modelMarketplace') }}
           </RouterLink>
           <a
@@ -133,7 +148,7 @@ async function copyExample(event: MouseEvent) {
           >
             <h2 id="connect-title" class="text-lg font-semibold">{{ t('apiDocs.connect') }}</h2>
             <div
-              class="flex flex-wrap items-center justify-between gap-2 rounded-control bg-gray-50 p-4 dark:bg-dark-900"
+              class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-black/[0.06] bg-white/40 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]"
             >
               <div class="min-w-0 space-y-1">
                 <div class="text-sm font-medium">{{ t('apiDocs.baseUrl') }}</div>
@@ -157,6 +172,7 @@ async function copyExample(event: MouseEvent) {
           </section>
 
           <section
+            v-scroll-reveal
             id="examples"
             aria-labelledby="examples-title"
             class="card min-w-0 scroll-mt-24 p-4 sm:p-6"
@@ -203,6 +219,7 @@ async function copyExample(event: MouseEvent) {
           </section>
 
           <section
+            v-scroll-reveal="60"
             id="errors"
             aria-labelledby="errors-title"
             class="card scroll-mt-24 space-y-4 p-4 sm:p-6"

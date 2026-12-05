@@ -9,7 +9,9 @@
       <span class="font-mono text-sm">#{{ value }}</span>
     </template>
     <template #cell-out_trade_no="{ value }">
-      <span class="text-sm text-gray-900 dark:text-white">{{ value }}</span>
+      <span class="font-mono text-[13px] tracking-[-0.01em] text-[color:var(--tr-color-text)]">{{
+        value
+      }}</span>
     </template>
     <template v-if="showUser" #cell-user_email="{ value, row }">
       <div class="text-sm">
@@ -21,9 +23,10 @@
     </template>
     <template #cell-pay_amount="{ value, row }">
       <div class="text-sm">
-        <span class="font-medium text-gray-900 dark:text-white">{{
-          formatGatewayAmount(value, row.currency)
-        }}</span>
+        <span
+          class="font-serif text-base font-normal tabular-nums text-[color:var(--tr-color-text)]"
+          >{{ formatGatewayAmount(value, row.currency) }}</span
+        >
         <span
           v-if="row.fee_rate > 0"
           class="ml-1 text-xs text-gray-400"

@@ -4,6 +4,14 @@
 export default {
   availability: '可用性',
   successfulRequests: '{success}/{total} 次请求成功',
+  requestCount: '{count} 次请求',
+  modelSuccessRate: '模型成功率',
+  modelPerformance: '当前模型表现（所选分组）',
+  groupSummary: '分组整体表现（包含该组所有模型）',
+  modelScope:
+    '卡片分别统计报价分组内当前模型近24小时的实际调用，分组圆点展示分组整体历史。自动探测单独展示在 Free 分组监测页。',
+  signInForModels: '登录后查看',
+  loadFailed: '加载失败',
   cacheReadTokens: '缓存读取 tokens',
   activeModels: '有流量模型',
   activeModelCount: '{count} 个模型有流量',
@@ -32,9 +40,11 @@ export default {
   hours168: '7d',
   search: '搜索分组',
   all: '全部状态',
-  healthy: '运行正常',
-  degraded: '表现下降',
-  incident: '异常',
+  healthy: '成功率 ≥99%',
+  degraded: '有波动',
+  incident: '样本全部失败',
+  statusHint:
+    '历史请求成功率：绿色 ≥99%，黄色为有成功也有失败，红色为该时段请求全部失败，灰色为暂无样本。历史数据不代表实时连通状态。',
   idle: '暂无样本',
   successRate: '请求成功率',
   requests: '请求数',
@@ -43,7 +53,7 @@ export default {
   ttft: '平均首字延迟',
   noSamples: '这个时间段内没有请求样本',
   sampleNote:
-    '根据成功请求和最终失败请求计算，不将重试后恢复的上游错误计为失败。暂无样本不代表服务可用或不可用。',
+    '按实际调用的成功请求和最终服务失败计算，自动探测以及权限、额度等客户端限制单独统计。上游重试后恢复的请求仍计为成功。暂无样本表示服务状态未知。',
   updated: '更新于 {time}',
   refresh: '刷新',
   refreshFailed: '更新失败，请重试。已有数据仍是上次的观测结果。',
@@ -63,7 +73,7 @@ export default {
   retry: '重试',
   close: '关闭',
   healthyHint: '成功率 ≥ 99%',
-  degradedHint: '成功率 95%–99%',
-  incidentHint: '成功率 < 95%',
+  degradedHint: '成功率大于 0%、低于 99%',
+  incidentHint: '有请求样本，成功率为 0%',
   scope: '仅展示你可见分组的汇总数据，自动每 60 秒刷新。',
 }

@@ -21,9 +21,9 @@ import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
 // consumers. Install Pinia before requesting the store; settings initialization and
 // remote loading remain separate actions controlled by application startup.
 export const useAppStore = defineStore('app', () => {
-  // Layout refs belong to the application shell and retain shared sidebar, loading, and
-  // notification state across route component changes.
-  const sidebarCollapsed = ref<boolean>(false)
+  // Layout refs belong to the application shell; desktop starts in the slim ghost-rail
+  // mode that expands smoothly on pointer hover, freeing the canvas for gallery breathing room.
+  const sidebarCollapsed = ref<boolean>(true)
   const mobileOpen = ref<boolean>(false)
   const sidebarScrollTop = ref<number>(0)
   const loading = ref<boolean>(false)

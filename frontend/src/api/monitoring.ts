@@ -21,6 +21,33 @@ export interface MonitoringModel {
   avg_tps?: number | null // Mean eligible stream output tokens per second.
 }
 
+// MonitoringModelOffer identifies an exact model in its quoted routing group.
+export interface MonitoringModelOffer {
+  group_id: number // Quoted routing group identity.
+  model: string // Exact public model identifier.
+}
+
+// MonitoringModelStats retains measurements belonging to one quoted model offer.
+export interface MonitoringModelStats extends MonitoringModelOffer {
+  success: number // Successful user request count.
+  errors: number // Final failed request count.
+  success_rate: number | null // Percentage; null without requests.
+  avg_duration_ms: number | null // Successful request duration.
+  avg_ttft_ms: number | null // Measured first-token delay.
+  avg_tps: number | null // Measured stream output speed.
+  cache_hit_rate: number | null // Input token cache fraction.
+  trend: MonitoringPoint[] // Aligned observed time buckets.
+}
+
+// ModelMonitoringSnapshot supplies one shared observation window for model offers.
+export interface ModelMonitoringSnapshot {
+  enabled: boolean // Monitoring collection availability.
+  start: string // Inclusive observation window start.
+  end: string // Exclusive observation window end.
+  bucket_minutes: number // Aligned UTC bucket resolution.
+  models: MonitoringModelStats[] // Authorized exact model offers.
+}
+
 // MonitoringGroup combines authorized group identity and observed service metrics.
 export interface MonitoringGroup {
   id: number // Authorized group identifier.
@@ -57,6 +84,23 @@ export interface MonitoringSnapshot {
 // readMonitoring obtains a permission-scoped service snapshot for a supported window.
 // Supply 1, 24, 72, or 168 hours. HTTP failures reject the read so the caller can
 // retain its previous snapshot and display an explicit refresh warning.
-export async function readMonitoring(hours: number): Promise<MonitoringSnapshot> {
-  return (await apiClient.get<MonitoringSnapshot>('/monitoring', { params: { hours } })).data
+export async function readMonitoring(
+  hours: number,
+  signal?: AbortSignal,
+): Promise<MonitoringSnapshot> {
+  return (await apiClient.get<MonitoringSnapshot>('/monitoring', { params: { hours }, signal }))
+    .data
+}
+
+// readModelMonitoring reads the visible catalog page's exact quoted model offers.
+// Supply at most twenty-four pairs. Cancellation retires requests when the user
+// changes filters, pages, or accounts; errors remain explicit to the caller.
+export async function readModelMonitoring(
+  offers: readonly MonitoringModelOffer[],
+  signal: AbortSignal,
+): Promise<ModelMonitoringSnapshot> {
+  const params = new URLSearchParams()
+  for (const offer of offers) params.append('offer', `${offer.group_id}:${offer.model}`)
+  return (await apiClient.get<ModelMonitoringSnapshot>('/monitoring/models', { params, signal }))
+    .data
 }

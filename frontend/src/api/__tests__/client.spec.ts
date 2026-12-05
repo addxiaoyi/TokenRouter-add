@@ -155,6 +155,31 @@ describe('API Client', () => {
    */
 
   describe('请求拦截器', () => {
+    // Native GET calls with URLSearchParams need timezone added through the search-params API.
+    // The interceptor sets timezone when absent and preserves an explicitly supplied value.
+    it('sets default timezone on URLSearchParams without overriding explicit values', async () => {
+      const adapter = vi.fn().mockImplementation(async (config) => ({
+        config,
+        status: 200,
+        data: { code: 0, data: {} },
+        headers: {},
+        statusText: 'OK',
+      }))
+      apiClient.defaults.adapter = adapter
+
+      const defaultParams = new URLSearchParams()
+      defaultParams.append('offer', '1:claude')
+      await apiClient.get('/monitoring/models', { params: defaultParams })
+      const sentDefault = adapter.mock.calls[0][0].params as URLSearchParams
+      expect(sentDefault.get('offer')).toBe('1:claude')
+      expect(sentDefault.get('timezone')).toBeTruthy()
+
+      const explicitParams = new URLSearchParams({ offer: '1:claude', timezone: 'Asia/Shanghai' })
+      await apiClient.get('/monitoring/models', { params: explicitParams })
+      const sentExplicit = adapter.mock.calls[1][0].params as URLSearchParams
+      expect(sentExplicit.get('timezone')).toBe('Asia/Shanghai')
+    })
+
     /**
      * A configured API base omits its leading slash. The shared client
      * normalizes that relative input and builds a callback URL rooted at
@@ -705,6 +730,28 @@ describe('API Client', () => {
    */
 
   describe('网络错误', () => {
+    // A timed-out statistics request has no HTTP response and contains private
+    // query values. Diagnostics retain its transport code and omit those values.
+    it('retains transport diagnostics without query values or credentials', async () => {
+      apiClient.defaults.adapter = vi.fn().mockRejectedValue({
+        code: 'ECONNABORTED',
+        config: {
+          url: '/marketplace/stats?private=value#details',
+          method: 'get',
+          timeout: 30000,
+          headers: { Authorization: 'Bearer private' },
+        },
+      })
+      await expect(apiClient.get('/marketplace/stats')).rejects.toEqual({
+        status: 0,
+        code: 'ECONNABORTED',
+        url: '/marketplace/stats',
+        method: 'GET',
+        timeout_ms: 30000,
+        message: '网络连接失败，请检查网络后重试。',
+      })
+    })
+
     /**
      * A failed request has no HTTP response object. Rejection carries status
      * zero and the localized network message so consumers can distinguish

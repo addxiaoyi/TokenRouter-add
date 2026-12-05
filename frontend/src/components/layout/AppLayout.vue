@@ -13,21 +13,21 @@
       <Topography
         :color="topographyColor"
         :line-count="18"
-        :line-width="1.05"
+        :line-width="1.15"
         :major-lines="true"
-        :elevation="0.85"
-        :foreground="0.18"
+        :elevation="0.88"
+        :foreground="0.2"
         :scale="1.15"
         :detail="0.3"
         :tilt="34"
         :speed="0.25"
         direction="forward"
         :morph="0.2"
-        :glow="0.6"
+        :glow="0.72"
         :depth-of-field="0.4"
-        :fog="0.4"
-        :brightness="isDarkTheme ? 0.85 : 0.95"
-        :opacity="isDarkTheme ? 0.36 : 0.32"
+        :fog="0.35"
+        :brightness="isDarkTheme ? 0.9 : 0.96"
+        :opacity="isDarkTheme ? 0.44 : 0.4"
         :mouse-interaction="true"
         hover-effect="lift"
         :mouse-radius="1.2"
@@ -52,8 +52,12 @@
     <!-- Sidebar and Main Content Area -->
     <AppSidebar v-if="!hideSidebar" />
 
-    <div
-      class="relative z-10 flex min-w-0 flex-col pt-[var(--header-h)] transition-[margin-left] duration-layout"
+    <!-- Main content column flows directly beside the mist-dissolved sidebar with zero wrapper div. -->
+    <main
+      id="main-content"
+      tabindex="-1"
+      v-content-reveal="route.path"
+      class="app-main relative z-10 flex min-w-0 flex-1 flex-col pt-[var(--header-h)] outline-none transition-[margin-left] duration-layout"
       :class="[
         columnClass,
         hideSidebar
@@ -61,43 +65,29 @@
           : sidebarCollapsed
             ? 'lg:ml-[var(--sidebar-w-collapsed)]'
             : 'lg:ml-[var(--sidebar-w)]',
+        mainClass,
       ]"
     >
-      <!-- The main flex column allocates available space to the slotted page. -->
-      <main
-        id="main-content"
-        tabindex="-1"
-        v-content-reveal="route.path"
-        class="app-main flex min-w-0 flex-1 flex-col outline-none"
-        :class="mainClass"
+      <!-- Unified exhibition masthead anchored by a delicate bottom hairline across all console views. -->
+      <header
+        v-if="pageTitle && !hidePageHeading"
+        class="page-heading flex flex-shrink-0 flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-black/[0.08] pb-5 dark:border-white/[0.09]"
+        :class="fitViewport ? 'mb-5' : 'mb-8 lg:mb-10'"
       >
-        <!--
-          Actions align with the bottom of the heading block and wrap when horizontal
-          space is insufficient.
-        -->
-        <div
-          v-if="pageTitle && !hidePageHeading"
-          class="page-heading flex flex-shrink-0 flex-wrap items-end justify-between gap-3"
-          :class="fitViewport ? 'mb-4' : 'mb-5 lg:mb-6'"
-        >
-          <div>
-            <h1 class="page-title">{{ pageTitle }}</h1>
-            <p v-if="pageDescription" class="page-description">{{ pageDescription }}</p>
-            <!--
-              Optional metadata appears below the description, such as dashboard live
-              status.
-            -->
-            <div v-if="$slots['page-heading-meta']" class="mt-2">
-              <slot name="page-heading-meta" />
-            </div>
-          </div>
-          <div v-if="$slots['page-heading-actions']" class="shrink-0">
-            <slot name="page-heading-actions" />
+        <div class="min-w-0 flex-1">
+          <h1 class="page-title">{{ pageTitle }}</h1>
+          <p v-if="pageDescription" class="page-description">{{ pageDescription }}</p>
+          <!-- Optional metadata appears below the description, such as dashboard live status. -->
+          <div v-if="$slots['page-heading-meta']" class="mt-3">
+            <slot name="page-heading-meta" />
           </div>
         </div>
-        <slot />
-      </main>
-    </div>
+        <div v-if="$slots['page-heading-actions']" class="shrink-0">
+          <slot name="page-heading-actions" />
+        </div>
+      </header>
+      <slot />
+    </main>
   </div>
 </template>
 
@@ -193,17 +183,19 @@ const columnClass = computed(() => {
   if (props.fitViewport) return 'min-h-dvh lg:h-full lg:min-h-0'
   return 'min-h-dvh'
 })
-// mainClass keeps fitted table workspaces full-width for dense columns while centering
-// document-flow console pages inside a 1440px reading container with generous top rhythm.
+// mainClass lets every console page breathe across the full fluid canvas beside the
+// sidebar using responsive gutters instead of a fixed max-width box, while full-viewport
+// workspaces remove inner padding and sit flush beneath the header. Leave width auto so
+// desktop sidebar margin-left shrinks the main column cleanly without horizontal overflow.
 const mainClass = computed(() => {
-  if (fullViewport.value) return 'min-h-0 p-0'
+  if (fullViewport.value) return 'min-h-0 px-0 pb-0'
   if (props.fitViewport === 'all') {
-    return 'w-full px-4 pb-4 pt-4 md:px-6 md:pb-6 lg:px-8 lg:pb-6 min-h-0'
+    return 'app-main-fit pb-4 md:pb-6 min-h-0'
   }
   if (props.fitViewport) {
-    return 'w-full px-4 pb-4 pt-4 md:px-6 md:pb-6 lg:px-8 lg:pb-6 lg:min-h-0'
+    return 'app-main-fit pb-4 md:pb-6 lg:min-h-0'
   }
-  return 'mx-auto w-full max-w-[1440px] px-4 pb-8 pt-5 md:px-6 md:pb-10 md:pt-6 lg:px-8 lg:pb-12 lg:pt-7'
+  return 'app-main-fluid pb-10 lg:pb-14'
 })
 // isAdmin selects the onboarding storage key at setup, while saved overflow values below
 // belong to this mounted layout instance.
@@ -271,7 +263,20 @@ defineExpose({ replayTour })
 </script>
 
 <!--
-  The flex chain allocates shell height to app-main, then the natural-height heading
-  and slotted page. Pages that fill the remaining space provide flex-1 and min-h-0 on
-  their own content container.
+  The flex chain allocates shell height directly to app-main, then the natural-height
+  heading and slotted page. Pages that fill the remaining space provide flex-1 and
+  min-h-0 on their own content container.
 -->
+<style scoped>
+/*
+ * Fluid and fitted console modes add vertical breathing room below the fixed header
+ * directly on app-main so no extra wrapper element is needed around <main>.
+ */
+.app-main-fluid {
+  padding-top: calc(var(--header-h) + 1.25rem);
+}
+
+.app-main-fit {
+  padding-top: calc(var(--header-h) + 0.875rem);
+}
+</style>

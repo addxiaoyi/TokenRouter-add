@@ -1,38 +1,41 @@
 <template>
   <AppLayout>
-    <div class="space-y-4">
+    <div class="space-y-10 lg:space-y-14">
       <UsageStatsCards :stats="usageStats" :loading="inboundEndpointLoading" />
-      <!-- Charts Section -->
-      <div class="space-y-4">
-        <div class="card p-4">
-          <div class="time-controls flex flex-wrap items-center justify-between gap-2">
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="time-control-label text-sm font-medium text-gray-700 dark:text-gray-300"
-                >{{ t('admin.dashboard.timeRange') }}:</span
-              >
-              <DateRangePicker
-                v-model:start-date="startDate"
-                v-model:end-date="endDate"
-                @change="onDateRangeChange"
-              />
-            </div>
-            <div class="flex shrink-0 items-center gap-2">
-              <span class="time-control-label text-sm font-medium text-gray-700 dark:text-gray-300"
-                >{{ t('admin.dashboard.granularity') }}:</span
-              >
-              <div class="w-28">
-                <Select
-                  v-model="granularity"
-                  :options="granularityOptions"
-                  @change="loadChartData"
-                />
-              </div>
+
+      <!-- Frameless staggered gallery chart composition (7:5 then 5:7 asymmetric offset). -->
+      <section class="space-y-10 lg:space-y-12">
+        <div
+          class="time-controls flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.08] pb-4 dark:border-white/[0.1]"
+        >
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span
+              class="time-control-label text-xs tracking-[0.08em] text-gray-600 dark:text-dark-300"
+              >{{ t('admin.dashboard.timeRange') }}:</span
+            >
+            <DateRangePicker
+              v-model:start-date="startDate"
+              v-model:end-date="endDate"
+              @change="onDateRangeChange"
+            />
+          </div>
+          <div class="flex shrink-0 items-center gap-2.5">
+            <span
+              class="time-control-label text-xs tracking-[0.08em] text-gray-600 dark:text-dark-300"
+              >{{ t('admin.dashboard.granularity') }}:</span
+            >
+            <div class="w-28">
+              <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
             </div>
           </div>
         </div>
         <!-- Request-ID mode shows summary cards and records while hiding trend and distribution charts. -->
-        <div v-if="!filters.request_id" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div
+          v-if="!filters.request_id"
+          class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12"
+        >
           <ModelDistributionChart
+            class="lg:col-span-7"
             v-model:source="modelDistributionSource"
             v-model:metric="modelDistributionMetric"
             :model-stats="requestedModelStats"
@@ -46,6 +49,7 @@
             :filters="breakdownFilters"
           />
           <GroupDistributionChart
+            class="lg:col-span-5 lg:mt-12"
             v-model:metric="groupDistributionMetric"
             :group-stats="groupStats"
             :loading="chartsLoading"
@@ -55,8 +59,12 @@
             :filters="breakdownFilters"
           />
         </div>
-        <div v-if="!filters.request_id" class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div
+          v-if="!filters.request_id"
+          class="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-12"
+        >
           <EndpointDistributionChart
+            class="lg:col-span-5 lg:mt-10"
             v-model:source="endpointDistributionSource"
             v-model:metric="endpointDistributionMetric"
             :endpoint-stats="inboundEndpointStats"
@@ -71,16 +79,18 @@
             :filters="breakdownFilters"
           />
           <TokenUsageTrend
+            class="lg:col-span-7"
             :trend-data="trendData"
             :loading="chartsLoading"
             :granularity="granularity"
           />
         </div>
-      </div>
-      <!-- Tabs and filters share one card; each data section uses its own surface below. -->
-      <div class="card" data-testid="admin-usage-filters-card">
+      </section>
+
+      <!-- Frameless detail navigation tabs and open filter band floating directly over the canvas. -->
+      <section class="card p-4" data-testid="admin-usage-filters-card">
         <div
-          class="flex flex-wrap items-center border-b border-gray-200 px-2 dark:border-dark-700 sm:px-4"
+          class="flex flex-wrap items-center gap-1 border-b border-black/[0.08] pb-1 dark:border-white/[0.1]"
         >
           <button
             v-for="tab in detailTabs"
@@ -160,13 +170,13 @@
             </div>
           </template>
         </UsageFilters>
-      </div>
+      </section>
 
-      <!-- The shared card owns table and pagination borders and corner clipping. -->
+      <!-- Frameless open ledger flows beneath the filter band without side box walls. -->
       <div
         v-show="activeTab === 'usage'"
         v-content-reveal="activeTab === 'usage'"
-        class="card overflow-hidden"
+        class="table-ledger overflow-hidden"
         data-testid="admin-usage-table-section"
       >
         <UsageTable

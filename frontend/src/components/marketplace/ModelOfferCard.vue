@@ -6,28 +6,34 @@ import Icon from '@/components/icons/Icon.vue'
 import ModelPriceSummary from './ModelPriceSummary.vue'
 import type { ModelSearchEntry } from '@/utils/marketplaceCatalog'
 import type { CatalogQuote } from '@/utils/catalogQuote'
-import type { MonitoringGroup } from '@/api/monitoring'
-import { monitoringBuckets } from '@/utils/monitoring'
+import type { MonitoringModelStats } from '@/api/monitoring'
+import { monitoringBuckets, monitoringRateStatus } from '@/utils/monitoring'
 
 // ModelOfferCard.vue presents an indexed model with a coherent original quote.
 // Compact input, output, and cache prices share that offer's routing identity.
-// Capability text is derived only from declared attributes, while group descriptions
-// remain labeled as group information rather than invented model introductions.
+// Capability text is derived only from declared attributes. The page displays
+// shared group descriptions once above the catalog and in the selected offer's
+// details, keeping group-wide notes outside each model's capability summary.
 //
-// Footer latency and status describe the quoted group, not every occurrence of
-// this model. Missing observations remain empty, and cache hits use the same
+// Footer latency and status describe this exact model inside its quoted group.
+// Missing observations remain empty, and cache hits use the same
 // input-token denominator as service monitoring. Keeping the group name
 // beside these measurements prevents a merged model row from implying universal
 // performance across its independently priced and authorized routing offers.
+// Summary rates and interval history share the server's complete observation window;
+// observed request counts distinguish sparse measurements from busy routes.
 
 // Props supplies immutable catalog and observation values; actions remain owned
 // by the page so this card cannot alter routing or fetch additional private groups.
 const props = defineProps<{
   entry: ModelSearchEntry // Merged model display identity.
   quote?: CatalogQuote // Original offer behind displayed prices.
-  stats?: MonitoringGroup // Authorized quoted-group observations.
+  stats?: MonitoringModelStats // Exact quoted-model observations.
+  monitoringState: 'guest' | 'loading' | 'failed' | 'disabled' | 'ready' // Observation read state.
   tokenUnit: 'M' | 'K' // Token display scale preference.
+  windowStart?: string // Inclusive shared observation window start.
   windowEnd?: string // Exclusive observation window endpoint.
+  bucketMinutes?: number // Server-declared observation interval in minutes.
 }>()
 const emit = defineEmits<{
   details: [id: string] // Opens original routing offers.
@@ -68,21 +74,37 @@ const latency = computed(() =>
     ? '—'
     : `${(props.stats.avg_duration_ms / 1000).toFixed(2)}s`,
 )
+// Counts and missing-state labels describe the quoted model's observation scope;
+// a failed read and an empty successful response have separate user-facing copy.
+const requests = computed(() => (props.stats?.success ?? 0) + (props.stats?.errors ?? 0))
+const windowHours = computed(() =>
+  props.windowStart && props.windowEnd
+    ? (Date.parse(props.windowEnd) - Date.parse(props.windowStart)) / 3600000
+    : null,
+)
+const rateLabel = computed(() => {
+  if (props.stats && requests.value && props.stats.success_rate != null)
+    return `${props.stats.success_rate.toFixed(1)}%`
+  if (props.monitoringState === 'loading') return t('common.loading')
+  if (props.monitoringState === 'guest') return t('monitoring.signInForModels')
+  if (props.monitoringState === 'failed') return t('monitoring.loadFailed')
+  if (props.monitoringState === 'disabled') return t('monitoring.disabled')
+  return t('monitoring.idle')
+})
 const buckets = computed(() => {
-  // Missing recent hours remain empty instead of moving an old request to the
-  // present; the exclusive endpoint keeps an exact hour boundary in the preceding
-  // bucket. Status bands follow monitoring's 99% healthy and 95% degraded cutoffs.
-  const hourMS = 3600000
-  const end = props.windowEnd ? Date.parse(props.windowEnd) : Date.now()
-  const lastHour = Math.floor((end - 1) / hourMS) * hourMS
-  // Condense finer observations by request counts so each miniature bar remains
-  // one hour; empty intervals still carry no success-rate claim after conversion.
+  if (!props.windowStart || !props.windowEnd) return []
   return monitoringBuckets(
     props.stats?.trend ?? [],
-    new Date(lastHour - 11 * hourMS).toISOString(),
-    new Date(end).toISOString(),
-  ).map((bucket) => bucket.rate)
+    props.windowStart,
+    props.windowEnd,
+    props.bucketMinutes,
+  )
 })
+
+// bucketTitle labels an observed interval with local time and request-weighted success.
+function bucketTitle(time: number, rate: number | null, count: number): string {
+  return `${new Date(time).toLocaleString()} · ${rate == null ? t('monitoring.noSamples') : `${(rate * 100).toFixed(1)}% · ${t('monitoring.requestCount', { count })}`}`
+}
 
 // openDetails delegates model selection without changing the quoted group identity.
 function openDetails(): void {
@@ -96,7 +118,7 @@ function copyID(): void {
 </script>
 
 <template>
-  <article class="offer-card" :data-model-id="entry.id">
+  <article class="offer-card card card-hover" :data-model-id="entry.id">
     <div class="offer-heading">
       <span class="offer-icon" aria-hidden="true"><ModelIcon :model="entry.id" size="30px" /></span>
       <h2 class="offer-name" :title="entry.id">{{ entry.id }}</h2>
@@ -122,73 +144,88 @@ function copyID(): void {
       :cache-read="cacheRead"
       inline
     />
-    <div class="offer-description">
-      <p v-if="facts.length">{{ facts.join(' · ') }}</p>
-      <p v-else>{{ t('marketplace.referenceNoDescription') }}</p>
-      <p v-if="quote?.group.description" class="offer-group-description"
-        >{{ t('marketplace.referenceGroupNote') }}{{ quote.group.description }}</p
-      >
+    <div v-if="facts.length" class="offer-description">
+      <p>{{ facts.join(' · ') }}</p>
     </div>
     <div class="offer-footer">
-      <div class="offer-metadata"
-        ><strong>{{
-          t(
-            entry.price.kind !== 'unpriced' && entry.price.varies
-              ? 'marketplace.catalogStartingPrice'
-              : 'marketplace.catalogPrice',
-          )
-        }}</strong
-        ><span>{{ t(`marketplace.referenceBilling.${entry.price.kind}`) }}</span
-        ><p>{{ entry.brands.join(' · ') }}</p
-        ><p>{{ t('marketplace.catalogOffers', { count: entry.groupCount }) }}</p
-        ><p v-if="quote" class="offer-route">{{ quote.group.name }}</p></div
-      >
-      <dl class="offer-performance"
-        ><div
-          ><dt>{{ t('marketplace.referenceGroupLatency') }}</dt
-          ><dd>{{ latency }}</dd></div
-        ><div
-          ><dt>{{ t('monitoring.cacheHitRate') }}</dt
-          ><dd>{{ cacheHit }}</dd></div
-        ><div
-          ><dt>{{ t('marketplace.referenceGroupStatus') }}</dt
-          ><dd
-            class="offer-mini-bars"
-            role="img"
-            :aria-label="`${quote?.group.name ?? ''}: ${stats?.success_rate == null ? t('monitoring.noSamples') : `${stats.success_rate.toFixed(2)}%`}`"
-            ><span
-              v-for="(rate, index) in buckets"
-              :key="index"
-              :data-state="
-                rate == null
-                  ? 'empty'
-                  : rate >= 0.99
-                    ? 'healthy'
-                    : rate >= 0.95
-                      ? 'degraded'
-                      : 'incident'
-              "
-              :title="
-                rate == null ? t('monitoring.noSamples') : `${(rate * 100).toFixed(2)}%`
-              " /></dd></div
-      ></dl>
+      <div class="offer-metadata">
+        <span class="offer-price-kind">
+          <strong>{{
+            t(
+              entry.price.kind !== 'unpriced' && entry.price.varies
+                ? 'marketplace.catalogStartingPrice'
+                : 'marketplace.catalogPrice',
+            )
+          }}</strong>
+          <span>· {{ t(`marketplace.referenceBilling.${entry.price.kind}`) }}</span>
+        </span>
+        <p class="offer-route">
+          <span>{{ entry.brands.join(' · ') }}</span>
+          <span v-if="quote"> · {{ quote.group.name }}</span>
+          <span> · {{ t('marketplace.catalogOffers', { count: entry.groupCount }) }}</span>
+        </p>
+      </div>
+      <dl class="offer-performance">
+        <div>
+          <dt>{{ t('marketplace.referenceModelLatency') }}</dt>
+          <dd>{{ latency }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('monitoring.cacheHitRate') }}</dt>
+          <dd>{{ cacheHit }}</dd>
+        </div>
+        <div>
+          <dt>{{ t('monitoring.modelSuccessRate') }}</dt>
+          <dd class="offer-success-rate" :title="t('monitoring.statusHint')">{{ rateLabel }}</dd>
+        </div>
+      </dl>
+      <div v-if="buckets.length || requests" class="offer-health-strip">
+        <div
+          v-if="buckets.length"
+          class="offer-mini-bars"
+          role="img"
+          :aria-label="`${entry.id} · ${quote?.group.name ?? ''}: ${rateLabel}${windowHours ? ` · ${t('monitoring.windowHours', { count: windowHours })}` : ''}`"
+        >
+          <span
+            v-for="(bucket, index) in buckets"
+            :key="index"
+            :data-state="bucket.rate == null ? 'empty' : monitoringRateStatus(bucket.rate * 100)"
+            :title="bucketTitle(bucket.time, bucket.rate, bucket.requests)"
+          />
+        </div>
+        <div v-if="requests || windowHours || windowEnd" class="offer-sample-meta">
+          <span v-if="requests">{{
+            t('monitoring.successfulRequests', { success: stats?.success ?? 0, total: requests })
+          }}</span>
+          <span v-if="windowHours">{{ t('monitoring.windowHours', { count: windowHours }) }}</span>
+          <span v-if="windowEnd" :title="new Date(windowEnd).toLocaleString()">{{
+            t('monitoring.updated', { time: new Date(windowEnd).toLocaleTimeString() })
+          }}</span>
+        </div>
+      </div>
     </div>
   </article>
 </template>
 
 <style scoped>
-/* Flat borders, aligned prices, and compact metadata follow the requested
-   comparison layout while status colors retain independent semantic meaning. */
+.offer-success-rate {
+  @apply font-mono text-xs tabular-nums;
+}
+
+/*
+ * Feathered gallery folio sheet inherits the shared `.card` / `.card-hover` mist wash
+ * and dark-mode adaptation while keeping compact inline container queries intact.
+ */
 .offer-card {
-  @apply flex min-w-0 flex-col border border-gray-200 bg-white p-4 transition-colors duration-fast ease-standard hover:border-gray-300 dark:border-dark-600 dark:bg-dark-900 dark:hover:border-dark-500;
+  @apply flex min-w-0 flex-col px-4 pb-5 pt-5;
   container-type: inline-size;
 }
 .offer-heading {
-  @apply mb-4 grid min-w-0 items-start gap-2;
-  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  @apply mb-3.5 grid min-w-0 items-center gap-2.5;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
 }
 .offer-icon {
-  @apply flex h-10 w-10 shrink-0 items-center justify-center bg-gray-50 dark:bg-dark-800;
+  @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-white/75 dark:bg-white/[0.06];
 }
 .offer-name {
   @apply min-w-0 break-words font-mono text-base font-semibold leading-6;
@@ -198,54 +235,61 @@ function copyID(): void {
   @apply flex shrink-0 gap-1;
 }
 .offer-action {
-  @apply inline-flex min-h-9 cursor-pointer items-center gap-1 border border-gray-200 px-2 text-xs text-gray-600 transition-colors duration-fast ease-standard dark:border-dark-600 dark:text-dark-200;
+  @apply inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-compact border border-transparent px-2 text-xs text-gray-600 transition-colors duration-fast ease-standard hover:border-black/[0.1] hover:bg-white/75 hover:text-gray-950 dark:text-dark-200 dark:hover:border-white/[0.12] dark:hover:bg-white/[0.07] dark:hover:text-white;
 }
 .offer-copy {
-  @apply min-w-9 justify-center px-1;
+  @apply min-w-8 justify-center px-1;
 }
 .offer-description {
-  @apply my-4 line-clamp-3 text-sm leading-6 text-gray-600 dark:text-dark-300;
-  min-height: 4.5rem;
-}
-.offer-group-description {
-  @apply mt-2;
+  @apply my-3 line-clamp-2 text-[13px] leading-5 text-gray-600 dark:text-dark-300;
 }
 .offer-footer {
-  @apply mt-auto flex flex-wrap items-end justify-between gap-3;
+  @apply mt-auto space-y-3 border-t border-black/[0.07] pt-3.5 dark:border-white/[0.08];
 }
 .offer-metadata {
-  @apply min-w-0 flex-1 text-xs leading-5 text-gray-600 dark:text-dark-300;
+  @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs leading-5 text-gray-500 dark:text-dark-400;
 }
-.offer-metadata > strong {
-  @apply mr-2 font-medium;
+.offer-price-kind {
+  @apply inline-flex items-center gap-1;
+}
+.offer-price-kind strong {
+  @apply font-medium text-gray-700 dark:text-dark-200;
 }
 .offer-route {
-  @apply mt-1 break-words;
+  @apply min-w-0 truncate text-gray-600 dark:text-dark-300;
 }
 .offer-performance {
-  @apply flex flex-wrap gap-3 text-right text-xs text-gray-600 dark:text-dark-300;
+  @apply grid grid-cols-3 gap-2 text-left text-xs text-gray-500 dark:text-dark-400;
 }
 .offer-performance dd {
-  @apply mt-1 font-mono tabular-nums text-gray-700 dark:text-dark-100;
+  @apply mt-0.5 font-mono text-[13px] tabular-nums text-gray-900 dark:text-dark-100;
+}
+.offer-health-strip {
+  @apply space-y-1.5 pt-0.5;
 }
 .offer-mini-bars {
-  @apply flex h-5 items-end gap-0.5;
+  @apply flex h-3.5 w-full items-end gap-[2px];
 }
 .offer-mini-bars span {
-  width: 3px;
+  flex: 1 1 0;
+  min-width: 0;
   height: 100%;
+  border-radius: var(--radius-compact);
+}
+.offer-sample-meta {
+  @apply flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs tabular-nums text-gray-500 dark:text-dark-400;
 }
 [data-state='healthy'] {
-  @apply bg-emerald-500;
+  @apply bg-emerald-500/85;
 }
 [data-state='degraded'] {
-  @apply bg-amber-400;
+  @apply bg-amber-400/90;
 }
 [data-state='incident'] {
-  @apply bg-red-500;
+  @apply bg-red-500/90;
 }
 [data-state='empty'] {
-  @apply bg-gray-200 dark:bg-dark-600;
+  @apply bg-black/[0.08] dark:bg-white/[0.09];
 }
 /* Below twenty-two rem of card content, icon actions reserve model-name space.
    Their accessible labels still name the complete model and requested action. */
@@ -253,19 +297,6 @@ function copyID(): void {
   .offer-detail-label {
     display: none;
   }
-}
-/* Narrow cards give route metadata its own row so names cannot become vertical.
-   Performance values retain their side-by-side comparison below the route. */
-@container (max-width: 20rem) {
-  .offer-footer {
-    @apply flex-col items-stretch;
-  }
-  .offer-performance {
-    @apply justify-between text-left;
-  }
-}
-.offer-action:hover {
-  @apply bg-gray-50 text-gray-950 dark:bg-dark-700 dark:text-white;
 }
 .offer-action:focus-visible {
   outline: 2px solid var(--tr-color-brand);

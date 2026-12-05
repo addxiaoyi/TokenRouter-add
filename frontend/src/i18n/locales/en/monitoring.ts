@@ -2,6 +2,14 @@
 // Empty sampling windows remain distinct from healthy service, and metric labels
 // distinguish request duration from the nullable first-token latency measurement.
 export default {
+  requestCount: '{count} requests',
+  modelSuccessRate: 'Model success rate',
+  modelPerformance: 'Model performance in the selected group',
+  groupSummary: 'Group performance (all models in this group)',
+  modelScope:
+    'Cards show actual calls for each model in its quoted group over the past 24 hours. Sidebar dots summarize each group. Automated probes appear separately on the Free group monitoring page.',
+  signInForModels: 'Sign in to view',
+  loadFailed: 'Load failed',
   availability: 'Availability',
   successfulRequests: '{success}/{total} requests succeeded',
   cacheReadTokens: 'Cache read tokens',
@@ -38,8 +46,10 @@ export default {
   search: 'Search groups',
   all: 'All statuses',
   healthy: 'Healthy',
-  degraded: 'Degraded',
-  incident: 'Incident',
+  degraded: 'Mixed results',
+  incident: 'All sampled requests failed',
+  statusHint:
+    'Historical request success: green ≥99%, amber for mixed results, red when all sampled requests failed, gray for no samples. History does not indicate live connectivity.',
   idle: 'No samples',
   successRate: 'Request success',
   requests: 'Requests',
@@ -48,7 +58,7 @@ export default {
   ttft: 'Average first-token delay',
   noSamples: 'No request samples in this window',
   sampleNote:
-    'Counts successful requests and final failures. Recovered upstream attempts are not failures. No samples establish neither availability nor an outage.',
+    'Counts successful customer calls and final service failures. Automated probes, access, quota, and other client restrictions are counted separately. Recovered upstream attempts remain successful. No samples means service status is unknown.',
   updated: 'Updated {time}',
   refresh: 'Refresh',
   refreshFailed: 'Refresh failed. Retry to update the last observed data.',
@@ -68,7 +78,7 @@ export default {
   retry: 'Retry',
   close: 'Close',
   healthyHint: 'Success ≥ 99%',
-  degradedHint: 'Success 95%–99%',
-  incidentHint: 'Success < 95%',
+  degradedHint: 'Success above 0% and below 99%',
+  incidentHint: 'Sampled requests with 0% success',
   scope: 'Only groups available to you are shown. Refreshes every 60 seconds.',
 }

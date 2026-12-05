@@ -1,25 +1,22 @@
 <template>
-  <div class="card">
-    <!-- Match the announcement heading while keeping navigation rows compact. -->
-    <div
-      class="flex min-h-[61px] items-center border-b border-black/[0.07] px-6 py-4 dark:border-dark-600"
-    >
+  <div class="border-t border-black/[0.1] pt-5 dark:border-white/[0.12]">
+    <div class="mb-4 flex items-center">
       <h2
-        class="truncate text-lg font-semibold tracking-[-0.015em] text-gray-950 dark:text-dark-50"
+        class="truncate font-sans text-sm font-medium tracking-[0.04em] text-gray-950 dark:text-dark-50"
       >
         {{ t('dashboard.quickActions') }}
       </h2>
     </div>
-    <div class="space-y-1.5 p-3">
+    <div class="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
       <button
         @click="router.push('/keys')"
-        class="group flex w-full items-center gap-3 rounded-control bg-transparent p-3 text-left transition duration-fast hover:bg-black/[0.04] active:scale-[0.99] dark:hover:bg-white/[0.05]"
+        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
       >
-        <div
-          class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control border border-black/[0.06] bg-gray-100/80 transition-transform duration-fast group-hover:scale-105 dark:border-dark-600 dark:bg-dark-800"
-        >
-          <Icon name="key" size="md" class="text-gray-700 dark:text-dark-100" />
-        </div>
+        <Icon
+          name="key"
+          size="md"
+          class="shrink-0 text-gray-600 transition-colors duration-fast group-hover:text-primary-600 dark:text-dark-300 dark:group-hover:text-primary-400"
+        />
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-gray-950 dark:text-dark-50">
             {{ t('dashboard.createApiKey') }}
@@ -38,13 +35,13 @@
 
       <button
         @click="router.push('/usage')"
-        class="group flex w-full items-center gap-3 rounded-control bg-transparent p-3 text-left transition duration-fast hover:bg-black/[0.04] active:scale-[0.99] dark:hover:bg-white/[0.05]"
+        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
       >
-        <div
-          class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control border border-black/[0.06] bg-gray-100/80 transition-transform duration-fast group-hover:scale-105 dark:border-dark-600 dark:bg-dark-800"
-        >
-          <Icon name="chart" size="md" class="text-gray-700 dark:text-dark-100" />
-        </div>
+        <Icon
+          name="chart"
+          size="md"
+          class="shrink-0 text-gray-600 transition-colors duration-fast group-hover:text-primary-600 dark:text-dark-300 dark:group-hover:text-primary-400"
+        />
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-gray-950 dark:text-dark-50">
             {{ t('dashboard.viewUsage') }}
@@ -65,13 +62,13 @@
         v-if="paymentEnabled"
         data-testid="purchase-quick-action"
         @click="router.push('/purchase')"
-        class="group flex w-full items-center gap-3 rounded-control bg-transparent p-3 text-left transition duration-fast hover:bg-black/[0.04] active:scale-[0.99] dark:hover:bg-white/[0.05]"
+        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
       >
-        <div
-          class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control border border-black/[0.06] bg-gray-100/80 transition-transform duration-fast group-hover:scale-105 dark:border-dark-600 dark:bg-dark-800"
-        >
-          <Icon name="creditCard" size="md" class="text-gray-700 dark:text-dark-100" />
-        </div>
+        <Icon
+          name="creditCard"
+          size="md"
+          class="shrink-0 text-gray-600 transition-colors duration-fast group-hover:text-primary-600 dark:text-dark-300 dark:group-hover:text-primary-400"
+        />
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-gray-950 dark:text-dark-50">
             {{ t('nav.buySubscription') }}
@@ -90,13 +87,13 @@
 
       <button
         @click="router.push('/redeem')"
-        class="group flex w-full items-center gap-3 rounded-control bg-transparent p-3 text-left transition duration-fast hover:bg-black/[0.04] active:scale-[0.99] dark:hover:bg-white/[0.05]"
+        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
       >
-        <div
-          class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control border border-black/[0.06] bg-gray-100/80 transition-transform duration-fast group-hover:scale-105 dark:border-dark-600 dark:bg-dark-800"
-        >
-          <Icon name="gift" size="md" class="text-gray-700 dark:text-dark-100" />
-        </div>
+        <Icon
+          name="gift"
+          size="md"
+          class="shrink-0 text-gray-600 transition-colors duration-fast group-hover:text-primary-600 dark:text-dark-300 dark:group-hover:text-primary-400"
+        />
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium text-gray-950 dark:text-dark-50">
             {{ t('dashboard.redeemCode') }}

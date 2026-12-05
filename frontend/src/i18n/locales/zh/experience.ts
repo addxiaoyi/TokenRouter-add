@@ -1,9 +1,37 @@
-// experience.ts supplies Simplified Chinese labels for cumulative check-in and
-// invitation experience, Free-group access, and the page's growth milestones.
-// The experience namespace keeps reward rules, availability messages, and stage
-// names together when the application loads this language catalog.
+// experience.ts supplies Simplified Chinese labels for cumulative check-in,
+// invitation experience, Free-group access, growth milestones, and achievement
+// progress. The experience namespace keeps these user-facing growth details
+// together when the application loads this language catalog.
 export default {
   title: '经验等级',
+  rankings: {
+    title: '排行榜',
+    description: '用量、模型与社区成长，和机器人查看同一份排行。',
+    category: '排行榜类型',
+    period: '统计周期',
+    kinds: {
+      usage: '用户用量',
+      models: '模型调用',
+      invites: '用户邀请',
+      lottery: '抽奖幸运儿',
+      xp: '等级 XP',
+    },
+    periods: { day: '今日', week: '本周', month: '本月' },
+    lifetime: '累计排行',
+    timezone: '北京时间 · 本周从周一开始',
+    mine: '我的名次',
+    position: '第 {rank} 名',
+    unranked: '暂无符合条件的记录',
+    noPersonalModel: '模型榜统计全站调用，不设个人名次',
+    rank: '名次',
+    user: '用户',
+    model: '模型',
+    value: '统计值',
+    empty: '本期暂无排行数据',
+    disabled: '网站用量排行榜当前已关闭。',
+    failed: '排行榜暂时无法更新，请点击刷新重试。',
+    updated: '更新于 {time}（北京时间），每分钟采集。',
+  },
   description: '签到与邀请好友都能积累经验，点亮你的成长阶段。',
   updating: '更新中…',
   refresh: '刷新',
@@ -27,14 +55,15 @@ export default {
   checkedInToday: '今日已签到',
   checkInToday: '今日还未签到',
   checkInExperience: '签到累计经验',
-  checkInHelp: '每天完成签到获得 1 XP，已获得的经验会一直累计，断签也会保留。',
+  checkInHelp: '网页或机器人签到每天获得 1 XP，同一天只计一次。经验持续累计，断签也会保留。',
   viewCheckIns: '查看签到',
   goToCheckIn: '前往签到',
   inviteFriends: '邀请好友',
-  xpPerFriend: '+1 XP / 人',
-  inviteGoal: '邀请一位好友，获得 1 XP',
+  xpPerFriend: '+5 XP / 人',
+  inviteGoal: '邀请一位好友，获得 5 XP',
   inviteExperience: '邀请累计经验',
-  inviteHelp: '好友通过你的邀请成功注册并绑定邀请关系后，你可获得 1 XP，与签到经验共同累计。',
+  inviteHelp:
+    '好友通过你的邀请成功注册并绑定邀请关系后，你可获得 5 XP。历史成功邀请也按每人 5 XP 计算。',
   inviteFriend: '前往邀请',
   inviteAvailabilityUnknown: '邀请状态暂不可用',
   invitationsUnavailable: '邀请功能当前不可用',
@@ -57,5 +86,49 @@ export default {
     findingYourStride: '渐入佳境',
     alongTheWay: '星途同行',
     amongTheStars: '星光常伴',
+  },
+  achievements: {
+    title: '成长成就',
+    description: '这些徽章记录签到和邀请进度，不会额外发放 XP 或权益。',
+    completedCount: '已点亮 {completed} / {total} 项',
+    completed: '已完成',
+    inProgress: '进行中',
+    progressLabel: '当前进度',
+    progressFor: '{title}进度',
+    people: '人',
+    items: {
+      streakWeek: {
+        title: '连续签到一周',
+        description: '当前连续签到达到 7 天。',
+      },
+      checkin7: {
+        title: '累计签到 7 天',
+        description: '累计完成 7 天签到，点亮第一枚签到徽章。',
+      },
+      checkin21: {
+        title: '累计签到 21 天',
+        description: '累计完成 21 天签到，继续积累成长记录。',
+      },
+      checkin42: {
+        title: '累计签到 42 天',
+        description: '累计完成 42 天签到，继续保持签到习惯。',
+      },
+      checkin70: {
+        title: '累计签到 70 天',
+        description: '累计完成 70 天签到，积累更长远的签到记录。',
+      },
+      invite1: {
+        title: '邀请第一位好友',
+        description: '邀请 1 位好友成功注册并关联邀请关系。',
+      },
+      invite3: {
+        title: '邀请 3 位好友',
+        description: '邀请 3 位好友成功注册并关联邀请关系。',
+      },
+      invite5: {
+        title: '邀请 5 位好友',
+        description: '邀请 5 位好友成功注册并关联邀请关系。',
+      },
+    },
   },
 }

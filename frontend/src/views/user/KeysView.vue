@@ -1,8 +1,35 @@
 <template>
   <AppLayout>
+    <!-- Classical serif key count sculpture floating beneath the monumental page title. -->
+    <template #page-heading-meta>
+      <div class="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+        <div class="flex items-baseline gap-2.5">
+          <span
+            class="font-serif text-3xl font-light leading-none tracking-[-0.045em] tabular-nums text-gray-950 dark:text-white"
+          >
+            {{ pagination.total || apiKeys.length }}
+          </span>
+          <span class="text-[13px] text-gray-500 dark:text-dark-400">
+            {{ t('common.total') }}
+          </span>
+        </div>
+        <span class="h-4 w-px bg-black/[0.10] dark:bg-white/[0.12]" aria-hidden="true" />
+        <div class="flex items-baseline gap-2.5">
+          <span
+            class="font-serif text-3xl font-light leading-none tracking-[-0.045em] tabular-nums text-primary-600 dark:text-primary-400"
+          >
+            {{ activeKeyCount }}
+          </span>
+          <span class="text-[13px] text-gray-500 dark:text-dark-400">
+            {{ t('common.active') }}
+          </span>
+        </div>
+      </div>
+    </template>
+
     <TablePageLayout>
       <template #filters>
-        <div class="flex flex-col gap-2">
+        <div class="flex flex-col gap-3 border-t border-black/[0.08] pt-4 dark:border-white/[0.09]">
           <div class="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
             <div class="flex min-w-0 flex-1 items-center gap-2">
               <SearchInput
@@ -1718,6 +1745,10 @@ const pagination = ref({
   total: 0,
   pages: 0,
 })
+// activeKeyCount counts enabled keys in the current page slice for the masthead tally.
+const activeKeyCount = computed(
+  () => apiKeys.value.filter((item) => item.status === 'active').length,
+)
 const sortState = ref({
   sort_by: 'created_at',
   sort_order: 'desc' as 'asc' | 'desc',

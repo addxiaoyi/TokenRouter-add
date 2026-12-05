@@ -7,6 +7,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import ChatMcpPanel from '@/components/chat/ChatMcpPanel.vue'
 import { useChatWorkspace } from '@/composables/useChatWorkspace'
 import { useAuthStore } from '@/stores'
 
@@ -285,24 +286,25 @@ watch(activeID, (id) => {
                 :disabled="sending || loading"
                 :placeholder="t('chat.selectModel')" /></label
           ></div>
-          <p v-if="loading" role="status" class="text-sm text-gray-500">{{
+          <p v-if="loading" role="status" class="text-sm text-gray-500 dark:text-dark-300">{{
             t('common.loading')
           }}</p>
-          <p v-else-if="!keys.length" class="text-sm text-gray-500"
+          <p v-else-if="!keys.length" class="text-sm text-gray-500 dark:text-dark-300"
             >{{ t('chat.noKeys') }}
             <RouterLink class="text-link" to="/keys">{{ t('chat.manageKeys') }}</RouterLink
-            ><button class="btn btn-secondary btn-sm ml-2" @click="chat.loadKeys">{{
+            ><button type="button" class="btn btn-secondary btn-sm ml-2" @click="chat.loadKeys">{{
               t('chat.retry')
             }}</button></p
           >
-          <p v-else-if="!models.length" class="text-sm text-gray-500"
+          <p v-else-if="!models.length" class="text-sm text-gray-500 dark:text-dark-300"
             >{{ t('chat.noModels') }}
-            <button class="btn btn-secondary btn-sm" @click="chat.discoverModels">{{
+            <button type="button" class="btn btn-secondary btn-sm" @click="chat.discoverModels">{{
               t('chat.retry')
             }}</button></p
           >
+          <ChatMcpPanel :mcp="chat.mcp" :disabled="sending" :expanded="route.query.tools === '1'" />
           <Disclosure
-            summary-class="flex items-center gap-1.5 text-left text-sm text-gray-500 dark:text-dark-300"
+            summary-class="flex w-full items-center gap-2 text-left text-sm text-gray-500 dark:text-dark-300"
           >
             <template #summary>{{ t('chat.system') }}</template>
             <label class="mt-3 block"
@@ -312,9 +314,8 @@ watch(activeID, (id) => {
                 class="input min-h-24 w-full"
                 :disabled="sending"
                 maxlength="10000"
-              />
-            </label>
-          </Disclosure>
+              /></label
+          ></Disclosure>
         </div>
         <p
           v-if="storageError"
@@ -330,16 +331,20 @@ watch(activeID, (id) => {
             ><Icon name="chat" size="xl" class="mx-auto text-primary-600" /><h2
               class="mt-4 text-xl font-semibold"
               >{{ t('chat.start') }}</h2
-            ><p class="mt-3 text-sm leading-6 text-gray-500">{{ t('chat.startHint') }}</p></div
+            ><p class="mt-3 text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+              t('chat.startHint')
+            }}</p></div
           >
           <ol v-else class="space-y-8"
             ><li v-for="(message, index) in messages" :key="index" class="min-w-0"
-              ><div class="mb-2 flex items-center gap-2 text-xs font-medium text-gray-500"
+              ><div
+                class="mb-2 flex items-center gap-2 text-xs font-medium text-gray-500 dark:text-dark-300"
                 ><Icon :name="message.role === 'user' ? 'user' : 'chat'" size="sm" /><span>{{
                   t(`chat.${message.role}`)
                 }}</span
                 ><button
                   v-if="message.content"
+                  type="button"
                   class="btn btn-secondary btn-sm ml-auto"
                   @click="copyMessage(message.content)"
                   >{{ t('chat.copy') }}</button
@@ -347,12 +352,12 @@ watch(activeID, (id) => {
               ><Disclosure
                 v-if="message.reasoning"
                 class="mb-3 rounded-surface bg-gray-50 p-3 dark:bg-dark-800"
-                summary-class="flex items-center gap-1.5 text-left text-sm text-gray-500 dark:text-dark-300"
+                summary-class="flex w-full items-center gap-2 text-left text-sm text-gray-500 dark:text-dark-300"
               >
                 <template #summary>{{ t('chat.reasoning') }}</template>
                 <p class="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{{
                   message.reasoning
-                }}</p> </Disclosure
+                }}</p></Disclosure
               ><p class="whitespace-pre-wrap break-words text-sm leading-7">{{
                 message.content ||
                 (sending && index === messages.length - 1 ? t('chat.waiting') : t('chat.noOutput'))

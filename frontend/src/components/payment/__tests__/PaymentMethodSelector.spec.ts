@@ -8,9 +8,10 @@ import airwallexIcon from '@/assets/icons/airwallex.svg'
 import paymentIcon from '@/assets/icons/payment.svg'
 
 /**
- * PaymentMethodSelector.spec.ts checks custom payment method labels, fee text, wrapping, and
- * selected styles. Supplied options exercise exact built-in alias rules and large custom
- * collections without requiring checkout configuration or an active gateway.
+ * PaymentMethodSelector.spec.ts verifies custom method labels, fee formatting, bounded rotary
+ * dial presentation, wallet icon resolution, emerald active markers, and wheel navigation.
+ * Supplied options exercise built-in aliases, unavailable gateways, and large custom lists
+ * without requiring backend checkout state.
  */
 
 vi.mock('vue-i18n', () => ({
@@ -20,10 +21,11 @@ vi.mock('vue-i18n', () => ({
 }))
 
 describe('PaymentMethodSelector', () => {
-  // A large collection of custom methods includes long display labels. Cards must retain
-  // wrapping and bounded label layout so additional methods do not widen the checkout panel.
-  it('wraps large custom method collections without letting labels widen the selector', () => {
-    const methods = Array.from({ length: 12 }, (_, index) => ({
+  // A large collection of custom methods supplies long display labels. The station roster and
+  // orbital wheel must cap orbital medallions and keep every label bounded with truncation so
+  // additional methods never widen the checkout workbench.
+  it('bounds large custom method collections across the station roster and orbital dial', () => {
+    const methods = Array.from({ length: 14 }, (_, index) => ({
       type: `custom_${index}`,
       display_name: `CUSTOM_PAYMENT_METHOD_${index}`,
       fee_fixed: 0,
@@ -39,12 +41,10 @@ describe('PaymentMethodSelector', () => {
     })
 
     const grid = wrapper.get('[data-testid="payment-method-grid"]')
-    expect(grid.classes()).toEqual(
-      expect.arrayContaining(['grid', 'grid-cols-1', 'sm:grid-cols-2']),
-    )
-    expect(grid.classes()).not.toContain('sm:flex')
+    expect(grid.classes()).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'max-h-60']))
+    expect(wrapper.findAll('[data-testid="payment-dial-node"]')).toHaveLength(12)
 
-    const buttons = wrapper.findAll('button')
+    const buttons = grid.findAll('button')
     expect(buttons).toHaveLength(methods.length)
     expect(buttons.every((button) => button.classes().includes('min-w-0'))).toBe(true)
     expect(
@@ -57,9 +57,9 @@ describe('PaymentMethodSelector', () => {
     ).toBe(true)
   })
 
-  // Method cards include fixed and percentage fees in a wrapping grid. Their fee labels must
-  // remain visible together with the responsive layout used for method selection.
-  it('keeps fixed and percentage fee labels in the wrapped grid', () => {
+  // Method stations include fixed and percentage fees inside the synchronized roster. Their fee
+  // labels must stay visible beside the rotary dial control.
+  it('keeps fixed and percentage fee labels visible in the detent roster', () => {
     const wrapper = mount(PaymentMethodSelector, {
       props: {
         selected: 'custom_fee',
@@ -78,13 +78,15 @@ describe('PaymentMethodSelector', () => {
     expect(wrapper.text()).toContain('payment.fee ¥1.50 + 2%')
   })
 
-  // An administrator-defined EasyPay method supplies a display name. Its selector card must show
-  // that configured name instead of exposing the internal payment code.
+  // An administrator-defined EasyPay method supplies a custom display name. Both the center hub
+  // and station roster must show that configured name rather than exposing the internal code.
   it('shows the configured display name for custom EasyPay methods', () => {
     const wrapper = mount(PaymentMethodSelector, {
       props: {
         selected: 'ldc',
-        methods: [{ type: 'ldc', display_name: 'LDC Pay', fee_rate: 0, available: true }],
+        methods: [
+          { type: 'ldc', display_name: 'LDC Pay', fee_fixed: 0, fee_rate: 0, available: true },
+        ],
       },
     })
 
@@ -93,8 +95,8 @@ describe('PaymentMethodSelector', () => {
     expect(wrapper.text()).not.toContain('payment.methods.ldc')
   })
 
-  // Built-in aliases share their wallet artwork, and a custom code containing a wallet name
-  // uses the generic icon. Each selected method uses the same green check.
+  // Built-in aliases share bundled wallet artwork, while unknown codes containing wallet names
+  // fall back to the generic icon. Selected station buttons show the emerald check marker.
   it.each([
     ['alipay', alipayIcon],
     ['alipay_direct', alipayIcon],
@@ -111,11 +113,40 @@ describe('PaymentMethodSelector', () => {
       },
     })
 
-    const button = wrapper.get('button')
+    const button = wrapper.get('[data-testid="payment-method-grid"] button')
     expect(button.attributes('aria-pressed')).toBe('true')
     expect(button.get('img').attributes('src')).toBe(icon)
     expect(button.get('[data-animated-icon="check"]').classes()).toEqual(
       expect.arrayContaining(['text-emerald-700', 'dark:text-emerald-400']),
     )
+    expect(wrapper.find('[data-testid="dial-prev"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="dial-next"]').exists()).toBe(false)
+  })
+
+  // Stepping the rotary dial via stepper controls, keyboard arrows, or orbital medallions skips
+  // disabled gateways cleanly and emits the expected selected or cleared payment method code.
+  it('steps across available channels via dial steppers, keyboard arrows, and medallions', async () => {
+    const wrapper = mount(PaymentMethodSelector, {
+      props: {
+        selected: 'alipay',
+        methods: [
+          { type: 'alipay', fee_fixed: 0, fee_rate: 0, available: true },
+          { type: 'wxpay', fee_fixed: 0, fee_rate: 0, available: false },
+          { type: 'stripe', fee_fixed: 0.3, fee_rate: 2.9, available: true },
+        ],
+      },
+    })
+
+    await wrapper.get('[data-testid="dial-next"]').trigger('click')
+    expect(wrapper.emitted('select')?.[0]).toEqual(['stripe'])
+
+    await wrapper.setProps({ selected: 'stripe' })
+    await wrapper.get('[data-testid="payment-dial"]').trigger('keydown', { key: 'ArrowLeft' })
+    expect(wrapper.emitted('select')?.[1]).toEqual(['alipay'])
+
+    await wrapper.setProps({ selected: 'alipay' })
+    const medallions = wrapper.findAll('[data-testid="payment-dial-node"]')
+    await medallions[0].trigger('click')
+    expect(wrapper.emitted('select')?.[2]).toEqual([''])
   })
 })

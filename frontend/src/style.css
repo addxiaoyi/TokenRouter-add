@@ -27,6 +27,7 @@
     --motion-layout: 220ms;
     --motion-exit: var(--motion-fast);
     --motion-ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --motion-spring: cubic-bezier(0.22, 1, 0.36, 1);
     --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
     --motion-shift: 4px;
     /*
@@ -38,13 +39,13 @@
     --sidebar-w: 15rem;
     --sidebar-w-collapsed: 3.75rem;
     /*
-     * Semantic radius tokens define tactile modern editorial geometry for compact,
+     * Semantic radius tokens define crisp Swiss architectural micro-chamfers for compact,
      * control, surface, and dialog tiers.
      */
-    --radius-compact: 8px;
-    --radius-control: 10px;
-    --radius-surface: 16px;
-    --radius-dialog: 20px;
+    --radius-compact: 2px;
+    --radius-control: 3px;
+    --radius-surface: 4px;
+    --radius-dialog: 6px;
     /*
      * Overlay layers share these values with Tailwind z-index utilities and
      * constants/overlay.ts. Header and modal layers share a level and follow DOM
@@ -105,9 +106,12 @@
     --glass-orb-2: rgb(232 230 220 / 0.42);
     --glass-orb-3: rgb(168 181 196 / 0.14);
     /*
-     * Plugin styles share native button, card, input, body, and badge colors.
+     * Plugin styles share native button, card, input, body, and badge colors. Pearl and
+     * Indigo override the brand, surface, and text roles too, so shared controls that
+     * read these variables follow the active palette instead of warm terracotta ink.
      */
     --tr-color-brand: #141413;
+    --tr-color-brand-hover: #262624;
     --tr-color-brand-contrast: #faf9f5;
     --tr-color-accent: rgb(var(--color-primary-500));
     --tr-color-surface: #faf9f5;
@@ -116,6 +120,7 @@
     --table-header-bg: #f0eee6;
     --table-footer-bg: rgb(240 238 230 / 0.72);
     --tr-color-text: #141413;
+    --tr-color-text-secondary: #413e39;
     --tr-color-text-muted: #5e5d59;
     --tr-color-success: theme('colors.emerald.700');
     --tr-color-warning: theme('colors.amber.700');
@@ -125,9 +130,15 @@
   /* Alternate palette: Monochrome Pearl (Vercel / Apple gallery minimalism). */
   html[data-palette='pearl'] {
     --page-bg: #f7f8f8;
+    --tr-color-brand: #18181b;
+    --tr-color-brand-hover: #27272a;
+    --tr-color-brand-contrast: #fafafa;
     --tr-color-surface: #ffffff;
     --tr-color-surface-muted: #f1f2f4;
     --tr-color-border: #e4e4e7;
+    --tr-color-text: #09090b;
+    --tr-color-text-secondary: #3f3f46;
+    --tr-color-text-muted: #52525b;
     --table-header-bg: #f4f4f5;
     --table-footer-bg: rgb(244 244 245 / 0.76);
     --color-primary-50: 250 250 249;
@@ -149,9 +160,15 @@
   /* Alternate palette: Linear Indigo (#5e6ad2 / #7170ff precision engineering). */
   html[data-palette='indigo'] {
     --page-bg: #f5f6f8;
+    --tr-color-brand: #111318;
+    --tr-color-brand-hover: #1f2230;
+    --tr-color-brand-contrast: #f7f8f8;
     --tr-color-surface: #fcfcfd;
     --tr-color-surface-muted: #eef0f6;
     --tr-color-border: #e2e5ef;
+    --tr-color-text: #0f1011;
+    --tr-color-text-secondary: #3c4149;
+    --tr-color-text-muted: #4f5664;
     --table-header-bg: #eff1f7;
     --table-footer-bg: rgb(239 241 247 / 0.76);
     --color-primary-50: 238 240 255;
@@ -176,6 +193,7 @@
     --glass-orb-2: rgb(176 136 96 / 0.12);
     --glass-orb-3: rgb(92 104 122 / 0.12);
     --tr-color-brand: #faf9f5;
+    --tr-color-brand-hover: #e8e6dc;
     --tr-color-brand-contrast: #141413;
     --tr-color-accent: rgb(var(--color-primary-400));
     /* Dark plugin surfaces follow Anthropic Near Black (#141413) & Dark Surface (#30302e). */
@@ -185,6 +203,7 @@
     --table-header-bg: #222220;
     --table-footer-bg: #191917;
     --tr-color-text: #faf9f5;
+    --tr-color-text-secondary: #f5f4ed;
     --tr-color-text-muted: #b0aea5;
     --tr-color-success: #10b981;
     --tr-color-warning: theme('colors.amber.400');
@@ -195,8 +214,14 @@
 
   html.dark[data-palette='pearl'] {
     --page-bg: #08090a;
+    --tr-color-brand: #fafafa;
+    --tr-color-brand-hover: #e4e4e7;
+    --tr-color-brand-contrast: #09090b;
     --tr-color-surface: #131416;
     --tr-color-surface-muted: #1e2024;
+    --tr-color-text: #fafafa;
+    --tr-color-text-secondary: #f4f4f5;
+    --tr-color-text-muted: #a1a1aa;
     --table-header-bg: #181a1e;
     --table-footer-bg: #111215;
     --color-primary-500: 244 244 245;
@@ -208,8 +233,14 @@
 
   html.dark[data-palette='indigo'] {
     --page-bg: #08090a;
+    --tr-color-brand: #f7f8f8;
+    --tr-color-brand-hover: #e2e5ef;
+    --tr-color-brand-contrast: #08090a;
     --tr-color-surface: #12141a;
     --tr-color-surface-muted: #1c1f29;
+    --tr-color-text: #f7f8f8;
+    --tr-color-text-secondary: #eef0f6;
+    --tr-color-text-muted: #9ca3b4;
     --table-header-bg: #171a24;
     --table-footer-bg: #101219;
     --glass-orb-1: rgb(94 106 210 / 0.22);
@@ -393,6 +424,7 @@
   .modal-title,
   .empty-state-title {
     @apply font-display;
+    font-synthesis-weight: none;
   }
 
   body {
@@ -725,20 +757,25 @@
 
   .btn-primary,
   .theme-tour-popover .driver-popover-next-btn {
-    /* Primary actions use Anthropic Near Black (#141413) in light mode and Warm Ivory (#faf9f5) in dark mode. */
-    @apply bg-[#141413] text-[#faf9f5] shadow-sm;
-    @apply hover:bg-[#30302e];
-    @apply dark:bg-[#faf9f5] dark:text-[#141413] dark:shadow-none dark:hover:bg-[#e8e6dc];
+    /*
+     * Primary actions use the active palette's brand ink (Near Black in light mode, Warm
+     * Ivory in dark mode) with a top specular edge; brand tokens follow pearl and indigo.
+     */
+    @apply bg-[var(--tr-color-brand)] text-[color:var(--tr-color-brand-contrast)];
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.16),
+      0 6px 18px -8px rgb(20 20 19 / 0.42);
+    @apply hover:-translate-y-px hover:bg-[var(--tr-color-brand-hover)];
+    @apply dark:shadow-none;
   }
 
   .btn-secondary,
   .theme-tour-popover .driver-popover-prev-btn {
-    /* Secondary controls follow Anthropic Ivory/Warm Sand ring depth in light mode and Linear subtle chrome in dark mode. */
-    @apply bg-[#faf9f5]/90 dark:bg-white/[0.04];
-    @apply text-[#4d4c48] dark:text-[#f5f4ed];
-    @apply border border-[#e8e6dc] dark:border-white/[0.09];
-    box-shadow: 0 1px 2px rgb(20 20 19 / 0.04);
-    @apply hover:bg-[#e8e6dc]/80 hover:border-[#d1cfc5] hover:text-[#141413] dark:hover:bg-white/[0.08] dark:hover:border-white/[0.16] dark:hover:text-white;
+    /* Secondary controls rest as quiet translucent washi paper without heavy borders. */
+    @apply bg-white/45 backdrop-blur-md dark:bg-white/[0.04];
+    @apply text-[color:var(--tr-color-text-secondary)];
+    @apply border border-black/[0.09] dark:border-white/[0.1];
+    @apply hover:border-black/[0.18] hover:bg-white/80 hover:text-[color:var(--tr-color-text)] dark:hover:border-white/[0.2] dark:hover:bg-white/[0.08] dark:hover:text-white;
     @apply focus-visible:border-primary-500/45 focus-visible:ring-2 focus-visible:ring-primary-500/15 dark:focus-visible:border-white/25 dark:focus-visible:ring-white/10;
   }
 
@@ -842,12 +879,12 @@
      * can still expand the control vertically.
      */
     @apply min-h-9;
-    @apply bg-[#faf9f5]/90 dark:bg-white/[0.04];
-    @apply border border-[#e8e6dc] dark:border-white/[0.09];
-    @apply text-[#141413] dark:text-[#f5f4ed];
+    @apply bg-white/60 backdrop-blur-md dark:bg-white/[0.045];
+    @apply border border-black/[0.1] dark:border-white/[0.11];
+    @apply text-[color:var(--tr-color-text)];
     @apply placeholder:text-[#87867f] dark:placeholder:text-[#8a8f98];
     @apply transition-[color,background-color,border-color,box-shadow] duration-fast;
-    @apply focus:border-primary-500/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/15 dark:focus:border-white/25 dark:focus:bg-white/[0.07] dark:focus:ring-white/10;
+    @apply focus:border-primary-500/50 focus:bg-white/95 focus:outline-none focus:ring-2 focus:ring-primary-500/15 dark:focus:border-white/25 dark:focus:bg-white/[0.08] dark:focus:ring-white/10;
     @apply disabled:cursor-not-allowed disabled:bg-[#f0eee6]/75 dark:disabled:bg-dark-900;
   }
 
@@ -889,7 +926,7 @@
   }
 
   .input-icon {
-    @apply pointer-events-none absolute left-0 top-1/2 -translate-y-1/2;
+    @apply pointer-events-none absolute left-0 top-1/2 z-10 -translate-y-1/2;
     margin-left: var(--input-icon-inset, 0.75rem);
   }
 
@@ -899,7 +936,7 @@
    * inherited disabled state.
    */
   .input-icon-right {
-    @apply absolute right-0 top-1/2 -translate-y-1/2;
+    @apply absolute right-0 top-1/2 z-10 -translate-y-1/2;
     left: auto;
     margin-left: 0;
     margin-right: var(--input-icon-inset-r, 0.75rem);
@@ -962,49 +999,149 @@
     box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.12);
   }
 
-  .glass-card {
-    @apply rounded-surface;
-    border: 1px solid rgb(20 20 19 / 0.08);
-    background: linear-gradient(155deg, rgb(255 255 255 / 0.26) 0%, rgb(250 249 245 / 0.16) 100%);
-    backdrop-filter: blur(10px) saturate(135%);
-    -webkit-backdrop-filter: blur(10px) saturate(135%);
-    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.65);
-    @apply transition duration-layout;
+  /*
+   * Keep compact card, dialog, and panel subheadings on the crisp UI sans stack while
+   * reserving the pixel display face for large hero and page-level titles.
+   */
+  :is(.card, .glass-card, .card-glass, .modal-content) :is(h2, h3, h4, h5, h6) {
+    font-family: var(--font-app);
   }
 
   /*
-   * Global console cards use ultra-light 22% translucent liquid glass with a razor-thin
-   * 1px border and top specular lip, dropping heavy shadows so tables and subpages float
-   * effortlessly over the Topography background. Dark smoked-glass overrides live in a
-   * single utility block after the global dark shadow reset.
+   * Kenya Hara gallery minimalism: surfaces shed four-sided rectangular box walls and
+   * drop shadows, leaving an airy feathered washi mist anchored by a single whisper-thin
+   * top ink thread that dissolves organically into the sunlit parchment canvas below.
    */
+  .glass-card {
+    @apply rounded-surface;
+    border-top: 1px solid rgb(20 20 19 / 0.11);
+    background: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.42) 0%,
+      rgb(255 255 255 / 0.14) 55%,
+      transparent 100%
+    );
+    backdrop-filter: blur(10px) saturate(135%);
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    @apply transition-[border-color,background-color,transform] duration-fast ease-standard;
+  }
+
   .card {
     @apply rounded-surface;
     contain: layout style;
-    border: 1px solid rgb(20 20 19 / 0.08);
-    background: linear-gradient(155deg, rgb(255 255 255 / 0.24) 0%, rgb(250 249 245 / 0.16) 100%);
+    border-top: 1px solid rgb(20 20 19 / 0.11);
+    background: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.42) 0%,
+      rgb(255 255 255 / 0.14) 55%,
+      transparent 100%
+    );
     backdrop-filter: blur(10px) saturate(135%);
     -webkit-backdrop-filter: blur(10px) saturate(135%);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.65);
-    @apply transition-colors duration-fast;
+    @apply transition-[border-color,background-color] duration-fast ease-standard;
   }
 
   .card-hover {
-    @apply transition-[transform,border-color,box-shadow] duration-fast ease-standard hover:-translate-y-0.5;
+    @apply relative transition-[transform,border-color,background-color] duration-normal hover:-translate-y-0.5;
+    transition-timing-function: var(--motion-spring);
+    /* Pointer coordinates written by utils/pointerSheen.ts; defaults center the light. */
+    --sheen-x: 50%;
+    --sheen-y: 0%;
   }
 
   .card-hover:hover {
-    border-color: rgb(20 20 19 / 0.14);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8);
+    border-top-color: rgb(var(--color-primary-500) / 0.58);
+    background: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.62) 0%,
+      rgb(255 255 255 / 0.22) 60%,
+      transparent 100%
+    );
+  }
+
+  /*
+   * A soft pool of light follows the pointer across hoverable sheets, like a lamp grazing
+   * washi paper. It never intercepts input, and reduced-motion or touch environments keep
+   * it hidden because the tracker never writes coordinates there.
+   */
+  .card-hover::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      380px circle at var(--sheen-x) var(--sheen-y),
+      rgb(255 255 255 / 0.55),
+      transparent 62%
+    );
+    mix-blend-mode: soft-light;
+    opacity: 0;
+    transition: opacity var(--motion-normal) var(--motion-ease);
+  }
+
+  .card-hover[data-sheen]:hover::after {
+    opacity: 1;
   }
 
   .card-glass {
     @apply rounded-surface;
-    border: 1px solid rgb(20 20 19 / 0.08);
-    background: linear-gradient(155deg, rgb(255 255 255 / 0.24) 0%, rgb(250 249 245 / 0.14) 100%);
+    border-top: 1px solid rgb(20 20 19 / 0.11);
+    background: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.42) 0%,
+      rgb(255 255 255 / 0.14) 55%,
+      transparent 100%
+    );
     backdrop-filter: blur(10px) saturate(135%);
     -webkit-backdrop-filter: blur(10px) saturate(135%);
-    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.65);
+  }
+
+  /*
+   * Floating washi folio sheet used for overlapping right-rail curatorial modules.
+   * Deliberately omits heavy box borders in favor of a soft translucent paper wash and
+   * delicate vertical edge thread that lifts gently on hover.
+   */
+  .washi-folio {
+    @apply rounded-surface;
+    border-left: 1px solid rgb(20 20 19 / 0.1);
+    background: linear-gradient(
+      165deg,
+      rgb(255 255 255 / 0.48) 0%,
+      rgb(255 255 255 / 0.18) 65%,
+      rgb(255 255 255 / 0.06) 100%
+    );
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    @apply transition-[background-color,border-color,transform] duration-normal ease-standard;
+  }
+
+  .dark .washi-folio {
+    border-left-color: rgb(255 255 255 / 0.12);
+    background: linear-gradient(
+      165deg,
+      rgb(255 255 255 / 0.055) 0%,
+      rgb(255 255 255 / 0.02) 65%,
+      rgb(255 255 255 / 0.005) 100%
+    );
+  }
+
+  /*
+   * Frameless open ledger surface for TablePageLayout: lets rows float directly over the
+   * living Topography canvas beneath a single hair-thin ink rule.
+   */
+  .table-ledger {
+    border-top: 1px solid rgb(20 20 19 / 0.14);
+    border-bottom: 1px solid rgb(20 20 19 / 0.07);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.28) 0%, rgb(255 255 255 / 0.06) 100%);
+    backdrop-filter: blur(8px) saturate(130%);
+    -webkit-backdrop-filter: blur(8px) saturate(130%);
+  }
+
+  .dark .table-ledger {
+    border-top-color: rgb(255 255 255 / 0.14);
+    border-bottom-color: rgb(255 255 255 / 0.06);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.03) 0%, rgb(255 255 255 / 0.005) 100%);
   }
 
   .card-header {
@@ -1013,50 +1150,46 @@
   }
 
   /*
-   * Statistic cards combine compact content spacing with optional semantic icons and
-   * trends.
-   */
-  /*
-   * Statistic cards use the same four-unit padding as dashboard grid cards;
-   * standalone card content can choose the larger six-unit spacing.
+   * Statistic cards adopt the global exhibition voice: classical serif figures, whisper-quiet
+   * icon accents without heavy pastel boxes, and top-hairline frameless breathing room.
    */
   .stat-card {
     @apply card p-4;
-    @apply flex items-start gap-4;
+    @apply flex items-start gap-3.5;
   }
 
   .stat-icon {
-    @apply h-12 w-12 rounded-control;
+    @apply h-9 w-9 shrink-0 rounded-control;
     @apply flex items-center justify-center;
-    @apply text-xl;
+    @apply text-lg;
   }
 
   .stat-icon-primary {
-    @apply bg-primary-100 text-primary-600 dark:bg-primary-500/20 dark:text-primary-100;
+    @apply bg-primary-500/10 text-primary-600 dark:bg-primary-500/15 dark:text-primary-300;
   }
 
   .stat-icon-success {
-    @apply bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400;
+    @apply bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400;
   }
 
   .stat-icon-warning {
-    @apply bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400;
+    @apply bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-400;
   }
 
   .stat-icon-danger {
-    @apply bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400;
+    @apply bg-red-500/10 text-red-700 dark:bg-red-500/15 dark:text-red-400;
   }
 
   .stat-value {
-    @apply truncate text-2xl font-semibold tabular-nums tracking-[-0.025em] text-gray-950 dark:text-white;
+    @apply truncate font-serif text-[2rem] font-light leading-none tabular-nums tracking-[-0.045em] text-gray-950 dark:text-white;
   }
 
   .stat-label {
-    @apply text-sm text-primary-900/80 dark:text-dark-300;
+    @apply text-[13px] text-gray-600 dark:text-dark-300;
   }
 
   .stat-trend {
-    @apply mt-1 flex items-center gap-1 text-xs font-medium;
+    @apply mt-1.5 flex items-center gap-1 text-xs font-medium;
   }
 
   .stat-trend-up {
@@ -1067,9 +1200,9 @@
     @apply text-red-600 dark:text-red-400;
   }
 
-  /* Table containers float as translucent optical glass over the seamless editorial canvas. */
+  /* Standalone table containers adopt the frameless open ledger and calm 13px sentence-case headings. */
   .table-container {
-    @apply overflow-x-auto rounded-surface border border-[#e8e6dc] bg-[#faf9f5]/88 shadow-card backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#1c1c1a]/88;
+    @apply overflow-x-auto border-y border-black/[0.10] bg-white/30 backdrop-blur-md dark:border-white/[0.10] dark:bg-white/[0.02];
   }
 
   .table {
@@ -1077,16 +1210,16 @@
   }
 
   .table th {
-    @apply px-4 py-3 text-left text-xs font-medium uppercase tracking-wider;
-    @apply text-[#5e5d59] dark:text-[#b0aea5];
-    @apply bg-[#f0eee6]/75 dark:bg-white/[0.025];
-    @apply border-b border-[#e8e6dc] dark:border-white/[0.07];
+    @apply px-4 py-3 text-left font-sans text-[13px] font-medium tracking-[0.01em];
+    @apply text-gray-600 dark:text-dark-300;
+    @apply bg-transparent;
+    @apply border-b border-black/[0.08] dark:border-white/[0.08];
   }
 
   .table td {
     @apply px-4 py-3.5 tabular-nums;
-    @apply text-[#141413] dark:text-[#f5f4ed];
-    @apply border-b border-[#f0eee6] dark:border-white/[0.055];
+    @apply text-[color:var(--tr-color-text)];
+    @apply border-b border-black/[0.055] dark:border-white/[0.055];
   }
 
   .table tr:last-child td {
@@ -1095,37 +1228,37 @@
 
   .table tbody tr {
     @apply transition-colors duration-fast;
-    @apply hover:bg-[#e8e6dc]/45 dark:hover:bg-white/[0.035];
+    @apply hover:bg-white/65 dark:hover:bg-white/[0.04];
   }
 
-  /* Badges use soft pill geometry with restrained editorial contrast. */
+  /* Badges use restrained editorial hairline ink pills instead of loud pastel blocks. */
   .badge {
-    @apply inline-flex items-center gap-1;
+    @apply inline-flex items-center gap-1 border border-transparent;
     @apply rounded-full px-2.5 py-0.5 text-xs font-medium;
   }
 
   .badge-primary {
-    @apply bg-primary-100 text-primary-700 dark:bg-primary-500/20 dark:text-primary-200;
+    @apply border-primary-500/20 bg-primary-500/10 text-primary-700 dark:border-primary-400/25 dark:bg-primary-500/15 dark:text-primary-200;
   }
 
   .badge-success {
-    @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400;
+    @apply border-emerald-600/20 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/15 dark:text-emerald-300;
   }
 
   .badge-warning {
-    @apply bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400;
+    @apply border-amber-600/20 bg-amber-500/10 text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/15 dark:text-amber-300;
   }
 
   .badge-danger {
-    @apply bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400;
+    @apply border-red-600/20 bg-red-500/10 text-red-700 dark:border-red-400/25 dark:bg-red-500/15 dark:text-red-300;
   }
 
   .badge-gray {
-    @apply bg-black/[0.05] text-gray-700 dark:bg-white/[0.08] dark:text-dark-200;
+    @apply border-black/[0.08] bg-black/[0.04] text-gray-700 dark:border-white/[0.10] dark:bg-white/[0.06] dark:text-dark-200;
   }
 
   .badge-purple {
-    @apply bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400;
+    @apply border-purple-600/20 bg-purple-500/10 text-purple-700 dark:border-purple-400/25 dark:bg-purple-500/15 dark:text-purple-300;
   }
 
   /* Dropdown surfaces provide a shared floating menu appearance. */
@@ -1142,8 +1275,8 @@
     -webkit-backdrop-filter: blur(12px) saturate(140%);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.85),
-      0 8px 24px -6px rgb(24 23 21 / 0.1),
-      0 20px 44px -12px rgb(24 23 21 / 0.12);
+      0 8px 24px -6px rgb(20 20 19 / 0.1),
+      0 20px 44px -12px rgb(20 20 19 / 0.12);
     @apply py-1;
   }
 
@@ -1173,8 +1306,8 @@
   .dropdown-item,
   .dropdown-item-sm {
     @apply flex w-full items-center gap-2 py-2 text-sm;
-    @apply text-[#4d4c48] dark:text-[#d0d6e0];
-    @apply hover:bg-[#e8e6dc]/60 hover:text-[#141413] dark:hover:bg-white/[0.07] dark:hover:text-white;
+    @apply text-[color:var(--tr-color-text-secondary)];
+    @apply hover:bg-black/[0.05] hover:text-[color:var(--tr-color-text)] dark:hover:bg-white/[0.07];
     @apply cursor-pointer transition-colors duration-fast;
   }
 
@@ -1192,8 +1325,8 @@
    */
   .kbd {
     @apply inline-flex shrink-0 items-center rounded-compact border px-1.5 font-mono text-xs leading-5;
-    @apply border-[#e8e6dc] bg-[#f0eee6]/90 text-[#5e5d59];
-    @apply dark:border-white/[0.10] dark:bg-white/[0.06] dark:text-[#b0aea5];
+    @apply border-[color:var(--tr-color-border)] bg-[var(--table-header-bg)] text-[color:var(--tr-color-text-muted)];
+    @apply dark:border-white/[0.10] dark:bg-white/[0.06];
   }
 
   /*
@@ -1253,11 +1386,11 @@
   }
 
   .menu-section + .menu-section {
-    @apply border-t border-[#e8e6dc] dark:border-white/[0.08];
+    @apply border-t border-[color:var(--tr-color-border)];
   }
 
   .menu-heading {
-    @apply px-2.5 pb-1 pt-1.5 text-xs font-medium text-[#5e5d59] dark:text-[#b0aea5];
+    @apply px-2.5 pb-1 pt-1.5 text-xs font-medium text-[color:var(--tr-color-text-muted)];
   }
 
   /*
@@ -1266,10 +1399,10 @@
    */
   .menu-item {
     @apply flex w-full items-center gap-3 rounded-control px-2.5 py-2 text-left text-sm font-medium;
-    @apply text-[#4d4c48] dark:text-[#f5f4ed];
+    @apply text-[color:var(--tr-color-text-secondary)];
     @apply transition-colors duration-fast;
-    @apply hover:bg-[#e8e6dc]/60 dark:hover:bg-white/[0.07];
-    @apply hover:text-[#141413] dark:hover:text-white;
+    @apply hover:bg-black/[0.05] dark:hover:bg-white/[0.07];
+    @apply hover:text-[color:var(--tr-color-text)];
   }
 
   .menu-item-danger {
@@ -1285,8 +1418,8 @@
     @apply border border-primary-900/8 bg-white/85 backdrop-blur-md;
     @apply dark:border-dark-600 dark:bg-dark-900/85;
     box-shadow:
-      0 1px 2px rgb(15 23 42 / 0.04),
-      0 8px 24px -6px rgb(15 23 42 / 0.1);
+      0 1px 2px rgb(20 20 19 / 0.04),
+      0 8px 24px -6px rgb(20 20 19 / 0.1);
   }
 
   .dark .canvas-island {
@@ -1322,8 +1455,9 @@
    */
   .action-menu {
     @apply fixed z-action-menu rounded-control;
-    @apply border border-[#e8e6dc] bg-[#faf9f5]/95 shadow-lg backdrop-blur-xl;
-    @apply dark:border-white/[0.10] dark:bg-[#1c1c1a]/95;
+    @apply border shadow-lg backdrop-blur-xl;
+    border-color: var(--tr-color-border);
+    background-color: color-mix(in srgb, var(--tr-color-surface) 95%, transparent);
   }
 
   /*
@@ -1340,21 +1474,22 @@
   .modal-content {
     @apply w-full;
     @apply max-h-[95vh] sm:max-h-[90vh];
-    @apply bg-[#faf9f5] dark:bg-[#1c1c1a];
+    @apply backdrop-blur-2xl;
+    background-color: color-mix(in srgb, var(--tr-color-surface) 95%, transparent);
     @apply rounded-surface shadow-2xl sm:rounded-dialog;
-    @apply border border-[#e8e6dc] dark:border-white/[0.10];
+    @apply border border-black/[0.10] dark:border-white/[0.12];
     @apply flex flex-col;
   }
 
   .modal-header {
-    @apply border-b border-[#e8e6dc] px-4 py-3 dark:border-white/[0.08];
+    @apply border-b border-black/[0.08] px-4 py-3.5 dark:border-white/[0.08];
     @apply sm:px-6 sm:py-4;
     @apply flex items-center justify-between;
     @apply flex-shrink-0;
   }
 
   .modal-title {
-    @apply text-lg font-medium tracking-[-0.02em] text-[#141413] dark:text-[#f5f4ed];
+    @apply text-lg font-medium tracking-[-0.02em] text-[color:var(--tr-color-text)];
   }
 
   .modal-body {
@@ -1364,7 +1499,7 @@
   }
 
   .modal-footer {
-    @apply border-t border-[#e8e6dc] px-4 py-3 dark:border-white/[0.08];
+    @apply border-t border-black/[0.08] px-4 py-3.5 dark:border-white/[0.08];
     @apply sm:px-6 sm:py-4;
     @apply flex items-center justify-end gap-3;
     @apply flex-shrink-0;
@@ -1565,8 +1700,14 @@
   }
 
   .btn:active,
-  .card-hover:hover {
+  .btn-primary:hover,
+  .sidebar-link:hover,
+  .card-hover:hover,
+  .scroll-reveal-ready,
+  .scroll-reveal-visible {
     transform: none;
+    opacity: 1;
+    transition: none;
   }
 }
 
@@ -1579,6 +1720,7 @@
   .glass,
   .glass-card,
   .card-glass,
+  .table-ledger,
   .table-container,
   .dropdown,
   .action-menu {
@@ -1593,19 +1735,73 @@
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
   }
+
+  .site-header-console::before,
+  .sidebar::before {
+    background: var(--page-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+  }
 }
 
 @layer components {
   /*
-   * Translucent navigation surfaces establish a three-tier frosted hierarchy:
-   * airy canvas-tinted header at rest, elevated glass header once scrolled, and a
-   * subtly distinct frosted sidebar rail anchoring the workspace.
+   * Fluid console horizontal gutter aligns the console header breadcrumb and main page
+   * headings vertically while letting pages breathe freely across wide viewports.
+   */
+  .app-main-fluid,
+  .app-main-fit,
+  .site-header-console-inner {
+    padding-inline: clamp(1.25rem, 2.8vw, 3.25rem);
+  }
+
+  /*
+   * Whisper-thin scroll progress ink thread scales purely on the GPU along the header bottom
+   * edge without shifting layout geometry.
+   */
+  .scroll-ink-thread {
+    height: 1.5px;
+    transform-origin: left center;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--color-primary-500) / 0.85) 0%,
+      rgb(var(--color-primary-400) / 0.55) 100%
+    );
+    will-change: transform;
+  }
+
+  /*
+   * One-shot viewport scroll reveal pairs opacity with a short spatial lift and clears
+   * transform once settled so sticky descendants retain native positioning.
+   */
+  .scroll-reveal-ready {
+    opacity: 0;
+    transform: translateY(14px);
+    transition:
+      opacity 460ms var(--motion-spring) var(--reveal-delay, 0ms),
+      transform 460ms var(--motion-spring) var(--reveal-delay, 0ms);
+  }
+
+  .scroll-reveal-visible {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 460ms var(--motion-spring) var(--reveal-delay, 0ms),
+      transform 460ms var(--motion-spring) var(--reveal-delay, 0ms);
+  }
+
+  /*
+   * Translucent navigation surfaces pair public glass headers with an atmospheric mist
+   * transition in console mode: the sidebar and console header dissolve softly into the
+   * full-bleed Topography canvas instead of cutting the viewport with hard borders.
    */
   .site-header {
-    background-color: color-mix(in srgb, var(--page-bg) 78%, transparent);
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    box-shadow: none;
+    background-color: color-mix(in srgb, var(--page-bg) 76%, transparent);
+    backdrop-filter: blur(20px) saturate(170%);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.45);
     transition:
       left var(--motion-layout) var(--motion-ease),
       background-color var(--motion-normal) var(--motion-ease),
@@ -1614,51 +1810,227 @@
   }
 
   .site-header-scrolled {
-    background-color: color-mix(in srgb, var(--page-bg) 92%, transparent);
+    background-color: color-mix(in srgb, var(--tr-color-surface) 86%, transparent);
     box-shadow:
-      0 1px 0 rgb(20 20 19 / 0.04),
-      0 8px 24px -18px rgb(20 20 19 / 0.16);
+      inset 0 -1px 0 rgb(255 255 255 / 0.65),
+      0 1px 0 rgb(20 20 19 / 0.05),
+      0 10px 28px -18px rgb(20 20 19 / 0.18);
   }
 
-  /* Dark navigation shares the same frosted editorial canvas with a whisper-quiet hairline. */
-  .dark .site-header,
-  .dark .sidebar {
-    @apply border-white/[0.08];
-  }
-
-  .dark .site-header {
-    background-color: color-mix(in srgb, var(--page-bg) 80%, transparent);
+  /*
+   * Full-bleed hero and auth headers sit transparently at y = 0 without a horizontal seam
+   * so artwork bleeds uninterrupted to the top viewport edge until scrolling begins.
+   */
+  .site-header-hero {
+    background-color: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom-color: transparent;
     box-shadow: none;
   }
 
-  .dark .site-header-scrolled {
-    background-color: color-mix(in srgb, var(--page-bg) 93%, transparent);
+  .site-header-hero.site-header-scrolled {
+    background-color: color-mix(in srgb, var(--tr-color-surface) 88%, transparent);
+    backdrop-filter: blur(20px) saturate(165%);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
     box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.06),
-      0 10px 28px -16px rgb(0 0 0 / 0.55);
+      inset 0 -1px 0 rgb(255 255 255 / 0.55),
+      0 1px 0 rgb(20 20 19 / 0.06);
   }
 
-  .dark .sidebar {
-    background-color: color-mix(in srgb, var(--page-bg) 92%, #000000);
+  /*
+   * Console mode replaces the hard horizontal header bar with a permanent downward
+   * mist veil that cushions top controls while fading cleanly into the scrolling canvas.
+   */
+  .site-header-console {
+    background-color: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    border-bottom-color: transparent;
   }
 
+  .site-header-console::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -1.25rem 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--page-bg) 88%, transparent) 0%,
+      color-mix(in srgb, var(--page-bg) 58%, transparent) 58%,
+      transparent 100%
+    );
+    backdrop-filter: blur(14px) saturate(145%);
+    -webkit-backdrop-filter: blur(14px) saturate(145%);
+    mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
+    transition:
+      background var(--motion-normal) var(--motion-ease),
+      backdrop-filter var(--motion-normal) var(--motion-ease);
+  }
+
+  .site-header-console.site-header-scrolled {
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .site-header-console.site-header-scrolled::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--page-bg) 95%, transparent) 0%,
+      color-mix(in srgb, var(--page-bg) 76%, transparent) 66%,
+      transparent 100%
+    );
+    backdrop-filter: blur(22px) saturate(165%);
+    -webkit-backdrop-filter: blur(22px) saturate(165%);
+  }
+
+  /* Dark navigation shares the same frosted editorial canvas and feathered mist depth. */
+  .dark .site-header {
+    @apply border-white/[0.08];
+    background-color: color-mix(in srgb, var(--page-bg) 78%, transparent);
+    box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.05);
+  }
+
+  .dark .site-header-scrolled {
+    background-color: color-mix(in srgb, var(--tr-color-surface) 88%, transparent);
+    box-shadow:
+      inset 0 -1px 0 rgb(255 255 255 / 0.08),
+      0 12px 32px -16px rgb(0 0 0 / 0.65);
+  }
+
+  .dark .site-header-hero {
+    border-color: transparent;
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .dark .site-header-hero.site-header-scrolled {
+    background-color: color-mix(in srgb, var(--tr-color-surface) 88%, transparent);
+    box-shadow:
+      inset 0 -1px 0 rgb(255 255 255 / 0.08),
+      0 12px 32px -16px rgb(0 0 0 / 0.65);
+  }
+
+  .dark .site-header-console,
+  .dark .site-header-console.site-header-scrolled {
+    border-color: transparent;
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .dark .site-header-console::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--page-bg) 90%, #000000) 0%,
+      color-mix(in srgb, var(--page-bg) 60%, transparent) 58%,
+      transparent 100%
+    );
+  }
+
+  .dark .site-header-console.site-header-scrolled::before {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--page-bg) 96%, #000000) 0%,
+      color-mix(in srgb, var(--page-bg) 78%, transparent) 66%,
+      transparent 100%
+    );
+  }
+
+  /*
+   * On desktop the sidebar sheds hard vertical framing and projects a feathered mist
+   * backdrop slightly beyond its right edge so navigation dissolves smoothly into the
+   * shared Topography canvas.
+   */
   .sidebar {
     @apply fixed bottom-0 left-0 top-0 z-sidebar;
     width: var(--sidebar-w);
-    background-color: color-mix(in srgb, var(--tr-color-surface) 74%, var(--page-bg));
-    backdrop-filter: blur(16px) saturate(145%);
-    -webkit-backdrop-filter: blur(16px) saturate(145%);
-    @apply border-r border-black/[0.08] dark:border-white/[0.08];
+    background-color: transparent;
     @apply flex flex-col;
     @apply transition-transform duration-layout;
     transition-property: width, transform;
+  }
+
+  .sidebar::before {
+    content: '';
+    position: absolute;
+    inset: 0 -2.75rem 0 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--tr-color-surface-muted) 84%, transparent) 0%,
+      color-mix(in srgb, var(--tr-color-surface-muted) 56%, transparent) 58%,
+      color-mix(in srgb, var(--page-bg) 16%, transparent) 84%,
+      transparent 100%
+    );
+    backdrop-filter: blur(20px) saturate(155%);
+    -webkit-backdrop-filter: blur(20px) saturate(155%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 62%, rgb(0 0 0 / 0.42) 82%, transparent 100%);
+    -webkit-mask-image: linear-gradient(
+      90deg,
+      #000 0%,
+      #000 62%,
+      rgb(0 0 0 / 0.42) 82%,
+      transparent 100%
+    );
+  }
+
+  .dark .sidebar::before {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--page-bg) 88%, #000000) 0%,
+      color-mix(in srgb, var(--page-bg) 62%, #000000) 58%,
+      color-mix(in srgb, var(--page-bg) 16%, transparent) 84%,
+      transparent 100%
+    );
+  }
+
+  /*
+   * Hover-expanded ghost rail floats seamlessly over the left margin with an extended
+   * washi-mist feather so pointer exploration never reflows page content.
+   */
+  .sidebar-hover-expanded {
+    z-index: var(--z-header);
+  }
+
+  .sidebar-hover-expanded::before {
+    inset: 0 -4.5rem 0 0;
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--page-bg) 94%, transparent) 0%,
+      color-mix(in srgb, var(--page-bg) 82%, transparent) 66%,
+      color-mix(in srgb, var(--page-bg) 28%, transparent) 86%,
+      transparent 100%
+    );
+    backdrop-filter: blur(26px) saturate(150%);
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+  }
+
+  .dark .sidebar-hover-expanded::before {
+    background: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--page-bg) 95%, #000000) 0%,
+      color-mix(in srgb, var(--page-bg) 82%, #000000) 66%,
+      color-mix(in srgb, var(--page-bg) 24%, transparent) 86%,
+      transparent 100%
+    );
   }
 
   @media (max-width: 1023px) {
     .sidebar {
       z-index: var(--z-modal);
       background-color: color-mix(in srgb, var(--page-bg) 97%, transparent);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      @apply border-r border-black/[0.08] dark:border-white/[0.08];
       box-shadow: 12px 0 36px -12px rgb(15 23 42 / 0.14);
+    }
+
+    .sidebar::before {
+      display: none;
     }
 
     .dark .sidebar {
@@ -1673,7 +2045,21 @@
   }
 
   .sidebar-nav {
-    @apply flex-1 overflow-y-auto px-2.5 py-2.5;
+    @apply flex-1 overflow-y-auto px-2.5 py-3;
+    mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 0.75rem,
+      #000 calc(100% - 1rem),
+      transparent 100%
+    );
+    -webkit-mask-image: linear-gradient(
+      180deg,
+      transparent 0%,
+      #000 0.75rem,
+      #000 calc(100% - 1rem),
+      transparent 100%
+    );
   }
 
   /*
@@ -1705,35 +2091,29 @@
     @apply overflow-hidden;
     @apply text-[13px] font-normal leading-none;
     @apply text-gray-800/85 dark:text-dark-200/85;
-    @apply transition-colors duration-fast;
-    @apply hover:bg-black/[0.045] hover:text-gray-950 dark:hover:bg-white/[0.06] dark:hover:text-white;
+    @apply transition-[color,background-color,transform] duration-fast ease-standard;
+    @apply hover:translate-x-0.5 hover:bg-white/45 hover:text-gray-950 dark:hover:bg-white/[0.06] dark:hover:text-white;
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40;
   }
 
   .sidebar-link-active {
     /*
-     * Frosted active capsule with a crisp left brand-accent pill that adapts cleanly
-     * across Terracotta, Pearl, and Indigo palettes without heavy glow.
+     * Kenya Hara vermilion-seal minimalism: crisp ink text on a soft paper wash anchored
+     * by a single delicate brand hanko mark instead of a heavy solid box.
      */
-    @apply bg-white/80 font-medium text-gray-950 ring-1 ring-black/[0.06];
-    @apply hover:bg-white/95 hover:text-gray-950;
-    @apply dark:bg-white/[0.09] dark:text-white dark:ring-white/[0.09];
-    @apply dark:hover:bg-white/[0.12] dark:hover:text-white;
-    box-shadow: 0 1px 2px rgb(20 20 19 / 0.05);
-  }
-
-  .dark .sidebar-link-active {
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    @apply bg-white/60 font-medium text-gray-950;
+    @apply hover:translate-x-0 hover:bg-white/80 hover:text-gray-950;
+    @apply dark:bg-white/[0.07] dark:text-white;
+    @apply dark:hover:bg-white/[0.1] dark:hover:text-white;
   }
 
   .sidebar-link-active::before {
     content: '';
     position: absolute;
-    left: 0;
+    left: 0.25rem;
     top: 50%;
-    width: 2.5px;
-    height: 1rem;
-    border-radius: 9999px;
+    width: 0.3125rem;
+    height: 0.3125rem;
     background-color: rgb(var(--color-primary-500));
     transform: translateY(-50%);
   }
@@ -1749,26 +2129,51 @@
   }
 
   .sidebar-section {
-    @apply mb-4;
+    @apply mb-5;
   }
 
   .sidebar-section-title {
-    @apply mb-1.5 px-2.5;
-    @apply text-xs font-medium tracking-[0.04em];
-    @apply text-gray-900/65 dark:text-dark-100/65;
+    @apply mb-2 flex items-center gap-2 px-2.5;
+    @apply text-[13px] font-medium tracking-[0.01em];
+    @apply text-gray-900/50 dark:text-dark-100/50;
   }
 
-  /* Page headings use modern editorial light weight, tight tracking, and generous breathing room. */
+  /* Page mastheads embrace serene negative space and monumental exhibition scale. */
   .page-header {
-    @apply mb-6;
+    @apply mb-8;
   }
 
   .page-title {
-    @apply text-balance text-3xl font-light leading-[1.15] tracking-[-0.035em] text-gray-900 dark:text-dark-50;
+    @apply text-balance font-light text-gray-950 dark:text-dark-50;
+    font-size: clamp(2.15rem, 3.8vw, 3.25rem);
+    line-height: 1.06;
+    letter-spacing: -0.042em;
   }
 
   .page-description {
-    @apply mt-1.5 max-w-[60ch] text-pretty text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75;
+    @apply mt-2.5 max-w-[54ch] text-pretty text-sm leading-relaxed text-gray-900/65 dark:text-dark-50/65;
+  }
+
+  .page-horizon {
+    height: 1px;
+    width: 100%;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--color-primary-500) / 0.48) 0%,
+      rgb(20 20 19 / 0.14) 22%,
+      rgb(20 20 19 / 0.04) 56%,
+      transparent 92%
+    );
+  }
+
+  .dark .page-horizon {
+    background: linear-gradient(
+      90deg,
+      rgb(var(--color-primary-400) / 0.52) 0%,
+      rgb(255 255 255 / 0.16) 22%,
+      rgb(255 255 255 / 0.04) 56%,
+      transparent 92%
+    );
   }
 
   /*
@@ -1779,10 +2184,10 @@
     position: relative;
     overflow: hidden;
     border-radius: var(--radius-surface);
-    background: linear-gradient(150deg, rgb(24 23 21 / 0.56) 0%, rgb(17 17 16 / 0.42) 100%);
+    background: linear-gradient(150deg, rgb(20 20 19 / 0.56) 0%, rgb(20 20 19 / 0.42) 100%);
     backdrop-filter: blur(10px) saturate(140%);
     -webkit-backdrop-filter: blur(10px) saturate(140%);
-    color: #faf9f6;
+    color: #faf9f5;
     border: 1px solid rgb(255 255 255 / 0.14);
     box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2);
   }
@@ -1845,10 +2250,10 @@
     @apply my-4 h-px bg-black/[0.07] dark:bg-white/[0.08];
   }
 
-  /* Page tabs use a shared track and active appearance. */
+  /* Page tabs use a translucent washi hairline track and crisp active surface. */
   .tabs {
-    @apply flex gap-1 p-1;
-    @apply rounded-control bg-black/[0.045] dark:bg-dark-950;
+    @apply flex gap-1 border border-black/[0.08] bg-white/35 p-1 backdrop-blur-md;
+    @apply rounded-control dark:border-white/[0.09] dark:bg-white/[0.03];
   }
 
   .tab {
@@ -1859,7 +2264,7 @@
   }
 
   .tab-active {
-    @apply bg-white dark:bg-dark-800;
+    @apply bg-white/90 dark:bg-white/[0.11];
     @apply text-gray-950 dark:text-white;
     @apply shadow-sm ring-1 ring-black/[0.06] dark:shadow-none dark:ring-white/[0.08];
   }
@@ -1878,8 +2283,8 @@
    * surface.
    */
   .segmented {
-    @apply relative inline-flex rounded-control border border-black/[0.07] bg-black/[0.04] p-0.5;
-    @apply dark:border-dark-600 dark:bg-dark-950;
+    @apply relative inline-flex rounded-control border border-black/[0.08] bg-white/40 p-0.5 backdrop-blur-md;
+    @apply dark:border-white/[0.09] dark:bg-white/[0.035];
     /*
      * Subtract the one-pixel border and two-pixel padding from the track radius so
      * the selected background follows a concentric inner curve.
@@ -2032,25 +2437,38 @@
   .dark .card,
   .dark .glass-card,
   .dark .card-glass {
-    border-color: rgb(255 255 255 / 0.13) !important;
+    border: none !important;
+    border-top: 1px solid rgb(255 255 255 / 0.13) !important;
     background: linear-gradient(
-      135deg,
-      rgb(255 255 255 / 0.085) 0%,
-      rgb(255 255 255 / 0.028) 55%,
-      rgb(255 255 255 / 0.055) 100%
+      180deg,
+      rgb(255 255 255 / 0.05) 0%,
+      rgb(255 255 255 / 0.015) 55%,
+      transparent 100%
     ) !important;
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.2),
-      inset 0 0 0 1px rgb(255 255 255 / 0.05),
-      0 18px 44px -14px rgb(0 0 0 / 0.65) !important;
+    backdrop-filter: blur(12px) saturate(135%);
+    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    box-shadow: none !important;
   }
 
   .dark .card-hover:hover {
-    border-color: rgb(255 255 255 / 0.22) !important;
-    box-shadow:
-      inset 0 1px 0 0 rgb(255 255 255 / 0.28),
-      inset 0 0 0 1px rgb(255 255 255 / 0.09),
-      0 24px 52px -14px rgb(0 0 0 / 0.78) !important;
+    border-top-color: rgb(var(--color-primary-400) / 0.58) !important;
+    background: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.085) 0%,
+      rgb(255 255 255 / 0.025) 60%,
+      transparent 100%
+    ) !important;
+    box-shadow: none !important;
+  }
+
+  /* Dark sheets receive a dimmer, unblended glow so the light reads as a faint lamp. */
+  .dark .card-hover::after {
+    background: radial-gradient(
+      380px circle at var(--sheen-x) var(--sheen-y),
+      rgb(255 255 255 / 0.06),
+      transparent 62%
+    );
+    mix-blend-mode: normal;
   }
 
   .dark .dropdown,
@@ -2062,15 +2480,42 @@
   }
 
   /*
-   * Seamless editorial canvas backdrop with sculptural palette-reactive optical light
-   * pools so floating Liquid Glass surfaces visibly refract warm or cool depth.
+   * Seamless editorial canvas shell with sculptural palette-reactive ambient light pools
+   * and archival cotton-paper micro-grain so every page feels tactile and sunlit.
    */
   .ba-theme-shell {
+    position: relative;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     overflow-x: clip;
     background: var(--page-bg);
+  }
+
+  .ba-theme-shell::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(52% 40% at 88% 8%, var(--glass-orb-1), transparent 70%),
+      radial-gradient(48% 42% at 16% 86%, var(--glass-orb-2), transparent 72%),
+      radial-gradient(42% 34% at 54% 48%, var(--glass-orb-3), transparent 78%);
+  }
+
+  .ba-theme-shell::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.03;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  }
+
+  .dark .ba-theme-shell::after {
+    opacity: 0.045;
+    mix-blend-mode: soft-light;
   }
 
   /* Keep the injected provider credit hidden in both its parked and footer locations. */

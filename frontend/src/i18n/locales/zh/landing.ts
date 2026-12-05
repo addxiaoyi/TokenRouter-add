@@ -25,7 +25,7 @@ export default {
     heroBadge: '统一接入、智能路由、按量计费',
     heroTitle: '统一的大模型接口',
     heroSubtitle: '一个密钥，畅用多个 AI 模型',
-    heroDescription: '无需管理多个订阅提供商，一站式接入 Claude、GPT、Gemini 等主流 AI 服务',
+    heroDescription: '一个密钥，接入主流 AI 模型。',
     tags: {
       subscriptionToApi: '订阅转 API',
       stickySession: '会话保持',

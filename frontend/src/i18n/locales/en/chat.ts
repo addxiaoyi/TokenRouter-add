@@ -2,6 +2,50 @@
 // connections. Billing and storage descriptions distinguish gateway requests
 // from browser-only history so users can make informed send and export choices.
 export default {
+  mcp: {
+    sendFailed:
+      'The response did not finish. Received text was retained. Check the model’s tool support, key permissions, and external service connection before sending again.',
+    title: 'External MCP tools',
+    connectedCount: '{count} connected',
+    notice:
+      'Connected reading tools can be called by the model. Queries are sent to the selected provider. Each model continuation uses normal key billing; service quotas and charges follow the provider’s terms.',
+    sessionOnly:
+      'Tokens are kept in memory for this page only. Account changes and leaving this page clear all connections. Website and Codex authorizations are managed separately.',
+    officialDocs: 'Setup and pricing',
+    connected: 'Connected for this session',
+    connect: 'Connect reading tools',
+    connecting: 'Connecting…',
+    disconnect: 'Disconnect',
+    token: 'Personal service token',
+    running: 'Using {name}',
+    empty: 'The service catalog has not loaded. Retry to load it.',
+    loadFailed: 'Could not load the MCP catalog. Retry the request.',
+    connectFailed:
+      'Could not connect to {name}. Check your token, service access, and network, then retry.',
+    auth: {
+      none: 'No service key required. Availability and usage limits follow the provider’s terms.',
+      optional:
+        'Anonymous access or your personal token. Quotas and permissions follow the provider’s terms.',
+      required:
+        'Your own service token is required. Use reading permissions and check the provider’s usage charges.',
+    },
+    tokenHint: {
+      optional: 'Optional; leave blank for anonymous access',
+      required: 'Enter your personal service token',
+    },
+    services: {
+      openai: 'Search OpenAI API and developer documentation.',
+      deepwiki: 'Read documentation and ask questions about public GitHub repositories.',
+      context7: 'Find library documentation and version-specific code examples.',
+      exa: 'Search the web for current pages and sources.',
+      cloudflare: 'Search Cloudflare product and developer documentation.',
+      microsoft: 'Search Microsoft Learn documentation and code samples.',
+      huggingface: 'Look up models, datasets, papers, and repository information.',
+      github:
+        'Read repositories, files, issues, pull requests, and commits using your GitHub permissions.',
+      tavily: 'Search the web and extract page text using your Tavily account.',
+    },
+  },
   title: 'Chat workspace',
   description: 'Choose a model and manage conversations on this device.',
   history: 'Chat history',

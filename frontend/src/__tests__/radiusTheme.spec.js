@@ -26,10 +26,10 @@ describe('radius theme', () => {
   // Each semantic property has exactly one value in the root stylesheet. This
   // guards the compact, control, surface, and dialog geometry against conflicting declarations.
   it.each([
-    ['compact', '8px'],
-    ['control', '10px'],
-    ['surface', '16px'],
-    ['dialog', '20px'],
+    ['compact', '2px'],
+    ['control', '3px'],
+    ['surface', '4px'],
+    ['dialog', '6px'],
   ])('defines %s exactly once', (name, value) => {
     expect(rootRules.flatMap((rule) => declarations(rule, `--radius-${name}`))).toEqual([value])
   })

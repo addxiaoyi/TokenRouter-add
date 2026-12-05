@@ -1,17 +1,58 @@
 <template>
-  <AppLayout>
-    <!-- Tabs share the title row and hide while payment or subscription confirmation owns the page. -->
-    <template
-      v-if="
-        !checkoutLoadFailed &&
-        tabs.length > 1 &&
-        paymentPhase === 'select' &&
-        !selectedPlan &&
-        !(loading && directPlanCheckout)
-      "
-      #page-heading-actions
+  <AppLayout hide-page-heading>
+    <!-- Integrated architectural masthead: display title + live vault trajectory on left, underline tabs on right. -->
+    <header
+      class="purchase-stage-enter mb-7 flex flex-col gap-5 border-b border-black/[0.09] pb-5 pt-2 dark:border-white/[0.09] sm:flex-row sm:items-end sm:justify-between"
+      style="--stage-delay: 0ms"
     >
-      <div v-segmented role="tablist" class="segmented gap-1" :aria-busy="loading">
+      <div class="min-w-0">
+        <h1
+          class="font-display text-3xl font-light tracking-[-0.04em] text-[color:var(--tr-color-text)] sm:text-4xl"
+        >
+          {{ t('nav.buySubscription') }}
+        </h1>
+        <div
+          class="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-gray-500 dark:text-dark-400"
+        >
+          <span>{{ t('purchase.description') }}</span>
+          <span
+            v-if="authStore.user"
+            class="inline-flex items-baseline gap-1.5 border-l border-black/[0.12] pl-4 dark:border-white/[0.14]"
+          >
+            <span class="text-xs">{{ t('redeem.currentBalance') }}</span>
+            <span
+              class="font-serif text-base font-normal tabular-nums text-[color:var(--tr-color-text)]"
+            >
+              {{ formatBalanceAmount(currentUserBalance, { fractionDigits: 2 }) }}
+            </span>
+            <template v-if="!isSubscriptionCheckout && showRechargeRate && creditedAmount > 0">
+              <span class="text-xs opacity-50" aria-hidden="true">→</span>
+              <span
+                class="font-serif text-base font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
+              >
+                {{
+                  formatBalanceAmount(currentUserBalance + displayedCreditedAmount, {
+                    fractionDigits: 2,
+                  })
+                }}
+              </span>
+            </template>
+          </span>
+        </div>
+      </div>
+
+      <div
+        v-if="
+          !checkoutLoadFailed &&
+          tabs.length > 1 &&
+          paymentPhase === 'select' &&
+          !selectedPlan &&
+          !(loading && directPlanCheckout)
+        "
+        role="tablist"
+        class="flex shrink-0 items-center gap-6"
+        :aria-busy="loading"
+      >
         <button
           v-for="tab in tabs"
           :key="tab.key"
@@ -19,29 +60,37 @@
           role="tab"
           :aria-selected="(loading ? requestedTab : activeTab) === tab.key"
           :disabled="loading"
-          class="segmented-item flex h-8 items-center justify-center gap-1 whitespace-nowrap px-1 text-sm sm:gap-2 sm:px-4"
-          :class="{ 'segmented-item-active': (loading ? requestedTab : activeTab) === tab.key }"
+          class="relative inline-flex items-center gap-2 whitespace-nowrap pb-2.5 text-sm font-medium transition-colors duration-fast"
+          :class="
+            (loading ? requestedTab : activeTab) === tab.key
+              ? 'text-[color:var(--tr-color-text)]'
+              : 'text-gray-500 hover:text-[color:var(--tr-color-text)] dark:text-dark-400'
+          "
           @click="activeTab = tab.key"
         >
-          {{ tab.label }}
+          <span>{{ tab.label }}</span>
           <span
             v-if="tab.key === 'subscription' && checkout.plans.length > 0"
-            class="badge-success inline-flex items-center gap-1 rounded-compact px-1 py-0.5 text-xs font-medium sm:px-2"
+            class="badge-success inline-flex items-center gap-1 rounded-compact px-1.5 py-0.5 text-xs font-medium"
           >
-            <!-- Center the gift's visible strokes against the label glyphs. -->
             <Icon name="gift" size="xs" class="translate-y-px" :animate-on-hover="false" />
             {{ t('payment.subscriptionSavingsBadge') }}
           </span>
+          <span
+            v-if="(loading ? requestedTab : activeTab) === tab.key"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-[var(--tr-color-brand)]"
+            aria-hidden="true"
+          />
         </button>
       </div>
-    </template>
+    </header>
     <!-- The app-main flex column supplies alignment; automatic side margins would shrink checkout and misalign it with the page heading. -->
     <div
       class="purchase-viewport relative w-full"
       :class="{ 'pb-24 md:pb-0': isEPUSDTSelected && paymentPhase === 'select' }"
       :style="{ '--purchase-direction': activeTab === 'subscription' ? 1 : -1 }"
     >
-      <MotionTransition name="purchase-slide" :css="!loading">
+      <MotionTransition name="purchase-slide" :css="!loading" mode="out-in">
         <div :key="activeTab" class="w-full space-y-4">
           <PurchaseSkeleton
             v-if="loading"
@@ -88,7 +137,7 @@
                 class="card empty-state"
               >
                 <div
-                  class="mb-4 flex h-12 w-12 items-center justify-center rounded-surface bg-gray-100 dark:bg-dark-800"
+                  class="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.10]"
                 >
                   <Icon name="gift" size="lg" class="text-gray-400 dark:text-dark-500" />
                 </div>
@@ -111,11 +160,11 @@
                 </div>
               </section>
 
-              <!-- Active subscriptions use the shared usage list to show each quota period and remaining subscription time. -->
+              <!-- Active subscriptions sit below an architectural hairline separating them from the plan comparison gallery. -->
               <section
                 v-if="activeSubscriptions.length > 0"
                 data-testid="purchase-active-subscriptions"
-                class="space-y-4"
+                class="mt-10 space-y-4 border-t border-black/[0.08] pt-8 dark:border-white/[0.08]"
               >
                 <div class="flex items-center justify-between gap-4">
                   <h2 class="text-base font-semibold text-gray-900 dark:text-white">{{
@@ -146,7 +195,7 @@
               class="card empty-state"
             >
               <div
-                class="mb-4 flex h-12 w-12 items-center justify-center rounded-surface bg-gray-100 dark:bg-dark-800"
+                class="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-black/[0.08] dark:border-white/[0.10]"
               >
                 <Icon name="creditCard" size="lg" class="text-gray-400 dark:text-dark-500" />
               </div>
@@ -155,21 +204,33 @@
               }}</p>
             </div>
 
-            <!-- Recharge and subscription confirmation share checkout. Selection and summary stack below xl because the sidebar reduces available width; the summary becomes sticky at xl. -->
-            <div v-else class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_21rem] xl:items-start">
-              <!-- Amount or plan, payment methods, and billing details form separate checkout cards. -->
-              <div class="min-w-0">
+            <!--
+              Horological Treasury Triptych: at xl viewports, Valuation Slide-Rule, Urushi Tourbillon
+              Dial, and Engraved Obsidian Pass stand side-by-side in one single-screen installation.
+            -->
+            <div
+              v-else
+              class="grid gap-8 md:grid-cols-[minmax(0,1fr)_19rem] md:items-start md:gap-7 lg:grid-cols-[minmax(0,1fr)_20.5rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_21.5rem] xl:gap-10"
+            >
+              <!-- Dual-instrument workbench splits into twin calibrated columns at xl widths. -->
+              <div
+                class="min-w-0 xl:grid xl:grid-cols-[minmax(0,1.08fr)_minmax(17rem,0.92fr)] xl:items-start xl:gap-x-8"
+              >
                 <!-- Keep the price beside the plan details when space permits, and let quota pairs wrap together below. -->
-                <section v-if="isSubscriptionCheckout && selectedPlan" class="card p-4 sm:p-6">
+                <section
+                  v-if="isSubscriptionCheckout && selectedPlan"
+                  class="border-t border-black/[0.10] pt-6 dark:border-white/[0.10]"
+                >
                   <div
                     class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
                   >
                     <div class="min-w-0">
-                      <p class="text-xs font-medium text-gray-500 dark:text-dark-400">{{
-                        t('payment.confirmSubscription')
-                      }}</p>
+                      <p
+                        class="text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300"
+                        >{{ t('payment.confirmSubscription') }}</p
+                      >
                       <h2
-                        class="mt-1 break-words text-2xl font-semibold leading-tight text-gray-900 dark:text-white"
+                        class="mt-1 break-words text-2xl font-medium leading-tight tracking-[-0.02em] text-gray-950 dark:text-white"
                         >{{ selectedPlan.name }}</h2
                       >
                       <p
@@ -183,7 +244,7 @@
                       class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 sm:max-w-xs sm:shrink-0 sm:justify-end sm:text-right"
                     >
                       <span
-                        class="min-w-0 break-words text-3xl font-semibold leading-tight tracking-tight tabular-nums text-gray-900 dark:text-white"
+                        class="min-w-0 break-words font-serif text-4xl font-light leading-tight tracking-[-0.03em] tabular-nums text-gray-950 dark:text-white"
                       >
                         {{ formatSelectedSubscriptionPaymentAmount(selectedPlan.price) }}
                       </span>
@@ -199,7 +260,7 @@
                     </div>
                   </div>
                   <dl
-                    class="mt-4 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-gray-100 pt-3 dark:border-dark-700"
+                    class="mt-5 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-t border-black/[0.08] pt-4 dark:border-white/[0.08]"
                   >
                     <div
                       v-if="hasPlanQuota(selectedPlan.daily_limit_usd)"
@@ -255,27 +316,57 @@
                   </dl>
                 </section>
 
-                <!-- Recharge amount selection. -->
-                <section v-else class="card p-4 sm:p-6">
-                  <h2 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">{{
-                    t('payment.amountLabel')
-                  }}</h2>
+                <!-- Monumental serif amount workbench with live architectural credit echo stamp. -->
+                <section
+                  v-else
+                  class="purchase-stage-enter min-w-0 pt-1"
+                  style="--stage-delay: 55ms"
+                >
                   <AmountInput
                     v-model="amount"
-                    :amounts="[10, 20, 50, 100, 200, 500, 1000, 2000, 5000]"
+                    :amounts="[...RECHARGE_PRESET_AMOUNTS]"
                     :min="globalMinAmount"
                     :max="globalMaxAmount"
                     :currency="selectedCurrency"
-                  />
-                  <p v-if="amountError" class="mt-2 text-xs text-amber-600 dark:text-amber-300">{{
-                    amountError
-                  }}</p>
+                    :label="t('payment.amountLabel')"
+                  >
+                    <template #echo>
+                      <div
+                        v-if="showRechargeRate && creditedAmount > 0"
+                        class="shrink-0 border-l border-t border-emerald-700/25 pl-3.5 pt-1.5 text-left dark:border-emerald-400/25"
+                      >
+                        <span
+                          class="block text-xs tracking-[0.02em] text-gray-500 dark:text-dark-400"
+                        >
+                          {{ t('payment.creditedBalance') }}
+                        </span>
+                        <span
+                          class="mt-0.5 block font-serif text-2xl font-light leading-none tracking-[-0.025em] tabular-nums text-emerald-700 dark:text-emerald-400 sm:text-3xl"
+                        >
+                          +{{ formatBalanceAmount(displayedCreditedAmount, { fractionDigits: 2 }) }}
+                        </span>
+                      </div>
+                    </template>
+                  </AmountInput>
+                  <p v-if="amountError" class="mt-2 text-xs text-amber-600 dark:text-amber-300">
+                    {{ amountError }}
+                  </p>
                 </section>
 
-                <section v-if="enabledMethods.length >= 1" class="card mt-4 p-4 sm:p-6">
-                  <h2 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">{{
-                    t('payment.paymentMethod')
-                  }}</h2>
+                <section
+                  v-if="enabledMethods.length >= 1"
+                  class="purchase-stage-enter mt-7 min-w-0 border-t border-black/[0.09] pt-6 xl:mt-0 xl:border-l xl:border-t-0 xl:pl-8 xl:pt-1 dark:border-white/[0.09] xl:dark:border-white/[0.10]"
+                  style="--stage-delay: 110ms"
+                >
+                  <h2
+                    class="mb-4 inline-flex items-center gap-2.5 text-[13px] font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
+                  >
+                    <span
+                      aria-hidden="true"
+                      class="h-[1.5px] w-3.5 bg-primary-600 dark:bg-primary-400"
+                    />
+                    <span>{{ t('payment.paymentMethod') }}</span>
+                  </h2>
                   <PaymentMethodSelector
                     :methods="checkoutMethodOptions"
                     :selected="selectedMethod"
@@ -290,13 +381,13 @@
                   </p>
                   <p
                     v-if="selectedMethod === 'starpay'"
-                    class="mt-4 rounded-control border border-gray-200 bg-gray-50 p-4 text-sm leading-6 text-gray-500 dark:border-dark-600 dark:bg-dark-950 dark:text-dark-300"
+                    class="mt-4 rounded-control border border-black/[0.07] bg-white/40 p-4 text-sm leading-6 text-gray-600 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-dark-300"
                   >
                     {{ t('payment.starpay.hint') }}
                   </p>
                   <div
                     v-if="isEPUSDTSelected"
-                    class="mt-4 rounded-control border border-gray-200 bg-gray-50 p-4 dark:border-dark-600 dark:bg-dark-950"
+                    class="mt-4 rounded-control border border-black/[0.07] bg-white/40 p-4 dark:border-white/[0.08] dark:bg-white/[0.03]"
                   >
                     <div class="flex items-center gap-2">
                       <Icon
@@ -315,12 +406,13 @@
                   </div>
                 </section>
 
-                <!-- Include the card's top margin in the collapse so the gap closes with the form. -->
-                <Collapse :open="isStripeSelected" unmount-on-hide>
-                  <section class="card mt-4 p-4 sm:p-6">
-                    <h2 class="mb-4 text-base font-semibold text-gray-900 dark:text-white">{{
-                      t('payment.billing.title')
-                    }}</h2>
+                <!-- Include the divider margin in the collapse so vertical rhythm closes cleanly with the form. -->
+                <Collapse :open="isStripeSelected" unmount-on-hide class="min-w-0 xl:col-span-2">
+                  <section class="mt-9 border-t border-black/[0.09] pt-7 dark:border-white/[0.09]">
+                    <h2
+                      class="mb-4 text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300"
+                      >{{ t('payment.billing.title') }}</h2
+                    >
                     <div class="grid gap-4 sm:grid-cols-2">
                       <label class="block">
                         <span class="input-label">{{ t('payment.billing.name') }}</span>
@@ -341,7 +433,7 @@
                       </label>
                     </div>
                     <Disclosure
-                      class="mt-4 border-t border-gray-100 pt-2 dark:border-dark-700"
+                      class="mt-4 border-t border-black/[0.08] pt-2 dark:border-white/[0.08]"
                       summary-class="flex min-h-9 w-full items-center gap-2 rounded-control text-left text-sm font-medium text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white"
                     >
                       <template #summary>{{ t('payment.billing.optionalAddress') }}</template>
@@ -393,83 +485,255 @@
                 </Collapse>
               </div>
 
-              <!-- The sticky offset includes the header height and page padding so the checkout summary stays below the navigation. -->
-              <aside class="min-w-0 space-y-4 xl:sticky xl:top-[calc(var(--header-h)+1.5rem)]">
-                <section data-testid="checkout-summary" class="card p-4 sm:p-6">
-                  <h2 class="text-base font-semibold text-gray-900 dark:text-white">{{
-                    t('payment.orderSummary')
-                  }}</h2>
-                  <div class="mt-3 text-sm">
-                    <dl class="flex justify-between gap-4">
-                      <dt class="text-gray-500 dark:text-dark-400">{{ checkoutBaseLabel }}</dt>
-                      <dd class="tabular-nums text-gray-900 dark:text-dark-100">
-                        <span v-if="isRechargeAmountAnimating" class="sr-only">{{
-                          checkoutBaseText
-                        }}</span>
-                        <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
-                          isRechargeAmountAnimating
-                            ? formatSelectedPaymentAmount(animatedRechargeAmount)
-                            : checkoutBaseText
-                        }}</span>
-                      </dd>
-                    </dl>
-                    <!-- Each fee row collapses with its spacing, so the total follows the visible breakdown. -->
-                    <Collapse
-                      v-for="fee in checkoutFeeRows"
-                      :key="fee.key"
-                      :open="fee.amount > 0"
-                      unmount-on-hide
+              <!-- The sticky offset keeps the two-tone obsidian checkout pass anchored beside the workbench. -->
+              <aside
+                class="purchase-stage-enter min-w-0 space-y-4 md:sticky md:top-[calc(var(--header-h)+1.5rem)]"
+                style="--stage-delay: 165ms"
+              >
+                <section data-testid="checkout-summary" class="purchase-monolith">
+                  <!-- Upper dark obsidian monolith body carrying etched contour filigree, pointer spotlight, and CTA. -->
+                  <div
+                    ref="monolithBodyRef"
+                    class="purchase-monolith-body card-hover relative overflow-hidden p-6 sm:p-7"
+                    :style="monolithSpotlightStyle"
+                    @pointermove="onMonolithPointerMove"
+                    @pointerleave="resetMonolithSpotlight"
+                  >
+                    <!-- Interactive museum spotlight responds to pointer travel across the matte obsidian lacquer. -->
+                    <div
+                      aria-hidden="true"
+                      class="purchase-monolith-spotlight pointer-events-none absolute inset-0"
+                    />
+                    <!-- Etched topographic guilloche watermark echoes the ambient page contour lines. -->
+                    <svg
+                      viewBox="0 0 220 180"
+                      class="pointer-events-none absolute -right-8 -top-6 h-44 w-52 text-current opacity-[0.075]"
+                      aria-hidden="true"
                     >
-                      <dl class="flex justify-between gap-4 pt-2">
-                        <dt class="text-gray-500 dark:text-dark-400">{{ fee.label }}</dt>
-                        <dd class="tabular-nums text-gray-900 dark:text-dark-100">
-                          <span v-if="fee.displayAmount !== fee.amount" class="sr-only">{{
-                            formatSelectedPaymentAmount(fee.amount)
+                      <circle
+                        cx="162"
+                        cy="36"
+                        r="34"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="0.9"
+                      />
+                      <circle
+                        cx="162"
+                        cy="36"
+                        r="56"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-dasharray="2 5"
+                        stroke-width="0.85"
+                      />
+                      <circle
+                        cx="162"
+                        cy="36"
+                        r="82"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="0.8"
+                      />
+                      <circle
+                        cx="162"
+                        cy="36"
+                        r="110"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-dasharray="1.5 6"
+                        stroke-width="0.75"
+                      />
+                      <path
+                        d="M 162 -14 L 162 150 M 44 36 L 220 36"
+                        stroke="currentColor"
+                        stroke-opacity="0.45"
+                        stroke-width="0.65"
+                      />
+                    </svg>
+
+                    <div
+                      class="relative flex items-baseline justify-between gap-3 border-b border-white/[0.12] pb-3.5"
+                    >
+                      <h2 class="text-[13px] font-medium tracking-[0.03em] opacity-80">
+                        {{ t('payment.orderSummary') }}
+                      </h2>
+                      <span
+                        v-if="selectedMethodDisplayLabel"
+                        class="truncate font-serif text-xs tracking-[0.02em] opacity-70"
+                      >
+                        {{ selectedMethodDisplayLabel }}
+                      </span>
+                    </div>
+
+                    <div class="relative mt-4 text-sm">
+                      <dl class="flex justify-between gap-4">
+                        <dt class="opacity-70">{{ checkoutBaseLabel }}</dt>
+                        <dd class="tabular-nums">
+                          <span v-if="isRechargeAmountAnimating" class="sr-only">{{
+                            checkoutBaseText
                           }}</span>
-                          <span :aria-hidden="fee.displayAmount !== fee.amount || undefined">{{
-                            formatSelectedPaymentAmount(fee.displayAmount)
+                          <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
+                            isRechargeAmountAnimating
+                              ? formatSelectedPaymentAmount(animatedRechargeAmount)
+                              : checkoutBaseText
                           }}</span>
                         </dd>
                       </dl>
-                    </Collapse>
-                    <dl class="mt-2 space-y-2">
-                      <div
-                        class="flex items-baseline justify-between gap-4 border-t border-gray-100 pt-3 dark:border-dark-700"
+                      <!-- Each fee row collapses with its spacing, so the total follows the visible breakdown. -->
+                      <Collapse
+                        v-for="fee in checkoutFeeRows"
+                        :key="fee.key"
+                        :open="fee.amount > 0"
+                        unmount-on-hide
                       >
-                        <dt class="font-medium text-gray-900 dark:text-white">{{
-                          t('payment.actualPay')
-                        }}</dt>
-                        <dd
-                          class="min-w-0 break-words text-right text-2xl font-semibold tabular-nums text-gray-900 dark:text-white"
+                        <dl class="flex justify-between gap-4 pt-2">
+                          <dt class="opacity-70">{{ fee.label }}</dt>
+                          <dd class="tabular-nums">
+                            <span v-if="fee.displayAmount !== fee.amount" class="sr-only">{{
+                              formatSelectedPaymentAmount(fee.amount)
+                            }}</span>
+                            <span :aria-hidden="fee.displayAmount !== fee.amount || undefined">{{
+                              formatSelectedPaymentAmount(fee.displayAmount)
+                            }}</span>
+                          </dd>
+                        </dl>
+                      </Collapse>
+                      <dl class="mt-4 space-y-3">
+                        <div
+                          class="flex items-baseline justify-between gap-4 border-t border-dashed border-white/[0.18] pt-4"
                         >
-                          <span v-if="isRechargeAmountAnimating" class="sr-only">{{
-                            formatSelectedPaymentAmount(checkoutTotalAmount)
-                          }}</span>
-                          <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
-                            isSubscriptionCheckout && subscriptionCurrencyUnavailable
-                              ? '—'
-                              : formatSelectedPaymentAmount(displayedCheckoutFeeBreakdown.payAmount)
-                          }}</span>
-                        </dd>
-                      </div>
-                      <div v-if="showRechargeRate" class="flex justify-between gap-4">
-                        <dt class="text-gray-500 dark:text-dark-400">{{
-                          t('payment.creditedBalance')
-                        }}</dt>
-                        <dd class="font-medium tabular-nums text-gray-900 dark:text-dark-100">
-                          <span v-if="isRechargeAmountAnimating" class="sr-only">{{
-                            formatBalanceAmount(creditedAmount, { fractionDigits: 2 })
-                          }}</span>
-                          <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
-                            formatBalanceAmount(displayedCreditedAmount, { fractionDigits: 2 })
-                          }}</span>
-                        </dd>
-                      </div>
-                    </dl>
+                          <dt class="font-medium opacity-90">{{ t('payment.actualPay') }}</dt>
+                          <dd
+                            class="min-w-0 break-words text-right font-serif text-5xl font-light leading-none tracking-[-0.03em] tabular-nums"
+                          >
+                            <span v-if="isRechargeAmountAnimating" class="sr-only">{{
+                              formatSelectedPaymentAmount(checkoutTotalAmount)
+                            }}</span>
+                            <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
+                              isSubscriptionCheckout && subscriptionCurrencyUnavailable
+                                ? '—'
+                                : formatSelectedPaymentAmount(
+                                    displayedCheckoutFeeBreakdown.payAmount,
+                                  )
+                            }}</span>
+                          </dd>
+                        </div>
+                        <div v-if="showRechargeRate" class="flex justify-between gap-4">
+                          <dt class="opacity-70">{{ t('payment.creditedBalance') }}</dt>
+                          <dd class="font-medium tabular-nums">
+                            <span v-if="isRechargeAmountAnimating" class="sr-only">{{
+                              formatBalanceAmount(creditedAmount, { fractionDigits: 2 })
+                            }}</span>
+                            <span :aria-hidden="isRechargeAmountAnimating || undefined">{{
+                              formatBalanceAmount(displayedCreditedAmount, { fractionDigits: 2 })
+                            }}</span>
+                          </dd>
+                        </div>
+                        <div
+                          v-if="!isSubscriptionCheckout && authStore.user"
+                          class="space-y-2 border-t border-white/[0.10] pt-3 text-xs"
+                        >
+                          <div class="flex items-baseline justify-between gap-4">
+                            <dt class="opacity-65">{{ t('redeem.currentBalance') }}</dt>
+                            <dd class="tabular-nums">
+                              <span class="opacity-75">{{
+                                formatBalanceAmount(currentUserBalance, { fractionDigits: 2 })
+                              }}</span>
+                              <template v-if="creditedAmount > 0">
+                                <span class="mx-1 opacity-55" aria-hidden="true">→</span>
+                                <span class="font-medium text-emerald-300">{{
+                                  formatBalanceAmount(
+                                    currentUserBalance + displayedCreditedAmount,
+                                    {
+                                      fractionDigits: 2,
+                                    },
+                                  )
+                                }}</span>
+                              </template>
+                            </dd>
+                          </div>
+                          <!-- Two-segment luminous vault bar visualizes existing balance versus incoming credit. -->
+                          <div
+                            v-if="creditedAmount > 0"
+                            aria-hidden="true"
+                            class="flex h-1 w-full overflow-hidden rounded-full bg-white/[0.10]"
+                          >
+                            <span
+                              class="h-full bg-white/45 transition-[width] duration-normal"
+                              :style="{ width: `${vaultBaseSharePercent}%` }"
+                            />
+                            <span class="h-full flex-1 bg-emerald-400/85" />
+                          </div>
+                        </div>
+                      </dl>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn btn-primary purchase-monolith-cta group relative mt-6 min-h-12 w-full rounded-full transition-[background-color,color,transform,box-shadow] duration-fast active:scale-[0.985]"
+                      :disabled="!checkoutCanSubmit || submitting"
+                      @click="handleCheckoutSubmit"
+                    >
+                      <template v-if="submitting">
+                        <Icon
+                          name="loader"
+                          size="sm"
+                          :animate-on-hover="false"
+                          class="animate-spin"
+                        />
+                        {{ t('common.processing') }}
+                      </template>
+                      <template v-else>
+                        <Icon
+                          v-if="selectedMethod === 'epusdt' || selectedMethod === 'nowpayments'"
+                          name="recharge"
+                          size="sm"
+                          class="shrink-0 opacity-90"
+                          :animate-on-hover="false"
+                        />
+                        <img
+                          v-else-if="selectedMethod"
+                          :src="paymentMethodIconUrl(selectedMethod)"
+                          alt=""
+                          aria-hidden="true"
+                          class="h-4 w-4 shrink-0 rounded-compact bg-white/95 object-contain p-0.5"
+                        />
+                        <span>{{
+                          isEPUSDTSelected ? t('payment.crypto.cashier') : t('payment.createOrder')
+                        }}</span>
+                        <span class="tabular-nums">{{
+                          formatSelectedPaymentAmount(checkoutTotalAmount)
+                        }}</span>
+                        <Icon
+                          name="arrowRight"
+                          size="xs"
+                          class="shrink-0 opacity-75 transition-transform duration-fast group-hover:translate-x-0.5"
+                          :animate-on-hover="false"
+                        />
+                      </template>
+                    </button>
                   </div>
+
+                  <!-- Perforated ticket seam and sunlit washi tear-off stub for rate rules and secondary actions. -->
+                  <div
+                    v-if="showRechargeRate || isEPUSDTSelected || isSubscriptionCheckout"
+                    class="purchase-monolith-seam"
+                    aria-hidden="true"
+                  >
+                    <span
+                      class="block w-full border-t border-dashed border-black/[0.20] dark:border-white/[0.20]"
+                    />
+                  </div>
+
                   <p
                     v-if="showRechargeRate"
-                    class="mt-3 text-xs text-gray-500 dark:text-dark-400"
+                    :class="[
+                      'purchase-monolith-stub px-6 py-4 text-xs text-gray-600 dark:text-dark-300 sm:px-7',
+                      {
+                        'purchase-monolith-stub-last': !isEPUSDTSelected && !isSubscriptionCheckout,
+                      },
+                    ]"
                     data-test="recharge-rate-preview"
                   >
                     <template v-if="hasPersonalRechargeRate">
@@ -512,39 +776,25 @@
                       })
                     }}</template>
                   </p>
-
-                  <div class="mt-6 space-y-2">
+                  <p
+                    v-if="isEPUSDTSelected"
+                    :class="[
+                      'purchase-monolith-stub px-6 pb-4 text-center text-xs leading-6 text-gray-500 dark:text-dark-300 sm:px-7',
+                      showRechargeRate ? 'pt-0' : 'pt-4',
+                      { 'purchase-monolith-stub-last': !isSubscriptionCheckout },
+                    ]"
+                    >{{ t('payment.crypto.cashierNote') }}</p
+                  >
+                  <div
+                    v-if="isSubscriptionCheckout"
+                    :class="[
+                      'purchase-monolith-stub purchase-monolith-stub-last px-6 pb-4 sm:px-7',
+                      showRechargeRate || isEPUSDTSelected ? 'pt-0' : 'pt-4',
+                    ]"
+                  >
                     <button
                       type="button"
-                      :class="['btn min-h-10 w-full', paymentButtonClass]"
-                      :disabled="!checkoutCanSubmit || submitting"
-                      @click="handleCheckoutSubmit"
-                    >
-                      <template v-if="submitting">
-                        <Icon
-                          name="loader"
-                          size="sm"
-                          :animate-on-hover="false"
-                          class="animate-spin"
-                        />
-                        {{ t('common.processing') }}
-                      </template>
-                      <template v-else
-                        >{{
-                          isEPUSDTSelected ? t('payment.crypto.cashier') : t('payment.createOrder')
-                        }}
-                        {{ formatSelectedPaymentAmount(checkoutTotalAmount) }}</template
-                      >
-                    </button>
-                    <p
-                      v-if="isEPUSDTSelected"
-                      class="text-center text-xs leading-6 text-gray-500 dark:text-dark-300"
-                      >{{ t('payment.crypto.cashierNote') }}</p
-                    >
-                    <button
-                      v-if="isSubscriptionCheckout"
-                      type="button"
-                      class="btn btn-secondary w-full"
+                      class="btn btn-secondary w-full rounded-full"
                       @click="selectedPlan = null"
                     >
                       {{ t('common.cancel') }}
@@ -569,11 +819,11 @@
       v-if="
         isEPUSDTSelected && paymentPhase === 'select' && (activeTab === 'recharge' || selectedPlan)
       "
-      class="fixed inset-x-0 bottom-0 z-header flex items-center justify-between gap-4 border-t border-gray-200 bg-white px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-dark-600 dark:bg-dark-900 md:hidden"
+      class="fixed inset-x-0 bottom-0 z-header flex items-center justify-between gap-4 border-t border-black/[0.09] bg-[color:color-mix(in_srgb,var(--tr-color-surface)_94%,transparent)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-xl dark:border-white/[0.10] md:hidden"
     >
       <div>
         <p class="text-xs text-gray-500 dark:text-dark-300">{{ t('payment.actualPay') }}</p>
-        <p class="text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{
+        <p class="font-serif text-xl font-light tabular-nums text-[color:var(--tr-color-text)]">{{
           formatSelectedPaymentAmount(checkoutTotalAmount)
         }}</p>
       </div>
@@ -634,12 +884,11 @@
 
 <script setup lang="ts">
 import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
-import { vSegmented } from '@/directives/segmented'
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import { defineLazyComponent } from '@/components/common/asyncComponent'
 import Collapse from '@/components/common/Collapse.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { I18nT, useI18n } from 'vue-i18n'
 import { calculateRechargeCredit, isValidRechargeCredit } from '@/utils/payment/rechargeCredit'
 import { useRoute } from 'vue-router'
@@ -656,11 +905,7 @@ import LoadErrorState from '@/components/common/LoadErrorState.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import AmountInput from '@/components/payment/AmountInput.vue'
 import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
-import {
-  METHOD_ORDER,
-  isBuiltInAlipayMethod,
-  isBuiltInWxpayMethod,
-} from '@/utils/payment/paymentMethods'
+import { METHOD_ORDER, paymentMethodIconUrl } from '@/utils/payment/paymentMethods'
 import { getVisibleMethods, normalizeVisibleMethod } from '@/utils/payment/paymentFlow'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
 import PaymentHelpNote from '@/components/payment/PaymentHelpNote.vue'
@@ -746,10 +991,64 @@ const directPlanCheckout = computed(
   () => requestedTab.value === 'subscription' && Boolean(route.query.plan || route.query.group),
 )
 const activeTab = ref<'recharge' | 'subscription'>('recharge')
+// RECHARGE_PRESET_AMOUNTS offers denominated quick-select presets that wrap compactly
+// beneath the hero amount input and seed the initial default amount when eligible.
+const RECHARGE_PRESET_AMOUNTS = [10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as const
+
 const amount = ref<number | null>(null)
+const currentUserBalance = computed(() => Number(authStore.user?.balance ?? 0))
 const selectedMethod = ref('')
 const selectedPlan = ref<SubscriptionPlan | null>(null)
 const previewImage = ref('')
+
+// Monolith spotlight state tracks cursor coordinates via requestAnimationFrame for matte lacquer sheen.
+const monolithBodyRef = ref<HTMLElement | null>(null)
+const monolithSpotlight = ref({ x: 82, y: 18, active: false })
+let pendingSpotlightFrame = 0
+let pendingSpotlightPoint = { x: 0, y: 0 }
+
+const monolithSpotlightStyle = computed(() => ({
+  '--spot-x': `${monolithSpotlight.value.x.toFixed(1)}%`,
+  '--spot-y': `${monolithSpotlight.value.y.toFixed(1)}%`,
+  '--spot-opacity': monolithSpotlight.value.active ? '1' : '0',
+}))
+
+/**
+ * onMonolithPointerMove updates the matte obsidian pass spotlight coordinates through
+ * requestAnimationFrame when motion is enabled.
+ */
+function onMonolithPointerMove(event: PointerEvent): void {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return
+  }
+  pendingSpotlightPoint = { x: event.clientX, y: event.clientY }
+  if (pendingSpotlightFrame !== 0) return
+  pendingSpotlightFrame = window.requestAnimationFrame(() => {
+    pendingSpotlightFrame = 0
+    const body = monolithBodyRef.value
+    if (!body) return
+    const rect = body.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const x = Math.max(0, Math.min(100, ((pendingSpotlightPoint.x - rect.left) / rect.width) * 100))
+    const y = Math.max(0, Math.min(100, ((pendingSpotlightPoint.y - rect.top) / rect.height) * 100))
+    monolithSpotlight.value = { x, y, active: true }
+  })
+}
+
+/**
+ * resetMonolithSpotlight fades the pointer spotlight softly back to rest on pointer exit.
+ */
+function resetMonolithSpotlight(): void {
+  if (pendingSpotlightFrame !== 0) {
+    window.cancelAnimationFrame(pendingSpotlightFrame)
+    pendingSpotlightFrame = 0
+  }
+  monolithSpotlight.value = { ...monolithSpotlight.value, active: false }
+}
 // The last generated name lets account refresh update untouched billing data while retaining a
 // name the user entered separately.
 const lastAutoBillingName = ref('')
@@ -1049,7 +1348,8 @@ const methodOptions = computed<PaymentMethodOption[]>(() =>
       fee_rate: ml?.fee_rate ?? 0,
       available:
         ml?.available !== false &&
-        amountFitsMethod(calculateFeeBreakdown(validAmount.value, type).payAmount, type),
+        (validAmount.value <= 0 ||
+          amountFitsMethod(calculateFeeBreakdown(validAmount.value, type).payAmount, type)),
     }
   }),
 )
@@ -1312,16 +1612,19 @@ watch(
 watch(defaultBillingName, fillBillingNameFromUser, { immediate: true })
 watch(registeredEmail, fillBillingEmailFromUser, { immediate: true })
 
-// Payment button class: follows selected payment method color
-const paymentButtonClass = computed(() => {
-  const m = selectedMethod.value
-  if (!m) return 'btn-primary'
-  if (isBuiltInAlipayMethod(m)) return 'btn-alipay'
-  if (isBuiltInWxpayMethod(m)) return 'btn-wxpay'
-  if (m === 'stripe') return 'btn-stripe'
-  if (m === 'airwallex') return 'btn-airwallex'
-  return 'btn-primary'
-})
+/**
+ * defaultRechargeAmount selects a calm recommended preset (preferring 100) within
+ * the configured global range so the checkout receipt opens populated instead of zero.
+ */
+function defaultRechargeAmount(): number | null {
+  const min = globalMinAmount.value
+  const max = globalMaxAmount.value
+  const inRange = (val: number) => (min <= 0 || val >= min) && (max <= 0 || val <= max)
+  if (inRange(100)) return 100
+  const preset = RECHARGE_PRESET_AMOUNTS.find(inRange)
+  if (preset !== undefined) return preset
+  return min > 0 ? min : null
+}
 
 const planValiditySuffix = computed(() => {
   if (!selectedPlan.value) return ''
@@ -1392,6 +1695,13 @@ async function loadCheckout() {
     }
     restorePayment()
     await resumeWechatPaymentFromQuery()
+    if (
+      amount.value === null &&
+      !checkout.value.balance_disabled &&
+      paymentPhase.value === 'select'
+    ) {
+      amount.value = defaultRechargeAmount()
+    }
     if (checkout.value.balance_disabled) {
       activeTab.value = 'subscription'
     }
@@ -1429,7 +1739,29 @@ async function loadCheckout() {
   // store list remains available to the plan cards.
   subscriptionStore.fetchActiveSubscriptions().catch(() => {})
 }
+// selectedMethodDisplayLabel mirrors the docked dial channel name inside the obsidian pass header.
+const selectedMethodDisplayLabel = computed(() => {
+  if (!selectedMethod.value) return ''
+  const custom = checkout.value.methods[selectedMethod.value]?.display_name?.trim()
+  if (custom) return custom
+  return t(`payment.methods.${selectedMethod.value}`, selectedMethod.value)
+})
+
+// vaultBaseSharePercent proportions existing wallet balance against incoming recharge credit.
+const vaultBaseSharePercent = computed(() => {
+  const base = Math.max(0, currentUserBalance.value)
+  const total = base + Math.max(0, displayedCreditedAmount.value)
+  if (total <= 0) return 0
+  return Math.min(92, Math.max(8, Math.round((base / total) * 100)))
+})
+
 onMounted(() => void loadCheckout())
+onBeforeUnmount(() => {
+  if (pendingSpotlightFrame !== 0) {
+    window.cancelAnimationFrame(pendingSpotlightFrame)
+    pendingSpotlightFrame = 0
+  }
+})
 useLocaleRefresh(async () => {
   if (checkoutLoadFailed.value) {
     await loadCheckout()
@@ -1443,6 +1775,24 @@ useLocaleRefresh(async () => {
 </script>
 
 <style scoped>
+/* Staggered architectural entrance lifts each instrument smoothly onto the open parchment canvas. */
+@keyframes purchase-stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.purchase-stage-enter {
+  animation: purchase-stage-rise 460ms var(--motion-spring) both;
+  animation-delay: var(--stage-delay, 0ms);
+}
+
 /* Clip during horizontal page transitions; restore overflow afterward so the sticky summary and overlays can extend normally. */
 .purchase-viewport:has(.purchase-slide-enter-active, .purchase-slide-leave-active) {
   overflow: clip;
@@ -1450,20 +1800,169 @@ useLocaleRefresh(async () => {
 
 .purchase-slide-enter-active,
 .purchase-slide-leave-active {
-  transition: transform var(--motion-layout) var(--motion-ease);
-}
-
-/* The leaving panel overlaps its replacement inside the same viewport, preventing transition height from doubling while both panels exist. */
-.purchase-slide-leave-active {
-  position: absolute;
-  inset: 0 0 auto;
+  transition:
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
 }
 
 .purchase-slide-enter-from {
-  transform: translateX(calc(var(--purchase-direction) * 100%));
+  opacity: 0;
+  transform: translateX(calc(var(--purchase-direction) * 14px));
 }
 
 .purchase-slide-leave-to {
-  transform: translateX(calc(var(--purchase-direction) * -100%));
+  opacity: 0;
+  transform: translateX(calc(var(--purchase-direction) * -14px));
+}
+
+/*
+ * Two-tone obsidian monolith pass: dark palette ink above with a luminous terracotta top
+ * filament, perforated ticket seam, and warm translucent frosted washi tear-off stub below.
+ */
+.purchase-monolith {
+  border-radius: var(--radius-surface);
+  box-shadow: 0 26px 56px -28px rgb(20 20 19 / 0.34);
+}
+
+.purchase-monolith-body {
+  --spot-x: 82%;
+  --spot-y: 18%;
+  --spot-opacity: 0;
+  border-radius: var(--radius-surface) var(--radius-surface) 0 0;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--tr-color-brand) 95%, white 5%) 0%,
+    var(--tr-color-brand) 100%
+  );
+  color: var(--tr-color-brand-contrast);
+  box-shadow: inset 0 1px 0 rgb(var(--color-primary-400) / 0.65);
+}
+
+.purchase-monolith-spotlight {
+  opacity: var(--spot-opacity);
+  transition: opacity var(--motion-normal) var(--motion-ease);
+  background: radial-gradient(
+    340px circle at var(--spot-x) var(--spot-y),
+    rgb(var(--color-primary-400) / 0.2) 0%,
+    rgb(255 255 255 / 0.05) 38%,
+    transparent 72%
+  );
+}
+
+.purchase-monolith-body.card-hover:hover {
+  transform: none;
+  border-top-color: transparent;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--tr-color-brand) 92%, white 8%) 0%,
+    var(--tr-color-brand) 100%
+  );
+  box-shadow: inset 0 1px 0 rgb(var(--color-primary-400) / 0.78);
+}
+
+.purchase-monolith-body:only-child {
+  border-radius: var(--radius-surface);
+}
+
+.dark .purchase-monolith-body,
+.dark .purchase-monolith-body.card-hover:hover {
+  transform: none;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-bottom: 0;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--tr-color-surface) 95%, white 5%) 0%,
+    color-mix(in srgb, var(--page-bg) 96%, black 4%) 100%
+  ) !important;
+  color: var(--tr-color-text);
+  box-shadow: inset 0 1px 0 rgb(var(--color-primary-400) / 0.58) !important;
+}
+
+.dark .purchase-monolith-body:only-child {
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+}
+
+.purchase-monolith-cta {
+  background: var(--tr-color-brand-contrast);
+  color: var(--tr-color-brand);
+  box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.45);
+}
+
+.purchase-monolith-cta:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tr-color-brand-contrast) 88%, var(--tr-color-accent));
+  color: var(--tr-color-brand);
+}
+
+.dark .purchase-monolith-cta {
+  background: var(--tr-color-brand);
+  color: var(--tr-color-brand-contrast);
+}
+
+.dark .purchase-monolith-cta:hover:not(:disabled) {
+  background: var(--tr-color-brand-hover);
+  color: var(--tr-color-brand-contrast);
+}
+
+.purchase-monolith-seam {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 1px;
+  padding-inline: 0.75rem;
+  border-inline: 1px solid var(--tr-color-border);
+  background: color-mix(in srgb, var(--tr-color-surface) 90%, transparent);
+}
+
+.purchase-monolith-seam::before,
+.purchase-monolith-seam::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 9999px;
+  transform: translateY(-50%);
+  background: var(--page-bg);
+  box-shadow: inset 0 0 0 1px rgb(20 20 19 / 0.09);
+}
+
+.purchase-monolith-seam::before {
+  left: -0.375rem;
+}
+
+.purchase-monolith-seam::after {
+  right: -0.375rem;
+}
+
+.dark .purchase-monolith-seam::before,
+.dark .purchase-monolith-seam::after {
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.purchase-monolith-stub {
+  border-inline: 1px solid var(--tr-color-border);
+  background: color-mix(in srgb, var(--tr-color-surface) 90%, transparent);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+
+.purchase-monolith-stub-last {
+  border-bottom: 1px solid var(--tr-color-border);
+  border-radius: 0 0 var(--radius-surface) var(--radius-surface);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .purchase-stage-enter {
+    animation: none;
+  }
+
+  .purchase-monolith-spotlight {
+    display: none;
+  }
+
+  .purchase-slide-enter-active,
+  .purchase-slide-leave-active {
+    transition: none;
+  }
 }
 </style>

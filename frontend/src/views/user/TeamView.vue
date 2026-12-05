@@ -1,11 +1,11 @@
 <template>
   <AppLayout :hide-page-heading="loading || !!teamContext">
     <div class="space-y-4">
-      <div v-if="transferToken" class="border-b border-gray-200 pb-6 dark:border-dark-700">
+      <section v-if="transferToken" class="glass-card p-5 sm:p-6">
         <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
           {{ t('team.transferActionTitle') }}
         </h2>
-        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        <p class="mt-1 text-sm text-gray-600 dark:text-dark-300">
           {{ t('team.transferActionDescription') }}
         </p>
         <div class="mt-4 flex flex-wrap gap-3">
@@ -26,7 +26,7 @@
             {{ t('team.decline') }}
           </button>
         </div>
-      </div>
+      </section>
 
       <div
         v-if="loading"
@@ -89,23 +89,31 @@
         @retry="loadInitialTeam"
       />
 
-      <div v-else-if="!teamContext" class="mx-auto max-w-xl py-10">
-        <div class="mb-8 text-center">
-          <div
-            class="mx-auto flex h-14 w-14 items-center justify-center rounded-control bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400"
+      <section
+        v-else-if="!teamContext"
+        class="grid items-start gap-8 py-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] lg:items-center lg:gap-14 lg:py-10"
+      >
+        <header class="max-w-xl">
+          <span
+            class="inline-flex h-12 w-12 items-center justify-center rounded-surface border border-white/80 bg-white/75 text-primary-600 shadow-sm backdrop-blur-md dark:border-white/[0.12] dark:bg-white/[0.08] dark:text-primary-400"
           >
-            <Icon name="users" size="xl" />
-          </div>
+            <Icon name="users" size="lg" />
+          </span>
           <h1 class="mt-5 page-title">{{ t('team.createTitle') }}</h1>
-          <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          <p class="mt-2.5 text-sm leading-relaxed text-gray-600 dark:text-dark-300">
             {{ t('team.createDescription') }}
           </p>
           <button class="btn btn-secondary mt-5" type="button" @click="startTeamGuide">
             <Icon name="questionCircle" size="sm" />
             {{ t('team.guideButton') }}
           </button>
-        </div>
-        <form class="space-y-4" data-tour="team-create-form" @submit.prevent="createTeam">
+        </header>
+
+        <form
+          class="glass-card space-y-5 p-6 sm:p-7"
+          data-tour="team-create-form"
+          @submit.prevent="createTeam"
+        >
           <div>
             <label class="input-label">{{ t('team.name') }}</label>
             <input v-model.trim="createName" class="input" maxlength="100" required />
@@ -115,63 +123,61 @@
             {{ t('team.create') }}
           </button>
         </form>
-      </div>
+      </section>
 
       <template v-else>
-        <div class="space-y-2">
-          <header class="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div class="flex flex-wrap items-center gap-3">
-                <h1 class="page-title">{{ teamContext.team.name }}</h1>
-                <span
-                  class="badge"
-                  :class="teamContext.team.status === 'active' ? 'badge-success' : 'badge-danger'"
-                >
-                  {{
-                    teamContext.team.status === 'active'
-                      ? t('team.statusActive')
-                      : t('team.statusSuspended')
-                  }}
-                </span>
-              </div>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ isOwner ? t('team.owner') : t('team.member') }} ·
-                {{ t('team.memberCount', { count: teamContext.team.member_count + 1 }) }}
-              </p>
+        <header class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-3">
+              <h1 class="page-title">{{ teamContext.team.name }}</h1>
+              <span
+                class="badge"
+                :class="teamContext.team.status === 'active' ? 'badge-success' : 'badge-danger'"
+              >
+                {{
+                  teamContext.team.status === 'active'
+                    ? t('team.statusActive')
+                    : t('team.statusSuspended')
+                }}
+              </span>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button class="btn btn-secondary" type="button" @click="startTeamGuide">
-                <Icon name="questionCircle" size="sm" />
-                {{ t('team.guideButton') }}
-              </button>
-              <button class="btn btn-secondary" :disabled="refreshing" @click="refreshAll">
-                <Icon name="refresh" size="sm" />
-                {{ t('common.refresh') }}
-              </button>
-            </div>
-          </header>
-
-          <nav
-            class="flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-dark-700"
-            aria-label="Team sections"
-          >
-            <button
-              v-for="tab in visibleTabs"
-              :key="tab.value"
-              type="button"
-              class="inline-flex h-9 shrink-0 items-center border-b-2 px-4 py-1.5 text-sm font-medium transition-colors"
-              :class="
-                activeTab === tab.value
-                  ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-                  : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'
-              "
-              :data-tour="tab.value === 'settings' ? 'team-settings-tab' : undefined"
-              @click="activeTab = tab.value"
-            >
-              {{ tab.label }}
+            <p class="mt-1 text-sm text-gray-600 dark:text-dark-300">
+              {{ isOwner ? t('team.owner') : t('team.member') }} ·
+              {{ t('team.memberCount', { count: teamContext.team.member_count + 1 }) }}
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button class="btn btn-secondary" type="button" @click="startTeamGuide">
+              <Icon name="questionCircle" size="sm" />
+              {{ t('team.guideButton') }}
             </button>
-          </nav>
-        </div>
+            <button class="btn btn-secondary" :disabled="refreshing" @click="refreshAll">
+              <Icon name="refresh" size="sm" />
+              {{ t('common.refresh') }}
+            </button>
+          </div>
+        </header>
+
+        <nav
+          class="flex gap-1 overflow-x-auto border-b border-black/[0.06] dark:border-white/[0.08]"
+          aria-label="Team sections"
+        >
+          <button
+            v-for="tab in visibleTabs"
+            :key="tab.value"
+            type="button"
+            class="inline-flex h-9 shrink-0 cursor-pointer items-center border-b-2 px-4 py-1.5 text-sm font-medium transition-colors duration-fast"
+            :class="
+              activeTab === tab.value
+                ? 'border-primary-500 text-primary-600 dark:text-primary-400'
+                : 'border-transparent text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white'
+            "
+            :data-tour="tab.value === 'settings' ? 'team-settings-tab' : undefined"
+            @click="activeTab = tab.value"
+          >
+            {{ tab.label }}
+          </button>
+        </nav>
 
         <section v-if="activeTab === 'overview'" v-content-reveal class="space-y-4">
           <div v-if="!isOwner" class="card p-6" data-tour="team-limit-progress">

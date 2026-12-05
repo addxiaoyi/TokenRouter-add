@@ -3,12 +3,19 @@
     class="sidebar"
     :class="[
       sidebarCollapsed ? 'w-[var(--sidebar-w-collapsed)]' : 'w-[var(--sidebar-w)]',
-      { '-translate-x-full lg:translate-x-0': !mobileOpen },
+      {
+        'sidebar-hover-expanded': isHoverOverlay,
+        '-translate-x-full lg:translate-x-0': !mobileOpen,
+      },
     ]"
+    @pointerenter="handleSidebarPointerEnter"
+    @pointerleave="handleSidebarPointerLeave"
+    @focusin="handleSidebarFocusIn"
+    @focusout="handleSidebarFocusOut"
   >
-    <!-- Full-height sidebar top header: frosted brand identity and rail collapse toggle. -->
-    <div
-      class="flex h-[var(--header-h)] shrink-0 items-center border-b border-black/[0.07] px-2.5 dark:border-white/[0.08]"
+    <!-- Borderless sidebar top header: brand identity and rail collapse toggle. -->
+    <header
+      class="flex h-[var(--header-h)] shrink-0 items-center px-3"
       :class="sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'"
     >
       <router-link
@@ -40,9 +47,9 @@
         type="button"
         class="group/collapse hidden shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 lg:inline-flex dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
         :class="sidebarCollapsed ? 'relative h-8 w-8' : 'h-7 w-7'"
-        :title="sidebarCollapsed ? t('common.expand') : t('common.collapse')"
-        :aria-label="sidebarCollapsed ? t('common.expand') : t('common.collapse')"
-        @click="appStore.toggleSidebar()"
+        :title="sidebarPinnedCollapsed ? t('common.expand') : t('common.collapse')"
+        :aria-label="sidebarPinnedCollapsed ? t('common.expand') : t('common.collapse')"
+        @click="handleCollapseToggle"
       >
         <template v-if="sidebarCollapsed">
           <span
@@ -60,7 +67,7 @@
             class="absolute opacity-0 transition-opacity duration-fast group-hover/collapse:opacity-100 group-focus-visible/collapse:opacity-100"
           />
         </template>
-        <Icon v-else name="chevronLeft" size="sm" />
+        <Icon v-else :name="sidebarPinnedCollapsed ? 'chevronRight' : 'chevronLeft'" size="sm" />
       </button>
 
       <button
@@ -71,7 +78,7 @@
       >
         <Icon name="x" size="sm" />
       </button>
-    </div>
+    </header>
 
     <!-- Scrollable Navigation -->
     <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
@@ -279,55 +286,51 @@
       </template>
     </nav>
 
-    <!-- Pinned bottom account footer: avatar, balance, theme toggle, and upward account menu. -->
-    <div
+    <!-- Borderless bottom account footer: avatar, balance, theme toggle, and upward account menu. -->
+    <footer
       v-if="user"
       ref="accountMenuRef"
-      class="relative shrink-0 border-t border-black/[0.07] bg-black/[0.02] p-2 dark:border-white/[0.08] dark:bg-white/[0.02]"
+      class="relative flex shrink-0 items-center gap-1.5 px-2.5 pb-3 pt-2"
+      :class="sidebarCollapsed ? 'flex-col justify-center' : 'justify-between'"
     >
-      <div
-        class="flex items-center gap-1.5"
-        :class="sidebarCollapsed ? 'flex-col justify-center' : 'justify-between'"
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-black/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:hover:bg-white/[0.06]"
+        :class="sidebarCollapsed ? 'justify-center px-0' : ''"
+        :title="sidebarCollapsed ? `${displayName} · ${formattedBalance}` : undefined"
+        :aria-expanded="accountMenuOpen"
+        :aria-label="t('common.userMenu')"
+        @click="accountMenuOpen = !accountMenuOpen"
       >
-        <button
-          type="button"
-          class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-control px-2 py-1.5 text-left transition-colors duration-fast hover:bg-black/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:hover:bg-white/[0.06]"
-          :class="sidebarCollapsed ? 'justify-center px-0' : ''"
-          :title="sidebarCollapsed ? `${displayName} · ${formattedBalance}` : undefined"
-          :aria-expanded="accountMenuOpen"
-          :aria-label="t('common.userMenu')"
-          @click="accountMenuOpen = !accountMenuOpen"
-        >
-          <UserAvatar
-            :avatar-url="avatarUrl"
-            :user-id="user.id"
-            :alt="displayName"
-            size-class="h-7 w-7 shrink-0"
-          />
-          <span v-if="!sidebarCollapsed" class="min-w-0 flex-1">
-            <span
-              class="block truncate text-xs font-medium leading-tight text-gray-950 dark:text-white"
-            >
-              {{ displayName }}
-            </span>
-            <span
-              class="mt-0.5 block truncate font-mono text-xs tabular-nums text-gray-600 dark:text-dark-300"
-            >
-              {{ formattedBalance }}
-            </span>
+        <UserAvatar
+          :avatar-url="avatarUrl"
+          :user-id="user.id"
+          :alt="displayName"
+          size-class="h-7 w-7 shrink-0"
+        />
+        <span v-if="!sidebarCollapsed" class="min-w-0 flex-1">
+          <span
+            class="block truncate text-xs font-medium leading-tight text-gray-950 dark:text-white"
+          >
+            {{ displayName }}
           </span>
-        </button>
+          <span
+            class="mt-0.5 block truncate font-mono text-xs tabular-nums text-gray-600 dark:text-dark-300"
+          >
+            {{ formattedBalance }}
+          </span>
+        </span>
+      </button>
 
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-600 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-dark-300 dark:hover:bg-white/[0.07] dark:hover:text-white"
-          :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
-          :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
-          @click="toggleTheme"
-        >
-          <Icon :name="isDark ? 'sun' : 'moon'" size="sm" />
-        </button>
-      </div>
+      <button
+        type="button"
+        class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-600 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:text-dark-300 dark:hover:bg-white/[0.07] dark:hover:text-white"
+        :aria-label="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+        :title="isDark ? t('nav.lightMode') : t('nav.darkMode')"
+        @click="toggleTheme"
+      >
+        <Icon :name="isDark ? 'sun' : 'moon'" size="sm" />
+      </button>
 
       <MotionTransition name="dropdown-fade">
         <div
@@ -406,7 +409,7 @@
           </div>
         </div>
       </MotionTransition>
-    </div>
+    </footer>
   </aside>
 
   <!-- Full-height Mobile Overlay -->
@@ -451,7 +454,77 @@ const { accountNavItems, adminNavItems } = useNavigationItems()
 const { formatBalanceAmount, balanceUnitSymbol } = useBalanceDisplay()
 const { isDark, themePalette, setThemePalette, toggleTheme } = useTheme()
 
-const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
+const sidebarPinnedCollapsed = computed(() => appStore.sidebarCollapsed)
+// hoverExpanded floats the collapsed desktop ghost rail open while a mouse pointer rests
+// inside the sidebar or keyboard focus sits within it, so users can browse destinations
+// without reflowing page content.
+const hoverExpanded = ref(false)
+const sidebarCollapsed = computed(
+  () => sidebarPinnedCollapsed.value && !hoverExpanded.value && !accountMenuOpen.value,
+)
+const isHoverOverlay = computed(
+  () => sidebarPinnedCollapsed.value && (hoverExpanded.value || accountMenuOpen.value),
+)
+
+// isKeyboardFocused reports whether the element received focus through keyboard-style
+// navigation. Mouse clicks and touch taps also focus links and buttons, but they should
+// not hold the overlay open; environments without :focus-visible support count as false.
+function isKeyboardFocused(element: Element | null): boolean {
+  if (!element) return false
+  try {
+    return element.matches(':focus-visible')
+  } catch {
+    return false
+  }
+}
+
+// mouseInside records whether a mouse pointer currently rests over the rail, so route
+// changes and focus exits do not retract an overlay the user is still hovering.
+let mouseInside = false
+
+// handleSidebarPointerEnter expands the collapsed rail for mouse pointers only; touch and
+// pen taps would otherwise leave the overlay stuck open because no matching leave fires.
+const handleSidebarPointerEnter = (event: PointerEvent) => {
+  if (event.pointerType !== 'mouse') return
+  mouseInside = true
+  if (sidebarPinnedCollapsed.value) hoverExpanded.value = true
+}
+
+// handleSidebarPointerLeave retracts the overlay when the mouse exits, unless keyboard
+// focus is still inside the sidebar and keeps it intentionally open.
+const handleSidebarPointerLeave = (event: PointerEvent) => {
+  if (event.pointerType !== 'mouse') return
+  mouseInside = false
+  const sidebar = event.currentTarget as HTMLElement | null
+  const active = document.activeElement
+  if (sidebar?.contains(active) && isKeyboardFocused(active)) return
+  hoverExpanded.value = false
+}
+
+// handleSidebarFocusIn gives keyboard users the same expanded labels that mouse hover
+// reveals when tabbing into the collapsed rail; click or tap focus is ignored.
+const handleSidebarFocusIn = (event: FocusEvent) => {
+  if (!sidebarPinnedCollapsed.value) return
+  if (isKeyboardFocused(event.target as Element | null)) hoverExpanded.value = true
+}
+
+// handleSidebarFocusOut retracts the overlay only when focus leaves the sidebar entirely
+// and no mouse is hovering it; moves between links inside the rail report a related
+// target within the aside.
+const handleSidebarFocusOut = (event: FocusEvent) => {
+  const sidebar = event.currentTarget as HTMLElement | null
+  const nextTarget = event.relatedTarget as Node | null
+  if (sidebar && nextTarget && sidebar.contains(nextTarget)) return
+  if (mouseInside) return
+  hoverExpanded.value = false
+}
+
+// handleCollapseToggle flips the pinned rail state and clears any hover or focus overlay
+// first, so each press visibly changes the rail instead of leaving it overlaid open.
+const handleCollapseToggle = () => {
+  hoverExpanded.value = false
+  appStore.toggleSidebar()
+}
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
 const user = computed(() => authStore.user)
@@ -484,9 +557,9 @@ const formattedBalance = computed(() => {
 })
 
 const paletteOptions: Array<{ id: ThemePalette; label: string; swatch: string }> = [
-  { id: 'terracotta', label: '暖玉', swatch: '#C46D45' },
-  { id: 'pearl', label: '珍珠', swatch: '#52525B' },
-  { id: 'indigo', label: '雾靛', swatch: '#5B6CF9' },
+  { id: 'terracotta', label: '暖玉', swatch: '#C96442' },
+  { id: 'pearl', label: '珍珠', swatch: '#27272A' },
+  { id: 'indigo', label: '雾靛', swatch: '#5E6AD2' },
 ]
 
 // Semantic Codex section buckets keep the 20+ admin entries scannable without dropping any route.
@@ -543,6 +616,9 @@ watch(
   () => {
     if (mobileOpen.value) appStore.setMobileOpen(false)
     accountMenuOpen.value = false
+    // Navigation retracts a keyboard overlay because clicked links keep focus; a mouse
+    // still resting on the rail keeps its hover overlay until the pointer leaves.
+    if (!mouseInside) hoverExpanded.value = false
   },
 )
 
@@ -602,7 +678,8 @@ function toggleGroup(item: NavItem) {
 }
 
 // handleGroupClick expands a collapsed rail before opening the requested group so
-// clicking a parent item from icon-only mode reveals its child routes immediately.
+// tapping a parent item from icon-only mode (touch, where no hover overlay opens)
+// reveals its child routes immediately.
 function handleGroupClick(item: NavItem) {
   if (sidebarCollapsed.value) {
     appStore.toggleSidebar()
@@ -612,11 +689,14 @@ function handleGroupClick(item: NavItem) {
   toggleGroup(item)
 }
 
-// handleDocumentKeydown closes the footer account menu when the user presses Escape.
+// handleDocumentKeydown closes the footer account menu and retracts the hover or focus
+// overlay when the user presses Escape.
 function handleDocumentKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && accountMenuOpen.value) {
+  if (event.key !== 'Escape') return
+  if (accountMenuOpen.value) {
     accountMenuOpen.value = false
   }
+  hoverExpanded.value = false
 }
 
 watch(

@@ -15,7 +15,6 @@ import type { MonitoringGroup, MonitoringPoint } from '@/api/monitoring'
 // Thresholds and SVG coordinates govern observed health classification and interval
 // chart positioning; they do not define service guarantees or billable measurements.
 const HEALTHY_RATE = 99
-const DEGRADED_RATE = 95
 const HOUR_MS = 3600000
 const MAX_WINDOW_MS = 7 * 24 * HOUR_MS
 const MAX_BUCKETS = 2017
@@ -83,18 +82,21 @@ export function monitoringBuckets(
   })
 }
 
-// monitoringStatus classifies observed success without treating missing samples as healthy.
-// At least 99 percent is healthy; 95 to 99 is degraded. Lower success is an
-// incident, while empty or invalid rates remain idle for honest empty-state display.
+// monitoringRateStatus classifies a measured percentage within its observation window.
+// Any successful requests below the healthy threshold indicate mixed results;
+// only a measured zero receives the all-failed state. Missing rates stay idle.
+export function monitoringRateStatus(rate?: number | null): MonitoringStatus {
+  if (rate == null || !Number.isFinite(rate)) return 'idle'
+  if (rate >= HEALTHY_RATE) return 'healthy'
+  return rate > 0 ? 'degraded' : 'incident'
+}
+
+// monitoringStatus classifies observed traffic using counts from the same snapshot.
+// Empty windows remain idle even when their aggregate contains a numerical default;
+// populated windows use the shared percentage interpretation for all group surfaces.
 export function monitoringStatus(group: MonitoringGroup): MonitoringStatus {
-  if (
-    (!group.success && !group.errors) ||
-    group.success_rate == null ||
-    !Number.isFinite(group.success_rate)
-  )
-    return 'idle'
-  if (group.success_rate >= HEALTHY_RATE) return 'healthy'
-  return group.success_rate >= DEGRADED_RATE ? 'degraded' : 'incident'
+  if (!group.success && !group.errors) return 'idle'
+  return monitoringRateStatus(group.success_rate)
 }
 
 // trendSegments maps aligned success samples to a fixed SVG viewport.

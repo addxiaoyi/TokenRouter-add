@@ -14,24 +14,41 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
-  gap: 1rem;
+  gap: 1.5rem;
 }
 
 .subscription-plan-card,
 .partner-subscription [data-tr-plugin='helstare.partner'] .sub-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(3rem, auto) minmax(4rem, auto) auto 1fr auto;
+  grid-template-rows: minmax(3rem, auto) minmax(4.5rem, auto) auto 1fr auto;
   align-content: start;
   align-items: start;
-  gap: 1rem 0.5rem;
+  gap: 1.15rem 0.5rem;
   min-width: 0;
-  padding: 1.5rem;
-  border: 1px solid var(--tr-color-border);
+  padding: 2rem;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--tr-color-text) 14%, transparent);
   border-radius: var(--radius-surface);
-  background: var(--tr-color-surface);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--tr-color-surface) 78%, transparent) 0%,
+    color-mix(in srgb, var(--tr-color-surface) 28%, transparent) 62%,
+    transparent 100%
+  );
+  backdrop-filter: blur(10px) saturate(135%);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
   color: var(--tr-color-text);
   box-shadow: none;
+  transition:
+    transform var(--motion-normal) var(--motion-spring),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+.subscription-plan-card:hover,
+.partner-subscription [data-tr-plugin='helstare.partner'] .sub-card:hover {
+  border-top-color: rgb(var(--color-primary-500) / 0.6);
+  transform: translateY(-2px);
 }
 
 .subscription-plan-heading {
@@ -89,12 +106,12 @@
 
 .subscription-plan-amount,
 .partner-subscription [data-tr-plugin='helstare.partner'] .sub-price-amount {
-  font-family: var(--font-app);
-  font-size: 2rem;
-  font-weight: 600;
+  font-family: var(--font-serif);
+  font-size: 3.5rem;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.025em;
-  line-height: 1.25;
+  letter-spacing: -0.045em;
+  line-height: 1;
   overflow-wrap: anywhere;
 }
 
@@ -143,7 +160,14 @@
 
 .subscription-plan-current,
 .partner-subscription [data-tr-plugin='helstare.partner'] .sub-card-popular {
-  border-color: var(--tr-color-brand);
+  border-top: 2px solid var(--tr-color-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .subscription-plan-card:hover,
+  .partner-subscription [data-tr-plugin='helstare.partner'] .sub-card:hover {
+    transform: none;
+  }
 }
 
 /* The plugin owns checkout and billing state; these selectors only compose its accepted subscription page. */

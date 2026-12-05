@@ -9,10 +9,10 @@ import {
   parseVue,
 } from '@/__tests__/helpers/sourceSyntax'
 
-// RedeemView.layout.spec.ts verifies the redemption page's responsive grid and
-// content placement through parsed elements. Desktop history owns a scrollable
-// card, subscriptions occupy the second left-hand row, and the page presents
-// redemption actions with their account history.
+// RedeemView.layout.spec.ts verifies the redemption page's ceremonial desk layout and
+// content placement through parsed elements. The top redemption panel sits centered on
+// the open canvas above a lower asymmetric grid separating activity history (with
+// pagination and hairline list rows) from the active subscription folio.
 
 // Element ownership and parsed expressions identify the rendered regions while
 // allowing source formatting to change independently of responsive layout rules.
@@ -35,56 +35,47 @@ function templateExpressions(children: NonNullable<typeof view.template>['childr
 }
 
 describe('RedeemView responsive layout', () => {
-  // Desktop redemption fills the application viewport and gives history its own scroll area.
-  // Pagination stays inside the history card while its rows use dividing lines.
-  it('locks the desktop viewport and keeps history inside its own card', () => {
+  // Desktop redemption centers the top redemption desk above an open editorial ledger
+  // and keeps pagination inside the history section with hairline row dividers.
+  it('centers the ceremonial desk above an open history ledger', () => {
     const layout = view.elements.find((element) => element.tag === 'AppLayout')!
-    expect(attribute(layout, 'fit-viewport')).toBe('')
-    const grid = layout.children.find((child) => child.type === 1)!
-    expect(grid.type).toBe(1)
-    if (grid.type !== 1) throw new Error('Missing redemption grid')
-    expect(classes(grid)).toEqual(
-      expect.arrayContaining([
-        'grid',
-        'gap-4',
-        'lg:min-h-0',
-        'lg:flex-1',
-        'lg:grid-cols-[22.5rem_minmax(0,1fr)]',
-        'lg:grid-rows-[auto_minmax(0,1fr)]',
-      ]),
-    )
+    expect(attribute(layout, 'fit-viewport')).toBeUndefined()
+    const panel = view.elements.find(
+      (element) => attribute(element, 'data-testid') === 'redeem-panel',
+    )!
+    expect(classes(panel)).toEqual(expect.arrayContaining(['mx-auto', 'max-w-3xl']))
+
     const history = view.elements.find(
       (element) => attribute(element, 'data-testid') === 'redeem-history',
     )!
-    expect(classes(history)).toEqual(
-      expect.arrayContaining(['lg:col-start-2', 'lg:row-span-2', 'lg:row-start-1', 'lg:min-h-0']),
+    const asymmetricGrid = view.elements.find((element) => element.children.includes(history))
+    expect(asymmetricGrid?.type).toBe(1)
+    if (!asymmetricGrid || asymmetricGrid.type !== 1) throw new Error('Missing asymmetric grid')
+    expect(classes(asymmetricGrid)).toEqual(
+      expect.arrayContaining([
+        'grid',
+        'max-w-5xl',
+        'lg:grid-cols-[minmax(0,1.45fr)_minmax(18rem,0.85fr)]',
+      ]),
     )
-    expect(
-      history.children.some(
-        (child) => child.type === 1 && classes(child).includes('lg:overflow-y-auto'),
-      ),
-    ).toBe(true)
     expect(history.children.some((child) => child.type === 1 && child.tag === 'Pagination')).toBe(
       true,
     )
-    expect(view.elements.some((element) => classes(element).includes('mx-auto'))).toBe(false)
     const historyList = view.elements.find((element) => element.tag === 'ul')!
     const classValues = nodes(
       parseScript(directive(historyList, 'bind', 'class')!),
       ts.isStringLiteral,
     ).flatMap((node) => node.text.split(/\s+/))
-    expect(classValues).toEqual(expect.arrayContaining(['divide-y', 'divide-gray-100']))
+    expect(classValues).toEqual(expect.arrayContaining(['divide-y', 'divide-black/[0.06]']))
   })
 
-  // Active subscriptions occupy the remaining left column below redemption on desktop.
-  // The card delegates subscription rows to the same reusable list component used elsewhere.
-  it('shows active subscriptions below the redeem panel on wide screens', () => {
+  // Active subscriptions occupy the sticky companion folio beside redemption activity.
+  // The folio delegates subscription rows to the same reusable list component used elsewhere.
+  it('shows active subscriptions in the sticky companion column on wide screens', () => {
     const subscriptions = view.elements.find(
       (element) => attribute(element, 'data-testid') === 'redeem-subscriptions',
     )!
-    expect(classes(subscriptions)).toEqual(
-      expect.arrayContaining(['lg:col-start-1', 'lg:row-start-2', 'lg:min-h-0']),
-    )
+    expect(classes(subscriptions)).toEqual(expect.arrayContaining(['washi-folio', 'lg:sticky']))
     expect(
       subscriptions.children.some(
         (child) => child.type === 1 && child.tag === 'SubscriptionUsageList',

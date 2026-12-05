@@ -25,8 +25,7 @@ export default {
     heroBadge: 'Unified access, smart routing, usage-based billing',
     heroTitle: 'The unified interface for AI models',
     heroSubtitle: 'One Key, All AI Models',
-    heroDescription:
-      'No need to manage multiple subscriptions. Access Claude, GPT, Gemini and more with a single API key',
+    heroDescription: 'Access leading AI models with a single API key.',
     tags: {
       subscriptionToApi: 'Subscription to API',
       stickySession: 'Session Persistence',

@@ -1,14 +1,14 @@
 <template>
-  <div class="card overflow-hidden">
-    <div
-      class="flex min-h-[61px] items-center border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-    >
-      <h2 class="min-w-0 truncate text-lg font-semibold text-gray-900 dark:text-white">
+  <div class="border-t border-black/[0.1] pt-5 dark:border-white/[0.12]">
+    <div class="mb-5 flex items-center justify-between">
+      <h2
+        class="min-w-0 truncate font-sans text-sm font-medium tracking-[0.04em] text-gray-900 dark:text-white"
+      >
         {{ t('dashboard.recentAnnouncements') }}
       </h2>
     </div>
 
-    <div class="p-6">
+    <div>
       <div
         v-if="loading"
         data-testid="announcement-timeline-loading"

@@ -7,6 +7,7 @@ import { useAppStore } from '@/stores/app'
 import { initTheme } from '@/composables/useTheme'
 import { updateFavicon } from '@/utils/branding'
 import { isIOSDevice } from '@/utils/device'
+import { installPointerSheen } from '@/utils/pointerSheen'
 import './styles/fonts.css'
 import './style.css'
 import './styles/experience.css'
@@ -21,7 +22,8 @@ import './styles/subscription-pricing.css'
 // language initialization, then public settings are refreshed if their locale differs
 // from the active language. Router installation follows those steps so its initial
 // access checks can read the prepared store. The application waits for initial
-// navigation before mounting the shared shell and its page component.
+// navigation before mounting the shared shell and its page component, then installs
+// the decorative pointer light for hoverable cards.
 
 // initIOSViewportZoomFix adds maximum-scale to the existing viewport declaration on iOS
 // devices. Missing viewport metadata or an existing maximum-scale value is left alone;
@@ -71,6 +73,8 @@ async function bootstrap() {
   // with prepared authentication, settings, and translated route metadata.
   await router.isReady()
   app.mount('#app')
+  // Pointer-following card light is decorative, so it installs after the first mount.
+  installPointerSheen()
 }
 
 bootstrap()

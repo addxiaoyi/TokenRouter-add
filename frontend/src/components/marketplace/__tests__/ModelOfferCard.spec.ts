@@ -4,7 +4,7 @@ import ModelOfferCard from '../ModelOfferCard.vue'
 import { buildModelIndex } from '@/utils/marketplaceCatalog'
 import { catalogQuote } from '@/utils/catalogQuote'
 import type { MarketplaceGroup, MarketplaceModelPricing } from '@/api/marketplace.types'
-import type { MonitoringGroup } from '@/api/monitoring'
+import type { MonitoringModelStats } from '@/api/monitoring'
 
 // ModelOfferCard.spec.ts verifies original quote and observation boundaries in cards.
 // Catalog indexing and price formatting remain real, while shell icons and balance
@@ -16,7 +16,7 @@ vi.mock('@/composables/useBalanceDisplay', () => ({
 }))
 
 // mountOffer builds one original group quote using the real catalog selection rules.
-function mountOffer(pricing: MarketplaceModelPricing, stats?: MonitoringGroup) {
+function mountOffer(pricing: MarketplaceModelPricing, stats?: MonitoringModelStats) {
   const group: MarketplaceGroup = {
     id: 1,
     name: 'Observed group',
@@ -32,8 +32,11 @@ function mountOffer(pricing: MarketplaceModelPricing, stats?: MonitoringGroup) {
       entry,
       quote: catalogQuote(entry, [group]),
       tokenUnit: 'M',
+      monitoringState: 'ready',
       stats,
+      windowStart: '2026-11-23T00:00:00Z',
       windowEnd: '2026-11-23T12:00:00Z',
+      bucketMinutes: 60,
     },
     global: { stubs: { Icon: true, ModelIcon: true } },
   })
@@ -81,20 +84,17 @@ describe('model offer observations', () => {
   // A snapshot ending exactly on an hour excludes that new hour's observations.
   // The final status bar represents the preceding bucket and cache zero remains measured.
   it('anchors hourly status to the exclusive end and retains zero cache hits', () => {
-    const stats: MonitoringGroup = {
-      id: 1,
-      name: 'Observed group',
+    const stats: MonitoringModelStats = {
+      group_id: 1,
+      model: 'shared',
       success: 1,
       errors: 0,
       success_rate: 100,
       avg_duration_ms: 2000,
       avg_ttft_ms: 200,
+      avg_tps: null,
       cache_hit_rate: 0,
-      input_tokens: 1,
-      cache_creation_tokens: 0,
-      cache_read_tokens: 0,
       trend: [{ time: '2026-11-23T11:00:00Z', success: 1, errors: 0 }],
-      models: [],
     }
     const view = mountOffer({ pricing_mode: 'token', price_status: 'priced' }, stats)
     expect(view.findAll('.offer-mini-bars span').at(-1)!.attributes('data-state')).toBe('healthy')

@@ -1,0 +1,45 @@
+// partnerPurchase.ts names wallet subscription actions and purchase outcomes.
+// Confirmation uses the host wallet symbol and the plugin's decimal debit amount;
+// failed presentation refreshes are reported separately from an unsuccessful purchase.
+
+export default {
+  title: '订阅',
+  description: '使用余额购买订阅套餐，确认金额后扣款。',
+  period: '订阅周期',
+  monthly: '月卡',
+  annual: '年卡',
+  current: '当前等级',
+  days: '/ {days} 天',
+  buy: '立即开通',
+  renew: '续费（排队延长）',
+  resume: '继续未完成的购买',
+  empty: '当前周期暂无可购买的订阅套餐。',
+  generalQuota: '通用额度 ${amount}/月',
+  exclusiveQuota: '专享额度 ${amount}（每月可用 ${monthly}）',
+  concurrencyLimit: '并发上限 {count}',
+  failover: '专线自动容灾',
+  freeGroup: 'Free 分组免费',
+  balance: '我的余额',
+  subscriptions: '我的订阅',
+  noSubscriptions: '暂未开通订阅。',
+  until: '有效期至 {date}',
+  history: '我的购买记录',
+  noHistory: '暂无购买记录。',
+  historyFailed: '购买记录刷新失败，请刷新页面重试。',
+  refreshFailed: '账户信息刷新失败，已完成的购买仍然有效。',
+  confirmTitle: '确认购买订阅',
+  confirmMessage:
+    '购买「{name}」，有效期 {days} 天，将从余额扣除 {amount}。续费将在当前订阅结束后排队生效。',
+  confirm: '确认余额支付',
+  success: '订阅购买已保存。',
+  insufficient: '余额不足，无法购买此订阅。',
+  failed: '暂时无法确认购买结果，请继续未完成的购买以核对原交易。',
+  status: {
+    completed: '已完成',
+    pending: '处理中',
+    void: '已失败',
+    active: '生效中',
+    queued: '排队中',
+    expired: '已过期',
+  },
+}

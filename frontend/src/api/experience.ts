@@ -11,6 +11,7 @@ export interface ExperienceStatus {
   exp: number // Total cumulative experience points.
   checkin_exp: number // Experience from completed check-ins.
   invite_exp: number // Experience from successful invitations.
+  invite_count: number // Successfully registered and linked friends.
   streak: number // Current consecutive check-in days.
   total: number // Total completed check-in days.
   level_exp: number // Experience earned within this level.

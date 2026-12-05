@@ -79,10 +79,16 @@ apiClient.interceptors.request.use(
 
     // Native GET queries default to the browser timezone unless the caller supplies an explicit timezone; plugin endpoints own their query contract and receive only supplied values.
     if (config.method === 'get' && !isPluginApiPath(config.url)) {
-      if (!config.params) {
-        config.params = {}
+      if (config.params instanceof URLSearchParams) {
+        if (!config.params.has('timezone')) {
+          config.params.set('timezone', getUserTimezone())
+        }
+      } else {
+        if (!config.params) {
+          config.params = {}
+        }
+        config.params.timezone ??= getUserTimezone()
       }
-      config.params.timezone ??= getUserTimezone()
     }
 
     if (config.headers) {
@@ -314,9 +320,14 @@ apiClient.interceptors.response.use(
       })
     }
 
-    // Network error
+    // Retain transport classification for status-zero diagnostics while omitting
+    // credentials, request bodies, and query values from the error logged by views.
     return Promise.reject({
       status: 0,
+      code: error.code || 'NETWORK_ERROR',
+      url: String(error.config?.url || '').split(/[?#]/)[0],
+      method: error.config?.method?.toUpperCase(),
+      timeout_ms: error.config?.timeout,
       message: localizedErrorMessage('NETWORK_ERROR', 0),
     })
   },

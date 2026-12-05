@@ -2,6 +2,43 @@
 // connections. Billing and storage descriptions distinguish gateway requests
 // from browser-only history so users can make informed send and export choices.
 export default {
+  mcp: {
+    sendFailed:
+      '回复尚未完成，已保留收到的文字。请检查模型是否支持工具调用、Key 权限及外部服务连接后再发送。',
+    title: '外部 MCP 工具',
+    connectedCount: '已连接 {count} 个',
+    notice:
+      '连接后，模型可调用所选服务的只读工具，查询内容会发送给服务商。每轮模型续答按所选 Key 正常计费，外部服务的额度与费用以官方说明为准。',
+    sessionOnly:
+      '令牌仅在本页内存中保留，切换账户或离开页面会清除连接。网站与 Codex 的配置和授权分别管理。',
+    officialDocs: '配置与费用',
+    connected: '本次会话已连接',
+    connect: '连接只读工具',
+    connecting: '正在连接…',
+    disconnect: '断开',
+    token: '个人服务令牌',
+    running: '正在调用 {name}',
+    empty: '服务目录尚未加载，请重试。',
+    loadFailed: 'MCP 服务目录加载失败，请重试。',
+    connectFailed: '{name} 连接失败，请检查个人令牌、服务权限及网络后重试。',
+    auth: {
+      none: '免服务密钥，服务可用性与调用限额以官方说明为准。',
+      optional: '支持匿名连接，也可填写个人令牌；额度与权限按服务商规则执行。',
+      required: '需要个人服务令牌，请授予只读权限，并核对服务商的调用费用。',
+    },
+    tokenHint: { optional: '可留空，使用匿名额度', required: '填写你自己的服务令牌' },
+    services: {
+      openai: '查询 OpenAI API 与开发者文档。',
+      deepwiki: '阅读公开 GitHub 仓库文档，并针对源码提问。',
+      context7: '查询库文档、特定版本用法与代码示例。',
+      exa: '搜索网页，获取当前资料与来源。',
+      cloudflare: '查询 Cloudflare 产品与开发文档。',
+      microsoft: '搜索 Microsoft Learn 文档与代码示例。',
+      huggingface: '查询模型、数据集、论文与仓库信息。',
+      github: '按个人 GitHub 权限读取仓库、文件、Issue、PR 和提交。',
+      tavily: '使用个人 Tavily 账户搜索网页并提取正文。',
+    },
+  },
   title: '聊天工作台',
   description: '选择模型，开始对话并管理本机历史。',
   history: '聊天历史',

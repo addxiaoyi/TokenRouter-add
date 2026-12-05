@@ -134,7 +134,7 @@
                   their text color.
                 -->
               <td
-                class="max-w-[130px] truncate py-2 pr-3 font-medium text-[#141413] dark:text-[#f5f4ed]"
+                class="max-w-[130px] truncate py-2 pr-3 font-medium text-[color:var(--tr-color-text)]"
                 :class="
                   enableBreakdown
                     ? 'group-hover/breakdown:text-primary-600 dark:group-hover/breakdown:text-primary-400'

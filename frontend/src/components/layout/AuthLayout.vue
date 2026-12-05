@@ -35,17 +35,22 @@
       />
     </LazyVisual>
 
-    <!-- Minimal floating editorial header with brand, locale, and theme toggle -->
+    <!--
+      Borderless floating header over the architectural stage. Once the page scrolls (the
+      stacked mobile form), the scrolled state restores a frosted surface so controls stay legible.
+    -->
     <header
-      class="site-header fixed inset-x-0 top-0 z-header border-b border-black/[0.06] dark:border-white/[0.07]"
+      class="site-header site-header-hero fixed inset-x-0 top-0 z-header"
+      :class="{ 'site-header-scrolled': isHeaderScrolled }"
     >
       <div class="flex h-[var(--header-h)] items-center justify-between px-6 lg:px-10">
         <router-link
           to="/home"
-          class="inline-flex items-center gap-2.5 text-sm font-medium tracking-[-0.01em] text-gray-900 transition-colors hover:text-gray-600 dark:text-dark-50 dark:hover:text-dark-300"
+          class="inline-flex items-center gap-2.5 text-lg font-semibold tracking-[-0.025em] text-gray-950 transition-colors hover:opacity-80 dark:text-white"
+          :class="{ 'lg:text-white': !isHeaderScrolled }"
         >
           <span
-            class="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/80 p-0.5 shadow-sm dark:border-white/[0.12] dark:bg-white/[0.08]"
+            class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/85 p-0.5 shadow-sm lg:border-white/25 lg:bg-white/15 lg:backdrop-blur-md dark:border-white/[0.14] dark:bg-white/[0.08]"
           >
             <img
               :src="siteLogo || '/logo.svg'"
@@ -72,117 +77,55 @@
       </div>
     </header>
 
-    <!-- Full-bleed Seamless Editorial Canvas split: sculptural optical stage on left, gallery form on right -->
-    <div
-      v-content-reveal="motionRoute?.path"
-      class="relative z-10 grid min-h-dvh pt-[var(--header-h)] lg:grid-cols-12"
-    >
-      <!-- Left 7 columns: open gallery typography + floating translucent Liquid Glass routing showcase -->
+    <!--
+      Full-bleed split canvas starting at y = 0: edge-to-edge orbital monolith artwork on
+      the left, frameless sunlit form workspace on the right with zero dividing seam.
+    -->
+    <div v-content-reveal="motionRoute?.path" class="relative z-10 grid min-h-dvh lg:grid-cols-12">
+      <!-- Left 7 columns: edge-to-edge orbital monolith and planetary horizon artwork. -->
       <section
-        class="relative hidden flex-col justify-between overflow-hidden border-r border-black/[0.06] p-12 lg:col-span-7 lg:flex xl:p-16 dark:border-white/[0.07]"
+        class="relative hidden flex-col justify-end overflow-hidden bg-[#141413] p-12 lg:col-span-7 lg:flex xl:p-16"
       >
-        <div class="relative z-10 max-w-xl pt-4">
-          <span
-            class="inline-flex items-center gap-2 rounded-full border border-white/75 bg-white/55 px-3 py-1 font-mono text-xs text-gray-900/75 backdrop-blur-md dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-dark-50/75"
-          >
-            <span class="h-1.5 w-1.5 rounded-full bg-primary-500"></span>
-            {{ siteName }} · {{ t('auth.gatewayBadge') }}
-          </span>
+        <img
+          :src="heroDitherArt"
+          alt=""
+          decoding="async"
+          fetchpriority="high"
+          class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          aria-hidden="true"
+        />
+        <!-- Directional edge veil protects header brand contrast at top and monumental headline at bottom. -->
+        <div
+          class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/35"
+          aria-hidden="true"
+        ></div>
+
+        <div class="relative z-10 max-w-xl pb-2">
           <h1
-            class="mt-7 text-balance text-4xl font-light leading-[1.1] tracking-[-0.038em] text-gray-900 xl:text-[3.1rem] dark:text-dark-50"
+            class="text-balance text-4xl font-light leading-[1.06] tracking-[-0.04em] text-white xl:text-[3.35rem]"
           >
             {{ t('auth.heroTitle') }}
           </h1>
-        </div>
-
-        <!-- Floating translucent Liquid Glass routing showcase visibly refracting the optical orbs behind it -->
-        <div class="glass-card relative z-10 mt-12 p-6 xl:p-7">
-          <div
-            class="flex items-center justify-between border-b border-black/[0.07] pb-4 font-mono text-xs dark:border-white/[0.09]"
+          <p
+            class="mt-4 max-w-[44ch] text-pretty text-sm leading-relaxed text-white/75 sm:text-base"
           >
-            <div class="flex items-center gap-2">
-              <span class="h-2.5 w-2.5 rounded-full bg-black/15 dark:bg-white/20"></span>
-              <span class="h-2.5 w-2.5 rounded-full bg-black/15 dark:bg-white/20"></span>
-              <span class="h-2.5 w-2.5 rounded-full bg-black/15 dark:bg-white/20"></span>
-              <span class="ml-2 font-medium text-gray-900 dark:text-dark-50">
-                POST /v1/messages
-              </span>
-            </div>
-            <span
-              class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-emerald-700 dark:text-emerald-300"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-              200 OK · 128ms
-            </span>
-          </div>
-
-          <div class="mt-4 space-y-2.5">
-            <div
-              v-for="lane in [
-                { brand: 'anthropic', model: 'claude-opus-4-6', latency: '128ms', active: true },
-                { brand: 'openai', model: 'gpt-5.4', latency: '154ms', active: false },
-                { brand: 'gemini', model: 'gemini-3.1-pro', latency: '112ms', active: false },
-              ]"
-              :key="lane.model"
-              class="flex items-center justify-between rounded-control border px-4 py-3 text-xs transition-colors"
-              :class="
-                lane.active
-                  ? 'border-white/80 bg-white/75 text-gray-900 shadow-sm dark:border-white/[0.16] dark:bg-white/[0.09] dark:text-dark-50'
-                  : 'border-black/[0.05] bg-white/30 text-gray-900/65 dark:border-white/[0.06] dark:bg-white/[0.02] dark:text-dark-50/60'
-              "
-            >
-              <div class="flex items-center gap-3">
-                <ProviderIcon :brand="lane.brand" size="16px" />
-                <span class="font-mono font-medium">{{ lane.model }}</span>
-              </div>
-              <div class="flex items-center gap-3">
-                <span class="font-mono tabular-nums text-gray-900/65 dark:text-dark-50/65">
-                  {{ lane.latency }}
-                </span>
-                <span
-                  class="rounded-full px-2.5 py-0.5 font-mono text-xs"
-                  :class="
-                    lane.active
-                      ? 'bg-gray-900 text-gray-50 dark:bg-dark-50 dark:text-dark-950'
-                      : 'bg-black/[0.05] text-gray-900/70 dark:bg-white/[0.07] dark:text-dark-50/70'
-                  "
-                >
-                  {{ lane.active ? t('auth.lanePrimary') : t('auth.laneStandby') }}
-                </span>
-              </div>
-            </div>
-          </div>
+            {{ siteSubtitle }}
+          </p>
         </div>
       </section>
 
-      <!-- Right 5 columns: translucent glass form workspace keeping inputs crisp over the topography -->
+      <!-- Right 5 columns: frameless sunlit form workspace floating directly over the canvas. -->
       <section
-        class="flex flex-col justify-between px-6 py-10 sm:px-10 lg:col-span-5 lg:px-12 lg:py-12"
+        class="flex flex-col justify-between px-6 pb-10 pt-[calc(var(--header-h)+1.5rem)] sm:px-10 lg:col-span-5 lg:px-14 lg:pb-12"
       >
-        <div class="glass-card mx-auto my-auto w-full max-w-md p-8 sm:p-10">
-          <!-- Mobile/tablet brand lockup -->
-          <div class="mb-7 flex items-center gap-2.5 lg:hidden">
-            <span
-              class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/80 p-1 shadow-sm dark:border-white/[0.12] dark:bg-white/[0.08]"
-            >
-              <img
-                :src="siteLogo || '/logo.svg'"
-                :alt="siteName"
-                class="h-full w-full object-contain"
-              />
-            </span>
-            <span class="text-base font-medium text-gray-900 dark:text-dark-50">{{
-              siteName
-            }}</span>
-          </div>
-
+        <div class="mx-auto my-auto w-full max-w-[420px]">
           <slot />
 
-          <div class="mt-8 space-y-3 border-t border-black/[0.07] pt-5 dark:border-white/[0.08]">
+          <div class="mt-9 space-y-3 border-t border-black/[0.08] pt-5 dark:border-white/[0.09]">
             <div class="text-left text-sm">
               <slot name="footer" />
             </div>
-            <div class="text-left text-xs text-gray-900/65 dark:text-dark-50/65">
+            <div class="text-left text-[13px] text-gray-900/60 dark:text-dark-50/60">
               &copy; {{ currentYear }} {{ siteName }}. {{ t('common.rightsReserved') }}
             </div>
           </div>
@@ -198,19 +141,21 @@ import { vContentReveal } from '@/directives/contentReveal'
 import { useRoute as useMotionRoute } from 'vue-router'
 import { computed, defineAsyncComponent, onMounted } from 'vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
-import ProviderIcon from '@/components/common/ProviderIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import LazyVisual from '@/components/common/LazyVisual.vue'
+import heroDitherArt from '@/assets/hero-dither-art.jpg'
 
 // Topography loads asynchronously so authentication forms paint immediately.
 const Topography = defineAsyncComponent(() => import('@/components/common/Topography.vue'))
 import { useTheme } from '@/composables/useTheme'
+import { useScrollAtmosphere } from '@/composables/useScrollAtmosphere'
 import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
 
 // AuthLayout.vue frames authentication forms with site branding, a minimal top bar,
 // a background, and footer slots. Public settings supply the site name and sanitized
-// logo. The localized heading keeps authentication copy concise, and mounting
+// logo. The localized heading keeps authentication copy concise, the supporting line
+// honors the admin site_subtitle override, and mounting
 // requests current branding so custom settings replace defaults when available.
 
 // t supplies authentication layout translations using the installed application locale;
@@ -243,6 +188,20 @@ const siteName = computed(() => appStore.siteName || 'TokenRouter')
 const siteLogo = computed(() =>
   sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }),
 )
+
+// siteSubtitle honors an admin-configured site_subtitle override, matching HomeView, and
+// falls back to the localized hero description when no override is enabled.
+const siteSubtitle = computed(() =>
+  appStore.cachedPublicSettings?.site_text_overrides?.includes('site_subtitle')
+    ? appStore.cachedPublicSettings.site_subtitle || ''
+    : t('home.heroDescription'),
+)
+
+// isHeaderScrolled switches the transparent hero header to its frosted scrolled state
+// once the document scrolls past a small threshold; parallax is disabled because only
+// the shared scroll depth is read.
+const { scrollY } = useScrollAtmosphere({ parallaxFactor: 0 })
+const isHeaderScrolled = computed(() => scrollY.value > 8)
 
 // currentYear evaluates the local calendar year when the computed value is first read
 // for the copyright line; it has no reactive clock source.

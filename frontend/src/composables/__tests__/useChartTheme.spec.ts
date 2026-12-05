@@ -38,7 +38,7 @@ describe('useChartTheme', () => {
       try {
         setTheme(false)
         expect(theme.colors.value).toEqual({
-          text: '#2B2926',
+          text: '#413E39',
           muted: '#757067',
           grid: 'rgba(24, 22, 20, 0.08)',
         })
@@ -90,7 +90,7 @@ describe('useChartTheme', () => {
   // the aggregate remainder from borrowing a ranked category's color.
   it('keeps the editorial distribution palette and Others color stable', () => {
     expect(CHART_PALETTE).toEqual([
-      '#C46346',
+      '#C96442',
       '#2A7A72',
       '#C48A3B',
       '#4E627A',
@@ -112,7 +112,7 @@ describe('useChartTheme', () => {
   // value.
   it('keeps semantic token series colors stable', () => {
     expect(CHART_SERIES_COLORS).toEqual({
-      input: '#C46346',
+      input: '#C96442',
       output: '#2A7A72',
       cacheCreation: '#C48A3B',
       cacheRead: '#4E627A',

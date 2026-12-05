@@ -229,9 +229,6 @@ export default {
   // Auth
   auth: {
     heroTitle: 'One API for leading AI models',
-    gatewayBadge: 'Unified AI Gateway',
-    lanePrimary: 'Primary',
-    laneStandby: 'Standby',
     welcomeBack: 'Welcome Back',
     signInToAccount: 'Sign in to your account to continue',
     signIn: 'Sign In',

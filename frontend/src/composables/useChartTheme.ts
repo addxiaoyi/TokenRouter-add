@@ -15,9 +15,10 @@ import { useTheme } from './useTheme'
 // disposed chart. Existing theme subscriptions keep their component-owned lifetime.
 
 // CHART_PALETTE assigns an editorial, restrained set of ranked distribution colors
-// harmonized with the warm gallery stone and smoked obsidian surfaces.
+// harmonized with the warm gallery stone and smoked obsidian surfaces. The lead slot
+// uses the canonical terracotta primary-500 token so charts match buttons and marks.
 export const CHART_PALETTE = [
-  '#C46346',
+  '#C96442',
   '#2A7A72',
   '#C48A3B',
   '#4E627A',
@@ -38,7 +39,7 @@ export const CHART_OTHER_COLOR = '#9C968B'
 // CHART_SERIES_COLORS assigns restrained editorial tones to token input, output,
 // cache writes, cache reads, and cache hit-rate series.
 export const CHART_SERIES_COLORS = {
-  input: '#C46346',
+  input: '#C96442',
   output: '#2A7A72',
   cacheCreation: '#C48A3B',
   cacheRead: '#4E627A',
@@ -89,7 +90,7 @@ export function useChartTheme() {
   const colors = computed(() =>
     isDark.value
       ? { text: '#E7E5DF', muted: '#9C988F', grid: 'rgba(255, 255, 255, 0.08)' }
-      : { text: '#2B2926', muted: '#757067', grid: 'rgba(24, 22, 20, 0.08)' },
+      : { text: '#413E39', muted: '#757067', grid: 'rgba(24, 22, 20, 0.08)' },
   )
 
   // onThemeChange subscribes a callback to changes in either the resolved dark theme

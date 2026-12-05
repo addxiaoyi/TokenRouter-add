@@ -1,8 +1,36 @@
-// experience.ts supplies English labels for cumulative check-in and invitation
-// experience, Free-group access, and the page's growth milestones.
-// The experience namespace keeps reward rules, availability messages, and stage
-// names together when the application loads this language catalog.
+// experience.ts supplies English labels for cumulative check-in, invitation
+// experience, Free-group access, growth milestones, and achievement progress.
+// The experience namespace keeps these user-facing growth details together when
+// the application loads this language catalog.
 export default {
+  rankings: {
+    title: 'Leaderboards',
+    description: 'Usage, models, and community progress, shared with the bot.',
+    category: 'Leaderboard category',
+    period: 'Reporting period',
+    kinds: {
+      usage: 'User usage',
+      models: 'Model calls',
+      invites: 'Invitations',
+      lottery: 'Lottery winners',
+      xp: 'Level XP',
+    },
+    periods: { day: 'Today', week: 'This week', month: 'This month' },
+    lifetime: 'All time',
+    timezone: 'Beijing time · Weeks start on Monday',
+    mine: 'My position',
+    position: 'No. {rank}',
+    unranked: 'No qualifying activity yet',
+    noPersonalModel: 'Model popularity has no individual user position',
+    rank: 'Rank',
+    user: 'User',
+    model: 'Model',
+    value: 'Value',
+    empty: 'No activity for this period',
+    disabled: 'The usage leaderboard is currently disabled.',
+    failed: 'The leaderboard could not refresh. Please try again.',
+    updated: 'Updated at {time} (Beijing time). Collected every minute.',
+  },
   title: 'Experience level',
   description:
     'Earn experience through daily check-ins and invitations to reach your next milestone.',
@@ -29,15 +57,15 @@ export default {
   checkInToday: 'Check in today',
   checkInExperience: 'Check-in experience',
   checkInHelp:
-    'Earn 1 XP each day you check in. Your earned experience stays with you across breaks.',
+    'Earn 1 XP per day through the website or bot, counted once across channels. Your experience stays with you across breaks.',
   viewCheckIns: 'View check-ins',
   goToCheckIn: 'Go to check-in',
   inviteFriends: 'Invite friends',
-  xpPerFriend: '+1 XP / friend',
-  inviteGoal: 'Earn 1 XP for each friend',
+  xpPerFriend: '+5 XP / friend',
+  inviteGoal: 'Earn 5 XP for each friend',
   inviteExperience: 'Invitation experience',
   inviteHelp:
-    'Earn 1 XP when a friend registers through your invitation and the referral is linked to you. It adds to your check-in experience.',
+    'Earn 5 XP when a friend registers through your invitation and the referral is linked to you. Past successful invitations also count at 5 XP each.',
   inviteFriend: 'Invite a friend',
   inviteAvailabilityUnknown: 'Invitation availability is unknown',
   invitationsUnavailable: 'Invitations are currently unavailable',
@@ -62,5 +90,49 @@ export default {
     findingYourStride: 'Finding your stride',
     alongTheWay: 'Along the way',
     amongTheStars: 'Among the stars',
+  },
+  achievements: {
+    title: 'Growth achievements',
+    description: 'Badges track check-ins and invitations. They grant no additional XP or benefits.',
+    completedCount: '{completed} of {total} unlocked',
+    completed: 'Completed',
+    inProgress: 'In progress',
+    progressLabel: 'Progress',
+    progressFor: '{title} progress',
+    people: 'friends',
+    items: {
+      streakWeek: {
+        title: 'Seven-day streak',
+        description: 'Reach a current streak of seven consecutive days.',
+      },
+      checkin7: {
+        title: 'Seven check-in days',
+        description: 'Complete seven days of check-ins to mark your first badge.',
+      },
+      checkin21: {
+        title: 'Twenty-one check-in days',
+        description: 'Complete 21 check-in days and keep building your progress.',
+      },
+      checkin42: {
+        title: 'Forty-two check-in days',
+        description: 'Complete 42 check-in days and keep your routine going.',
+      },
+      checkin70: {
+        title: 'Seventy check-in days',
+        description: 'Complete 70 check-in days and build a longer record.',
+      },
+      invite1: {
+        title: 'First friend invited',
+        description: 'Invite one friend who registers through your referral.',
+      },
+      invite3: {
+        title: 'Three friends invited',
+        description: 'Invite three friends who register through your referral.',
+      },
+      invite5: {
+        title: 'Five friends invited',
+        description: 'Invite five friends who register through your referral.',
+      },
+    },
   },
 }

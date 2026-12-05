@@ -1,29 +1,28 @@
 <template>
-  <div v-if="contactEntries.length" class="card flex flex-col" data-testid="dashboard-contact">
-    <!-- Match the quick-action heading so the stacked sidebar cards align. -->
-    <div
-      class="flex min-h-[61px] items-center border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-    >
-      <h2 class="truncate text-lg font-semibold text-gray-900 dark:text-dark-50">
+  <div
+    v-if="contactEntries.length"
+    class="flex flex-col border-t border-black/[0.1] pt-5 dark:border-white/[0.12]"
+    data-testid="dashboard-contact"
+  >
+    <div class="mb-4 flex items-center">
+      <h2
+        class="truncate font-sans text-sm font-medium tracking-[0.04em] text-gray-900 dark:text-dark-50"
+      >
         {{ t('common.contactSupport') }}
       </h2>
     </div>
-    <div class="space-y-2 p-4">
+    <div class="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
       <template v-for="(entry, idx) in contactEntries" :key="idx">
         <a
           v-if="entry.url"
           :href="entry.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="group text-link-area flex w-full items-center gap-3 rounded-control bg-gray-50 p-3 text-left transition duration-normal hover:bg-gray-100 dark:bg-dark-800/50 dark:hover:bg-dark-800"
+          class="group text-link-area flex w-full items-center gap-3.5 px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
           :title="entry.value"
           data-testid="dashboard-contact-link"
         >
-          <div
-            class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-primary-100 transition-transform group-hover:scale-105 dark:bg-primary-900/30"
-          >
-            <Icon name="link" size="md" class="text-primary-600 dark:text-primary-400" />
-          </div>
+          <Icon name="link" size="md" class="shrink-0 text-primary-600 dark:text-primary-400" />
           <div class="min-w-0 flex-1">
             <p class="text-link truncate text-sm font-medium">
               {{ entry.label || formatContactUrl(entry.url) }}
@@ -41,16 +40,12 @@
         <button
           v-else
           type="button"
-          class="group flex w-full items-center gap-3 rounded-control bg-gray-50 p-3 text-left transition duration-normal hover:bg-gray-100 dark:bg-dark-800/50 dark:hover:bg-dark-800"
+          class="group flex w-full items-center gap-3.5 px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
           :title="t('common.copy')"
           data-testid="dashboard-contact-copy"
           @click="copyToClipboard(entry.value)"
         >
-          <div
-            class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-primary-100 transition-transform group-hover:scale-105 dark:bg-primary-900/30"
-          >
-            <Icon name="chat" size="md" class="text-primary-600 dark:text-primary-400" />
-          </div>
+          <Icon name="chat" size="md" class="shrink-0 text-primary-600 dark:text-primary-400" />
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-gray-900 dark:text-dark-50">
               {{ entry.label || entry.value }}

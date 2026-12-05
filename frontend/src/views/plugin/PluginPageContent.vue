@@ -125,6 +125,12 @@ async function loadPage(): Promise<void> {
     if (current !== generation) return
     let registered = definition.pages[selected.page.id]
     if (
+      selected.plugin.id === 'helstare.partner' &&
+      selected.page.path === 'subscribe' &&
+      selected.page.audience === 'user'
+    ) {
+      registered = (await import('./PartnerSubscribePage.vue')).default
+    } else if (
       selected.plugin.id === 'helstare.freewatch' &&
       selected.page.id === 'monitor' &&
       selected.page.audience === 'user'

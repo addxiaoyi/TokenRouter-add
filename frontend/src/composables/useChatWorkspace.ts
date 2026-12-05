@@ -3,7 +3,9 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores'
 import { keysAPI } from '@/api/keys'
 import type { ApiKey } from '@/api/keys.types'
-import { readChatModels, streamChat } from '@/api/chat'
+import { readChatModels, streamChat, type ChatDelta } from '@/api/chat'
+import { streamMcpChat } from '@/api/chatMcp'
+import { useChatMcp } from '@/composables/useChatMcp'
 import {
   decodeHistory,
   readHistory,
@@ -33,6 +35,7 @@ import {
 export function useChatWorkspace() {
   const auth = useAuthStore()
   const { t } = useI18n()
+  const mcp = useChatMcp()
   // Page state retains only the current account's credentials and conversations.
   const sessions = ref<ChatSession[]>([])
   const activeID = ref('')
@@ -182,18 +185,43 @@ export function useChatWorkspace() {
     request = new AbortController()
     const signal = request.signal
     const started = performance.now()
+    const connections = mcp.snapshot()
     persist()
     try {
-      await streamChat(selectedKey.value.key, model.value, wireMessages, signal, (delta) => {
+      // receive keeps every model continuation on the original account generation.
+      // Only text, reasoning, and aggregated usage enter this persisted assistant reply.
+      const receive = (delta: ChatDelta) => {
         if (current !== scope) return
         if ((delta.content || delta.reasoning) && firstToken.value == null)
           firstToken.value = Math.round(performance.now() - started)
         answer.content += delta.content
         answer.reasoning = (answer.reasoning ?? '') + delta.reasoning
         if (delta.tokens != null) tokens.value = delta.tokens
-      })
+      }
+      if (connections.length) {
+        await streamMcpChat(
+          selectedKey.value.key,
+          model.value,
+          wireMessages,
+          connections,
+          signal,
+          receive,
+          (label) => {
+            if (current === scope) mcp.activeCall.value = label
+          },
+        )
+      } else {
+        await streamChat(selectedKey.value.key, model.value, wireMessages, signal, receive)
+      }
     } catch {
-      if (current === scope) error.value = t(signal.aborted ? 'chat.stopped' : 'chat.sendFailed')
+      if (current === scope)
+        error.value = t(
+          signal.aborted
+            ? 'chat.stopped'
+            : connections.length
+              ? 'chat.mcp.sendFailed'
+              : 'chat.sendFailed',
+        )
     } finally {
       if (current === scope) {
         conversation.updatedAt = Date.now()
@@ -302,6 +330,7 @@ export function useChatWorkspace() {
     tokens,
     elapsed,
     firstToken,
+    mcp,
     loadKeys,
     discoverModels,
     newChat,
