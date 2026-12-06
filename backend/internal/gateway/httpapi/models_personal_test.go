@@ -13,9 +13,10 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
+	"github.com/TokenFlux/TokenRouter/internal/routing/capability"
 )
 
-// key_models_test.go checks owner and lifecycle admission before model discovery.
+// models_personal_test.go checks owner and lifecycle admission before model discovery.
 // The in-memory credential reader supplies records with a sentinel secret, while
 // assertions cover safe metadata responses and explicit failed catalogue reads.
 // No gateway or paid third-party request participates in these scenarios.
@@ -57,7 +58,7 @@ func TestKeyModelsOwnership(t *testing.T) {
 			})
 			RegisterKeyModels(group, personalKeyFixture{scenario.key}, func(context.Context, *apikey.APIKey) ([]KeyModel, error) {
 				calls++
-				return []KeyModel{{ID: "paid/model", DisplayName: "Model", Protocols: []string{"chat_completions"}}}, nil
+				return []KeyModel{{ID: "paid/model", DisplayName: "Model", Protocols: []capability.ProtocolID{"chat_completions"}}}, nil
 			})
 			reply := httptest.NewRecorder()
 			router.ServeHTTP(reply, httptest.NewRequest(http.MethodGet, "/api/v1/model-quality/keys/12/models", nil))

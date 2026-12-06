@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -12,17 +13,13 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
-// key_models.go exposes a private, read-only model catalogue for detector forms.
+// models_personal.go exposes a private, read-only model catalogue for detector forms.
 // Authentication supplies the owner identity and application assembly validates
 // the selected Key before resolving choices. Responses contain model metadata
 // only and explicitly prevent storage in shared browser or intermediary caches.
 
-// KeyModel describes one complete request ID and its optional display metadata.
-type KeyModel struct {
-	ID          string   `json:"id"`           // complete request identity
-	DisplayName string   `json:"display_name"` // effective model label
-	Protocols   []string `json:"protocols"`    // supported entry protocols
-}
+// ErrPersonalKeyUnavailable keeps billing admission failures separate from catalogue failures without exposing credential details to detector forms.
+var ErrPersonalKeyUnavailable = errors.New("MODEL_QUALITY_KEY_UNAVAILABLE")
 
 // KeyModelsResolver reads configured model choices for a validated personal Key.
 // The route checks ownership and lifecycle before calling the resolver; returned
@@ -63,7 +60,7 @@ func RegisterKeyModels(group *gin.RouterGroup, keys PersonalKeyReader, resolve K
 		}
 		models, err := resolve(ctx, key)
 		if err != nil {
-			if err == ErrCCTestKeyUnavailable {
+			if errors.Is(err, ErrPersonalKeyUnavailable) {
 				httpx.ErrorWithDetails(c, 403, "Personal key unavailable", "MODEL_QUALITY_KEY_UNAVAILABLE", nil)
 			} else {
 				httpx.ErrorWithDetails(c, 503, "Model catalogue unavailable", "MODEL_QUALITY_MODELS_UNAVAILABLE", nil)

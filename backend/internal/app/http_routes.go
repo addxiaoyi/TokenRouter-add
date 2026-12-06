@@ -107,25 +107,13 @@ func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 ) authRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity) {
 		v1.GET("/model-quality", security.Panel.PublicIP(), eQuality.List)
-		qualityhttp.RegisterKeyModels(v1.Group("/model-quality", security.JWT, security.BackendUser, security.Panel.Global()), eKeys,
-			func(ctx context.Context, key *apikey.APIKey) ([]qualityhttp.KeyModel, error) {
+		gatewayhttp.RegisterKeyModels(v1.Group("/model-quality", security.JWT, security.BackendUser, security.Panel.Global()), eKeys,
+			func(ctx context.Context, key *apikey.APIKey) ([]gatewayhttp.KeyModel, error) {
 				_, _, subscription, err := eKeys.KeyResolveAPIKeyBillingConfiguration(ctx, key.UserID, key.BillingMode, key.PreferredSubscriptionID)
 				if err != nil {
-					return nil, qualityhttp.ErrCCTestKeyUnavailable
+					return nil, gatewayhttp.ErrPersonalKeyUnavailable
 				}
-				choices, err := eModels.KeyModels(ctx, key, subscription)
-				if err != nil {
-					return nil, err
-				}
-				models := make([]qualityhttp.KeyModel, 0, len(choices))
-				for _, choice := range choices {
-					protocols := make([]string, 0, len(choice.Protocols))
-					for _, protocol := range choice.Protocols {
-						protocols = append(protocols, string(protocol))
-					}
-					models = append(models, qualityhttp.KeyModel{ID: choice.ID, DisplayName: choice.DisplayName, Protocols: protocols})
-				}
-				return models, nil
+				return eModels.KeyModels(ctx, key, subscription)
 			})
 		// Third-party keys stay out of mutation audit bodies; JWT and panel
 		// admission still apply before the fixed-origin CCTest relay receives them.
