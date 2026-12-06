@@ -5,6 +5,7 @@ import CCTestPanel from '../CCTestPanel.vue'
 import { CCTestError, readCCTest, startCCTest } from '@/api/cctest'
 import { keysAPI } from '@/api/keys'
 import type { ApiKey } from '@/api/keys.types'
+import { personalKeyModels } from '@/api/modelQuality'
 import zh from '@/i18n/locales/zh/quality'
 
 // CCTestPanel.spec.ts exercises confirmation and task recovery using offline API
@@ -22,6 +23,7 @@ vi.mock('@/stores', () => ({
   }),
 }))
 vi.mock('@/api/keys', () => ({ keysAPI: { list: vi.fn() } }))
+vi.mock('@/api/modelQuality', () => ({ personalKeyModels: vi.fn() }))
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key, locale: { value: 'zh' } }),
 }))
@@ -67,6 +69,7 @@ beforeEach(() => {
     pages: 1,
     total: 1,
   })
+  vi.mocked(personalKeyModels).mockResolvedValue([])
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
   vi.mocked(startCCTest).mockResolvedValue({ taskId: 'task-example' })
   vi.mocked(readCCTest).mockResolvedValue(pending)
@@ -138,6 +141,10 @@ describe('CCTest paid admission and recovery', () => {
       'https://site.example',
     )
     await wrapper.get('[name="cctest-service-key"]').setValue('vendor-only')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'quality.catalog.useManual')!
+      .trigger('click')
     await wrapper.get('[name="cctest-model"]').setValue('claude-example')
     expect(startCCTest).not.toHaveBeenCalled()
     await confirm(wrapper)
@@ -172,7 +179,6 @@ describe('CCTest paid admission and recovery', () => {
     const wrapper = panel()
     await flushPromises()
     await wrapper.get('[name="cctest-service-key"]').setValue('vendor-only')
-    await wrapper.get('[name="cctest-model"]').setValue('claude-example')
     await wrapper.findAll('form')[0].trigger('submit')
     expect(wrapper.find('[data-test="confirm"]').exists()).toBe(false)
     expect(wrapper.findAll('option')).toHaveLength(2)
@@ -279,9 +285,9 @@ describe('CCTest paid admission and recovery', () => {
     expect(readCCTest).toHaveBeenCalledTimes(1)
   })
 
-  // Disconnect clears the service credential and aborts active browser work.
-  // Late completion from that disconnected request cannot start another poll.
-  it('clears authorization and rejects late replies when disconnected', async () => {
+  // Confirmed departure clears authorization while an admission reply is pending.
+  // A late accepted task cannot repopulate that panel or start progress polling.
+  it('clears authorization and rejects late replies after confirmed departure', async () => {
     let finish!: (value: { taskId: string }) => void
     vi.mocked(startCCTest).mockImplementation(
       () =>
@@ -293,12 +299,17 @@ describe('CCTest paid admission and recovery', () => {
     await fill(wrapper)
     await confirm(wrapper)
     const signal = vi.mocked(startCCTest).mock.calls[0][2]
-    await wrapper
-      .findAll('button')
-      .find((button) => button.text() === 'quality.cctest.disconnect')!
-      .trigger('click')
+    expect(
+      wrapper
+        .findAll('button')
+        .find((button) => button.text() === 'quality.cctest.disconnect')!
+        .attributes('disabled'),
+    ).toBeDefined()
+    wrapper.vm.$.exposed!.leave()
+    await flushPromises()
     expect(signal.aborted).toBe(true)
     expect((wrapper.get('[name="cctest-service-key"]').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('[name="cctest-target-key"]').element as HTMLInputElement).value).toBe('')
     finish({ taskId: 'late-task' })
     await flushPromises()
     expect(readCCTest).not.toHaveBeenCalled()

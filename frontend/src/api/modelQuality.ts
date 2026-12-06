@@ -43,6 +43,27 @@ export interface QualityTarget {
   models: string[] // Eligible configured model names.
 }
 
+// PersonalKeyModel contains gateway-approved request metadata without credential material.
+export interface PersonalKeyModel {
+  id: string // Complete client request ID.
+  display_name: string // Effective group display name.
+  protocols: string[] // Available client entry protocols.
+}
+
+// personalKeyModels reads one owned Key's configured choices without calling models.
+// The caller owns cancellation and rejects responses after its account or Key
+// changes. Empty catalogues remain distinct from failed reads for manual entry.
+export async function personalKeyModels(
+  keyID: number,
+  signal: AbortSignal,
+): Promise<PersonalKeyModel[]> {
+  return (
+    await apiClient.get<{ models: PersonalKeyModel[] }>(`/model-quality/keys/${keyID}/models`, {
+      signal,
+    })
+  ).data.models
+}
+
 // listQuality reads bounded public reports without exposing private execution metadata.
 export async function listQuality(): Promise<QualityReport[]> {
   return (await apiClient.get<{ reports: QualityReport[] }>('/model-quality')).data.reports

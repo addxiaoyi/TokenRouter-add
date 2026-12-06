@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CCTestReport } from '@/api/cctest'
 
@@ -9,9 +9,14 @@ import type { CCTestReport } from '@/api/cctest'
 // fingerprint weights, capability scores, and the site's billing records.
 
 // Props supplies one sanitized report received through the fixed-origin relay.
-const props = defineProps<{ report: CCTestReport }>()
+const props = defineProps<{
+  report: CCTestReport // Sanitized third-party report.
+  targetModel?: string // Model captured before submission.
+  targetURL?: string // Destination captured before submission.
+}>()
 // Numeric observations retain their vendor units and distinguish missing values from zero.
 const { t, locale } = useI18n()
+const title = ref<HTMLElement | null>(null)
 const verdict = computed(() => {
   const codes = ['official', 'official_flawed', 'unofficial', 'reversed', 'not_claude']
   return codes.includes(props.report.verdictKey) ? props.report.verdictKey : 'unknown'
@@ -33,13 +38,25 @@ function number(value: number | undefined) {
     ? new Intl.NumberFormat(locale.value, { maximumFractionDigits: 4 }).format(value)
     : t('quality.cctest.unavailable')
 }
+
+// focusResult moves reading focus to a terminal report without animated scrolling.
+function focusResult() {
+  title.value?.focus({ preventScroll: true })
+}
+defineExpose({ focusResult })
 </script>
 
 <template>
   <section class="card space-y-5 p-5" aria-labelledby="cctest-report-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="space-y-2">
-        <h3 id="cctest-report-title" class="font-semibold">{{ t('quality.cctest.result') }}</h3>
+        <h3
+          id="cctest-report-title"
+          ref="title"
+          tabindex="-1"
+          class="font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+          >{{ t('quality.cctest.result') }}</h3
+        >
         <p v-if="report.status === 'done'" class="text-lg font-semibold">{{
           t(`quality.cctest.verdicts.${verdict}`)
         }}</p>
@@ -50,6 +67,16 @@ function number(value: number | undefined) {
         class="text-2xl font-semibold tabular-nums"
         >{{ number(report.total) }} / 100</p
       >
+    </div>
+    <div
+      v-if="targetModel || targetURL"
+      class="space-y-1 border-b border-gray-200 pb-4 text-sm dark:border-dark-600"
+    >
+      <p class="break-all"
+        >{{ t('quality.workflow.testedModel') }}
+        {{ targetModel || report.expectedModel || t('quality.cctest.unavailable') }}</p
+      >
+      <p v-if="targetURL" class="break-all text-gray-500 dark:text-dark-300">{{ targetURL }}</p>
     </div>
     <p class="text-sm leading-6 text-gray-500">{{ t('quality.cctest.resultNotice') }}</p>
     <p
@@ -113,5 +140,8 @@ function number(value: number | undefined) {
         </div>
       </dl>
     </div>
+    <p class="border-t border-gray-200 pt-4 text-sm leading-6 dark:border-dark-600">{{
+      t(report.status === 'error' ? 'quality.workflow.failedNext' : 'quality.workflow.vendorNext')
+    }}</p>
   </section>
 </template>

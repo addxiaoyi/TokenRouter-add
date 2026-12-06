@@ -213,19 +213,17 @@ func (h *ModelsHandler) Models(c *gin.Context) {
 		return
 	}
 	h.captureModelAttributes(c, groupID, resolution.Models, "")
-	availableModels := routing.RequestableModelIDs(resolution.Models)
+	var group *routing.Group
+	if apiKey != nil {
+		group = apiKey.Group
+	}
+	availableModels := keyGroupModelIDs(apiKey, group, resolution.Models)
 	if apiKey != nil && apiKey.Group != nil && customListEnabled(apiKey.Group) {
 		// Intersect before adding aliases so their target needs to remain visible
 		// under both configured request eligibility and the group display selection.
-		availableModels = FilterModelsByCustomList(availableModels, nil, apiKey.Group.ModelsListConfig.Models)
-		availableModels = apikey.AppendAPIKeyModelAliases(availableModels, apiKey.ModelMapping)
 		h.WriteCustomModelsList(c, platform, availableModels)
 		return
 	}
-	if apiKey != nil {
-		availableModels = apikey.AppendAPIKeyModelAliases(availableModels, apiKey.ModelMapping)
-	}
-
 	// An unrestricted catalogue combines platforms in one OpenAI list envelope,
 	// while each entry retains its own resolved display and ownership metadata.
 	if platform == "" {
@@ -321,13 +319,9 @@ func (h *ModelsHandler) CompositeRequestableModels(c *gin.Context, apiKey *apike
 			c.Abort()
 			return nil
 		}
-		available := routing.RequestableModelIDs(resolution.Models)
-		if customListEnabled(group) {
-			available = FilterModelsByCustomList(available, nil, group.ModelsListConfig.Models)
-		}
 		// Expand aliases within each eligible group before adding its prefix. This
 		// prevents an alias from borrowing target availability from a different binding.
-		available = apikey.AppendAPIKeyModelAliases(available, apiKey.ModelMapping)
+		available := keyGroupModelIDs(apiKey, group, resolution.Models)
 		for _, model := range available {
 			prefixed := binding.Prefix + "/" + model
 			if _, exists := seen[prefixed]; exists {

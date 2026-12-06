@@ -44,7 +44,7 @@
 | 代理、分组与模型属性 | `views/admin/proxies/`（过期推算与详情弹窗）、`views/admin/groups/`（分组草稿与弹窗） | `components/admin/proxy/`（代理选择器）、`components/admin/group/`（共享分组表单规则）、`components/admin/model-attributes/`（模型属性组件） |
 | 运维、系统及其他页面 | `views/admin/{ops,orders,affiliates,risk-control,mcp}/`、`views/user/keys/`、`views/home/` | `components/ops/` 放被请求查询、管理端用量和运维看板复用的错误日志表格与详情弹窗；`components/admin/system/` 放系统版本操作，`components/announcements/` 放公告，`components/auth/` 放验证码 |
 
-模型检测的指纹与 CCTest 面板共用个人 Key 元数据加载器，按当前登录账户读取全部分页并过滤团队凭据。指纹采集确认后临时读取凭据直连本站网关；CCTest 只提交 Key ID，由后端校验和取用。两者保留外部 Key 输入，切换来源或 Key 会撤销费用确认；父页面按账户和路由重新挂载面板。
+模型检测的指纹与 CCTest 面板共用个人 Key 元数据加载器和模型选择器，按当前登录账户读取全部 Key 分页并过滤团队凭据，模型目录按所选 Key 独立读取。指纹采集确认后临时读取凭据直连本站网关；CCTest 只提交 Key ID，由后端校验和取用。切换来源、Key 或账户清空模型并撤销费用确认，过期目录响应不覆盖新选择。父页面在未完成检测离开前确认，批准后释放本地工作；账户变化直接重新挂载。布局与交互边界见[模型检测](../domains/model_quality.md)。
 
 <a id="dependency_ownership"></a>
 ## 类型所有权与依赖方向

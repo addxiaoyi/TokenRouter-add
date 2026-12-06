@@ -300,6 +300,7 @@
   "GET /api/v1/marketplace/models/available",
   "GET /api/v1/marketplace/stats",
   "GET /api/v1/model-quality",
+  "GET /api/v1/model-quality/keys/:id/models",
   "GET /api/v1/monitoring",
   "GET /api/v1/monitoring/freewatch/performance",
   "GET /api/v1/monitoring/models",

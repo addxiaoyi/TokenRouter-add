@@ -12,6 +12,84 @@ export default {
     directory: 'External tools',
     assessment: 'Capability checks',
   },
+  methodHints: {
+    fingerprint: 'GPT / Claude · Three statistical samples · Analyzed in your browser',
+    cctest: 'Claude checks · Third-party service · Separate CCTest authorization required',
+    directory: 'Browse other detectors and check their authorization and pricing before use.',
+    assessment: 'Browse fixed-suite results. Capability scores and model identity are separate.',
+  },
+  workflow: {
+    auto: 'Automatic check',
+    manual: 'Paste answers',
+    target: 'Choose the target API',
+    model: 'Enter a model',
+    review: 'Confirm and check',
+    modelPlaceholder: 'Enter a complete model ID supported by this key',
+    modelHelp: 'Use a model available in the selected key’s group.',
+    browseModels: 'Browse models',
+    options: 'API settings and reference label',
+    details: 'Method, costs, and privacy details',
+    samples: 'View the three prompts and raw answers',
+    sampleProgress: 'Collected {done} / 3 samples',
+    ready: 'Configuration is ready. Confirm the costs to begin.',
+    chooseKey: 'Choose an available key first.',
+    enterKey: 'Enter the target API key.',
+    enterModel: 'Enter the model ID to check.',
+    enterURL: 'Enter a valid API URL.',
+    consent: 'Accept the cost confirmation to begin.',
+    preparing: 'Preparing the local engine and three prompts…',
+    noSamples: 'Prompts are not ready. Generate three new prompts.',
+    directCost: 'Up to 3 model requests, billed as target API usage.',
+    directPrivacy:
+      'Answers are analyzed in your browser. Your key goes only to the target API you confirm.',
+    reference: 'The reference label compares results; it is separate from the requested model ID.',
+    authorization: 'Authorize CCTest',
+    enterServiceKey: 'Enter your separate CCTest service key.',
+    vendorCost: '1 CCTest credit + target model usage charges',
+    vendorPrivacy:
+      'After confirmation, the target key is sent to CCTest. Use a temporary key with a spending limit.',
+    audit: 'Optional: token audit',
+    summary: 'Target, costs and run status',
+    notSelected: 'Not selected',
+    testedModel: 'Tested model:',
+    unknownTotal: 'Total cost depends on the target API. A price estimate is unavailable.',
+    siteBilling:
+      'Model usage draws from your site balance or subscription under this key’s billing settings.',
+    fingerprintNext:
+      'Cross-check an independent sample and protocol evidence. You can generate new prompts to repeat the comparison.',
+    vendorNext:
+      'Compare these findings with independent samples and provider records. Keep the task ID to read this report again.',
+    failedNext:
+      'Keep the task ID and check its status and credits at CCTest before deciding whether to submit another paid check.',
+    stages: {
+      idle: 'Ready',
+      preparing: 'Preparing prompts and reference bank',
+      collecting: 'Collecting independent model answers',
+      analyzing: 'Analyzing the three samples locally',
+    },
+  },
+  catalog: {
+    choose: 'Choose a requestable model',
+    search: 'Search display name or full model ID',
+    loading: 'Loading this key’s model catalogue…',
+    failed: 'Model catalogue could not be loaded. Refresh or enter a model ID manually.',
+    empty: 'No configured models were returned. Refresh or enter a model ID manually.',
+    available: '{count} configured models. Availability is checked again when requested.',
+    refresh: 'Refresh models',
+    useManual: 'Enter model ID manually',
+    useList: 'Choose from catalogue',
+  },
+  leave: {
+    title: 'Leave this check?',
+    fingerprint:
+      'Leaving stops local sampling and analysis and clears temporary credentials and answers. Requests already accepted by the API may still be billed.',
+    vendor:
+      'This task is unfinished or its submission is uncertain. Leaving stops local reads and clears authorization. CCTest may continue running and charging. Keep any task ID below to recover later.',
+    assessment:
+      'Leaving stops local progress reads. The server-owned capability assessment continues and can be recovered from the management page.',
+    stay: 'Keep working',
+    confirm: 'Leave this check',
+  },
   cctest: {
     title: 'CCTest official API',
     description:
@@ -156,6 +234,7 @@ export default {
     manual: 'Paste answers for local browser analysis',
     api: 'Direct browser API requests',
     reference: 'Claimed model (optional reference label)',
+    referenceResult: 'Claimed model:',
     noReference: 'Unlisted model or no claimed-label comparison',
     referenceNotice:
       'The bank contains {count} GPT / Claude reference labels. Unlisted models, system prompts, reasoning settings, and mixed routing can affect results. These labels are not official model certifications.',

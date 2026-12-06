@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore, useAuthStore } from '@/stores'
 import { keysAPI } from '@/api/keys'
@@ -19,18 +19,21 @@ import {
   type FingerprintProtocol,
 } from './directFingerprint'
 import { isPersonalKeyAvailable, usePersonalKeys } from './usePersonalKeys'
+import KeyModelPicker from './KeyModelPicker.vue'
 
 // ModelFingerprintPanel.vue coordinates three independent samples and local
 // statistical attribution. Manual input and browser API calls share the same
 // vendored challenges, completeness checks, and open-set rejection behavior.
-// Reference labels come from ModelTrace's bank, whose provenance is visible
-// beside the result; a difference is a reason to investigate rather than proof
-// that an API operator substituted a model.
+// Reference labels come from ModelTrace's bank, whose provenance appears in the
+// expandable method details. A difference is a reason to investigate rather than
+// proof that an API operator substituted a model.
 //
 // One controller owns preparation, sampling, or analysis at a time. Inputs stay
 // fixed during work and cancellation invalidates ownership before aborting.
 // Late results cannot populate a replacement run. Unmount clears credentials
 // and aborts work; the parent also remounts this panel when account scope changes.
+// Optional settings and raw samples stay in retained disclosures, so automatic
+// checks keep their target, cost confirmation, and result ahead of technical details.
 
 // Panel drafts stay in component memory; no model answer or credential is persisted between visits.
 const { t, locale } = useI18n()
@@ -47,6 +50,8 @@ const {
 const { copyToClipboard } = useClipboard()
 const noticeURL = `${import.meta.env.BASE_URL}model-fingerprint/NOTICE.md`
 const mode = ref(auth.isAuthenticated ? 'api' : 'manual')
+// Manual collection opens its answer editor; automatic checks retain samples in a closed inspector until requested.
+const samplesOpen = ref(mode.value === 'manual')
 const keySource = ref<'personal' | 'manual'>(auth.isAuthenticated ? 'personal' : 'manual')
 const protocol = ref<FingerprintProtocol>('chat')
 const baseURL = ref('')
@@ -62,11 +67,22 @@ const busy = ref(false)
 const completed = ref(0)
 const failure = ref('')
 const attribution = ref<FingerprintResult | null>(null)
+const stage = ref<'idle' | 'preparing' | 'collecting' | 'analyzing'>('idle')
+const resultTitle = ref<HTMLElement | null>(null)
+// Partial answers and collected API samples remain unfinished work until attribution succeeds or challenges are regenerated.
+const needsLeaveConfirmation = computed(
+  () =>
+    busy.value ||
+    (!attribution.value && (completed.value > 0 || answers.value.some((answer) => answer.trim()))),
+)
 let controller: AbortController | null = null
 
 // Display choices distinguish a claimed reference label from the literal model sent to an endpoint.
 const modeOptions = computed(() =>
-  ['manual', 'api'].map((value) => ({ value, label: t(`quality.fingerprint.${value}`) })),
+  ['api', 'manual'].map((value) => ({
+    value,
+    label: t(value === 'api' ? 'quality.workflow.auto' : 'quality.workflow.manual'),
+  })),
 )
 const protocolOptions = [
   { value: 'chat', label: 'OpenAI Chat Completions' },
@@ -129,6 +145,23 @@ const canRequest = computed(() =>
     challenges.value.length === 3,
   ),
 )
+// requestHint explains the first unfinished field without revealing or retrieving credentials.
+// It follows the same availability checks as admission; consent remains separate
+// from configuration readiness and is reset by the existing synchronous watchers.
+const requestHint = computed(() => {
+  if (busy.value) return t(`quality.workflow.stages.${stage.value}`)
+  if (keySource.value === 'personal') {
+    if (keysLoading.value) return t('quality.cctest.loadingKeys')
+    if (keysFailed.value) return t('quality.cctest.keysFailed')
+    if (!personalKey.value || !isPersonalKeyAvailable(personalKey.value))
+      return t('quality.workflow.chooseKey')
+  } else if (!apiKey.value.trim()) return t('quality.workflow.enterKey')
+  if (!model.value.trim()) return t('quality.workflow.enterModel')
+  if (!destination.value) return t('quality.workflow.enterURL')
+  if (challenges.value.length !== 3) return t('quality.workflow.noSamples')
+  if (!consent.value) return t('quality.workflow.consent')
+  return t('quality.workflow.ready')
+})
 const verdict = computed(() => {
   if (!attribution.value?.accepted_model) return 'uncertain'
   if (!reference.value) return 'attributed'
@@ -173,6 +206,7 @@ async function regenerate() {
   const current = new AbortController()
   controller = current
   busy.value = true
+  stage.value = 'preparing'
   failure.value = ''
   attribution.value = null
   challenges.value = []
@@ -192,6 +226,7 @@ async function regenerate() {
   } finally {
     if (controller === current) {
       busy.value = false
+      stage.value = 'idle'
       controller = null
     }
   }
@@ -205,6 +240,7 @@ async function analyze() {
   const current = new AbortController()
   controller = current
   busy.value = true
+  stage.value = 'analyzing'
   failure.value = ''
   attribution.value = null
   try {
@@ -224,6 +260,7 @@ async function analyze() {
   } finally {
     if (controller === current) {
       busy.value = false
+      stage.value = 'idle'
       controller = null
     }
   }
@@ -255,6 +292,7 @@ async function requestSamples() {
   }
   controller = current
   busy.value = true
+  stage.value = 'collecting'
   failure.value = ''
   attribution.value = null
   answers.value = ['', '', '']
@@ -275,6 +313,7 @@ async function requestSamples() {
       answers.value[index] = text
       completed.value = index + 1
     }
+    stage.value = 'analyzing'
     const report = await runFingerprint<FingerprintResult>(
       {
         action: 'analyze',
@@ -293,6 +332,7 @@ async function requestSamples() {
     if (controller === current) {
       apiKey.value = ''
       busy.value = false
+      stage.value = 'idle'
       controller = null
     }
   }
@@ -307,6 +347,8 @@ function cancel() {
   current?.abort()
   apiKey.value = ''
   busy.value = false
+  stage.value = 'idle'
+  consent.value = false
   failure.value = t('quality.fingerprint.cancelled')
 }
 
@@ -339,6 +381,16 @@ watch(
 watch(keySource, () => {
   apiKey.value = ''
 })
+watch(mode, () => {
+  samplesOpen.value = mode.value === 'manual'
+})
+// Results receive reading focus only after complete analysis, never during sample
+// collection. Focus without scrolling respects the user's reduced-motion setting.
+watch(attribution, async (report) => {
+  if (!report) return
+  await nextTick()
+  resultTitle.value?.focus({ preventScroll: true })
+})
 onMounted(() => {
   void app.fetchPublicSettings()
   void regenerate()
@@ -348,251 +400,426 @@ onBeforeUnmount(() => {
   controller = null
   apiKey.value = ''
 })
+defineExpose({ needsLeaveConfirmation, leave: cancel })
 </script>
 
 <template>
-  <section class="space-y-4" aria-labelledby="fingerprint-heading">
-    <div class="card space-y-4 p-5">
-      <div class="flex flex-wrap items-start justify-between gap-3"
-        ><div class="min-w-0 space-y-2"
-          ><h2 id="fingerprint-heading" class="font-semibold">{{
-            t('quality.fingerprint.title')
-          }}</h2
-          ><p class="text-sm leading-6 text-gray-500">{{
-            t('quality.fingerprint.explanation')
-          }}</p></div
-        ><button type="button" class="btn btn-secondary" :disabled="busy" @click="regenerate">{{
-          t('quality.fingerprint.regenerate')
-        }}</button></div
-      >
-      <p class="text-sm leading-6 text-gray-500"
-        >{{ t('quality.fingerprint.provenance') }}
-        <a
-          href="https://github.com/xqy2006/ModelTrace"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-link"
-          >ModelTrace</a
+  <section class="mx-auto w-full max-w-7xl space-y-4" aria-labelledby="fingerprint-heading">
+    <div class="space-y-4">
+      <div class="space-y-2">
+        <h2 id="fingerprint-heading" class="text-lg font-semibold">{{
+          t('quality.fingerprint.title')
+        }}</h2>
+        <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+          t('quality.fingerprint.explanation')
+        }}</p>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <SettingsSegmented
+          v-model="mode"
+          :options="modeOptions"
+          :ariaLabel="t('quality.fingerprint.mode')"
+          :disabled="busy"
+        />
+        <button
+          type="button"
+          class="btn btn-secondary min-h-11"
+          :disabled="busy"
+          @click="regenerate"
+          >{{ t('quality.fingerprint.regenerate') }}</button
         >
-        ·
-        <a :href="noticeURL" target="_blank" rel="noopener noreferrer" class="text-link">{{
-          t('quality.fingerprint.license')
-        }}</a></p
-      >
-      <div class="grid gap-4 sm:grid-cols-2"
-        ><label class="space-y-2"
-          ><span class="text-sm">{{ t('quality.fingerprint.mode') }}</span
-          ><Select v-model="mode" :options="modeOptions" :disabled="busy" /></label
-        ><label class="space-y-2"
-          ><span class="text-sm">{{ t('quality.fingerprint.reference') }}</span
-          ><Select
-            v-model="reference"
-            :options="referenceOptions"
-            :disabled="busy"
-            searchable /></label
-      ></div>
-      <p class="text-xs leading-5 text-gray-500">{{
-        t('quality.fingerprint.referenceNotice', { count: models.length })
-      }}</p>
-      <p v-if="builtAt" class="text-xs text-gray-500">{{
-        t('quality.fingerprint.bankBuilt', { time: new Date(builtAt).toLocaleDateString() })
-      }}</p>
+      </div>
     </div>
-
     <form
       v-if="mode === 'api'"
-      class="card space-y-4 p-5"
+      class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.72fr)]"
       autocomplete="off"
       @submit.prevent="requestSamples"
     >
-      <h3 class="font-semibold">{{ t('quality.fingerprint.api') }}</h3>
-      <SettingsSegmented
-        v-model="keySource"
-        :options="sourceOptions"
-        :ariaLabel="t('quality.cctest.keySource')"
-        :disabled="busy"
-      />
-      <div v-if="keySource === 'personal'" class="space-y-2">
-        <label for="fingerprint-personal-key" class="block text-sm">{{
-          t('quality.cctest.personalKey')
-        }}</label>
-        <Select
-          id="fingerprint-personal-key"
-          v-model="personalKeyID"
-          :options="keyOptions"
-          :placeholder="t('quality.cctest.chooseKey')"
-          :disabled="busy || keysLoading || keysFailed"
-          searchable
-        />
-        <p v-if="keysLoading" role="status" class="text-sm text-gray-500">{{
-          t('quality.cctest.loadingKeys')
-        }}</p>
-        <p v-else-if="keysFailed" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
-          t('quality.cctest.keysFailed')
-        }}</p>
-        <p v-else-if="!keyOptions.some((key) => !key.disabled)" class="text-sm text-gray-500">{{
-          t('quality.cctest.noKeys')
-        }}</p>
-        <div class="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            class="btn btn-secondary"
-            :disabled="busy || keysLoading"
-            @click="reloadKeys"
-            >{{ t('quality.cctest.refreshKeys') }}</button
+      <div class="card min-w-0 space-y-4 p-4 sm:p-6">
+        <h3 class="flex items-center gap-2 font-semibold">
+          <span
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 text-sm dark:bg-dark-600"
+            >1</span
           >
-          <RouterLink class="text-link text-sm" to="/keys">{{
-            t('quality.cctest.manageKeys')
-          }}</RouterLink>
-        </div>
-        <p class="text-xs leading-5 text-gray-500">{{ t('quality.fingerprint.personalNotice') }}</p>
-        <p v-if="!effectiveBaseURL" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
-          t('quality.cctest.errors.CCTEST_SITE_URL_UNAVAILABLE')
-        }}</p>
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2"
-        ><label class="space-y-2 sm:col-span-2"
-          ><span class="text-sm">Base URL</span
-          ><input
-            v-if="keySource === 'manual'"
-            v-model="baseURL"
-            type="url"
-            class="input w-full"
-            placeholder="https://api.example.com/v1"
-            maxlength="2048"
-            :disabled="busy"
-            required /><input
-            v-else
-            :value="effectiveBaseURL"
-            type="url"
-            class="input w-full"
-            readonly
-            required /></label
-        ><label class="space-y-2"
-          ><span class="text-sm">{{ t('quality.fingerprint.protocol') }}</span
-          ><Select v-model="protocol" :options="protocolOptions" :disabled="busy" /></label
-        ><label class="space-y-2"
-          ><span class="text-sm">{{ t('quality.fingerprint.requestModel') }}</span
-          ><input
+          {{ t('quality.workflow.target') }}
+        </h3>
+        <SettingsSegmented
+          v-model="keySource"
+          :options="sourceOptions"
+          :ariaLabel="t('quality.cctest.keySource')"
+          :disabled="busy"
+        />
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div v-if="keySource === 'personal'" class="min-w-0 space-y-2">
+            <label for="fingerprint-personal-key" class="block text-sm font-medium">{{
+              t('quality.cctest.personalKey')
+            }}</label>
+            <Select
+              id="fingerprint-personal-key"
+              v-model="personalKeyID"
+              :options="keyOptions"
+              :aria-label="t('quality.cctest.personalKey')"
+              :placeholder="t('quality.cctest.chooseKey')"
+              :disabled="busy || keysLoading || keysFailed"
+              searchable
+            />
+          </div>
+          <label v-else class="block min-w-0 space-y-2">
+            <span class="text-sm font-medium">Base URL</span>
+            <input
+              v-model="baseURL"
+              type="url"
+              class="input w-full"
+              placeholder="https://api.example.com/v1"
+              maxlength="2048"
+              :disabled="busy"
+              required
+            />
+          </label>
+          <KeyModelPicker
+            id="fingerprint-model"
             v-model="model"
-            class="input w-full"
-            maxlength="256"
+            :personal="keySource === 'personal'"
+            :key-id="personalKeyID"
+            :owner-id="auth.user?.id"
             :disabled="busy"
-            required /></label
-        ><label v-if="keySource === 'manual'" class="space-y-2 sm:col-span-2"
-          ><span class="text-sm">API Key</span
-          ><input
+            :label="t('quality.fingerprint.requestModel')"
+          />
+        </div>
+        <div v-if="keySource === 'personal'" class="space-y-2">
+          <p v-if="keysLoading" role="status" class="text-sm text-gray-500">{{
+            t('quality.cctest.loadingKeys')
+          }}</p>
+          <p v-else-if="keysFailed" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+            t('quality.cctest.keysFailed')
+          }}</p>
+          <p v-else-if="!keyOptions.some((key) => !key.disabled)" class="text-sm text-gray-500">{{
+            t('quality.cctest.noKeys')
+          }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-secondary min-h-11"
+              :disabled="busy || keysLoading"
+              @click="reloadKeys"
+              >{{ t('quality.cctest.refreshKeys') }}</button
+            >
+            <RouterLink class="text-link inline-flex min-h-11 items-center text-sm" to="/keys">{{
+              t('quality.cctest.manageKeys')
+            }}</RouterLink>
+          </div>
+          <p v-if="!effectiveBaseURL" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+            t('quality.cctest.errors.CCTEST_SITE_URL_UNAVAILABLE')
+          }}</p>
+        </div>
+        <label v-if="keySource === 'manual'" class="block space-y-2">
+          <span class="text-sm font-medium">API Key</span>
+          <input
             v-model="apiKey"
             type="password"
             class="input w-full"
-            autocomplete="off"
+            autocomplete="new-password"
             spellcheck="false"
             maxlength="4096"
             :disabled="busy"
-            required /></label
-      ></div>
-      <p class="text-sm leading-6 text-gray-500">{{ t('quality.fingerprint.privacy') }}</p>
-      <p class="text-sm leading-6 text-gray-500">{{ t('quality.fingerprint.cost') }}</p>
-      <p v-if="destination" class="break-all text-xs text-gray-500"
-        >{{ t('quality.fingerprint.destination') }} {{ destination }}</p
-      >
-      <label class="flex items-start gap-2 text-sm leading-6"
-        ><input v-model="consent" type="checkbox" class="mt-1" :disabled="busy" /><span>{{
-          t('quality.fingerprint.consent')
-        }}</span></label
-      >
-      <div class="flex flex-wrap items-center gap-3"
-        ><button class="btn btn-primary" :disabled="busy || !canRequest">{{
-          t('quality.fingerprint.request')
-        }}</button
-        ><span v-if="busy" role="status" class="text-sm text-gray-500">{{
-          t('quality.fingerprint.progress', { done: completed })
-        }}</span></div
-      >
-    </form>
-    <p v-else class="text-sm leading-6 text-gray-500">{{
-      t('quality.fingerprint.instructions')
-    }}</p>
-
-    <div v-if="busy" class="flex flex-wrap items-center gap-3" role="status"
-      ><span class="text-sm text-gray-500">{{ t('quality.fingerprint.working') }}</span
-      ><button type="button" class="btn btn-secondary" @click="cancel">{{
-        t('quality.fingerprint.cancel')
-      }}</button></div
-    >
-    <p v-if="failure" role="alert" class="card p-4 text-sm text-amber-700 dark:text-amber-400">{{
-      failure
-    }}</p>
-    <div v-if="challenges.length" class="grid gap-4 xl:grid-cols-3">
-      <article
-        v-for="(challenge, index) in challenges"
-        :key="challenge.id"
-        class="card min-w-0 space-y-3 p-5"
-      >
-        <div class="flex flex-wrap items-center justify-between gap-2"
-          ><h3 class="text-sm font-semibold">{{
-            t('quality.fingerprint.challenge', {
-              number: index + 1,
-              count: challenge.expected_count,
-            })
-          }}</h3
-          ><button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            @click="copyToClipboard(challenge.prompt)"
-            >{{ t('quality.fingerprint.copy') }}</button
-          ></div
-        >
-        <Disclosure summary-class="text-left text-sm text-gray-500">
-          <template #summary>{{ t('quality.fingerprint.viewPrompt') }}</template>
-          <p class="mt-3 whitespace-pre-wrap break-words text-xs leading-6 text-gray-500">{{
-            challenge.prompt
-          }}</p>
-        </Disclosure>
-        <label class="block space-y-2"
-          ><span class="text-sm">{{ t('quality.fingerprint.answer', { number: index + 1 }) }}</span
-          ><textarea
-            v-model="answers[index]"
-            class="input min-h-48 w-full resize-y font-mono text-xs leading-6"
-            rows="8"
-            maxlength="24000"
-            :disabled="busy"
-            :placeholder="t('quality.fingerprint.paste')"
-            spellcheck="false"
+            required
           />
         </label>
-      </article>
+        <Disclosure
+          summary-class="inline-flex min-h-11 items-center gap-2 text-left text-sm font-medium"
+        >
+          <template #summary>{{ t('quality.workflow.options') }}</template>
+          <div class="space-y-4 pt-4">
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="block space-y-2">
+                <span class="text-sm">{{ t('quality.fingerprint.protocol') }}</span>
+                <Select
+                  v-model="protocol"
+                  :options="protocolOptions"
+                  :aria-label="t('quality.fingerprint.protocol')"
+                  :disabled="busy"
+                />
+              </label>
+              <label class="block space-y-2">
+                <span class="text-sm">{{ t('quality.fingerprint.reference') }}</span>
+                <Select
+                  v-model="reference"
+                  :options="referenceOptions"
+                  :aria-label="t('quality.fingerprint.reference')"
+                  :disabled="busy"
+                  searchable
+                />
+              </label>
+            </div>
+            <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+              t('quality.workflow.reference')
+            }}</p>
+            <label v-if="keySource === 'personal'" class="block space-y-2">
+              <span class="text-sm">Base URL</span>
+              <input :value="effectiveBaseURL" type="url" class="input w-full" readonly />
+            </label>
+          </div>
+        </Disclosure>
+      </div>
+      <aside
+        class="card min-w-0 space-y-4 self-start p-4 sm:p-6 xl:sticky xl:top-20"
+        :aria-label="t('quality.workflow.summary')"
+      >
+        <h3 class="flex items-center gap-2 font-semibold">
+          <span
+            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-200 text-sm dark:bg-dark-600"
+            >2</span
+          >
+          {{ t('quality.workflow.review') }}
+        </h3>
+        <dl class="space-y-3 border-b border-gray-200 pb-4 text-sm dark:border-dark-600">
+          <div class="space-y-1"
+            ><dt class="text-gray-500 dark:text-dark-300">{{ t('quality.workflow.target') }}</dt
+            ><dd class="break-words">{{
+              keySource === 'personal'
+                ? personalKey?.name || t('quality.workflow.notSelected')
+                : t('quality.cctest.manualSource')
+            }}</dd></div
+          >
+          <div class="space-y-1"
+            ><dt class="text-gray-500 dark:text-dark-300">{{
+              t('quality.fingerprint.requestModel')
+            }}</dt
+            ><dd class="break-all font-mono">{{
+              model || t('quality.workflow.notSelected')
+            }}</dd></div
+          >
+          <div class="space-y-1"
+            ><dt class="text-gray-500 dark:text-dark-300">{{
+              t('quality.fingerprint.destination')
+            }}</dt
+            ><dd class="break-all">{{ destination || t('quality.workflow.notSelected') }}</dd></div
+          >
+        </dl>
+        <p class="text-sm font-medium">{{ t('quality.workflow.directCost') }}</p>
+        <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+          t('quality.workflow.directPrivacy')
+        }}</p>
+        <p class="text-sm text-gray-500 dark:text-dark-300">{{
+          t('quality.workflow.unknownTotal')
+        }}</p>
+        <p
+          v-if="keySource === 'personal'"
+          class="text-sm leading-6 text-gray-500 dark:text-dark-300"
+          >{{ t('quality.workflow.siteBilling') }}</p
+        >
+        <label class="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-6">
+          <input v-model="consent" type="checkbox" class="mt-1" :disabled="busy" />
+          <span>{{ t('quality.fingerprint.consent') }}</span>
+        </label>
+        <button
+          class="btn btn-primary min-h-11 w-full"
+          :disabled="busy || !canRequest"
+          aria-describedby="fingerprint-request-hint"
+          >{{ busy ? t('quality.fingerprint.working') : t('quality.fingerprint.request') }}</button
+        >
+        <p
+          id="fingerprint-request-hint"
+          role="status"
+          class="text-sm leading-6 text-gray-500 dark:text-dark-300"
+          >{{ requestHint }}</p
+        >
+        <div
+          v-if="busy"
+          class="space-y-3 border-t border-gray-200 pt-4 dark:border-dark-600"
+          role="status"
+        >
+          <p class="text-sm font-medium">{{ t(`quality.workflow.stages.${stage}`) }}</p>
+          <template v-if="stage === 'collecting' || stage === 'analyzing'">
+            <progress
+              class="w-full"
+              :value="completed"
+              :max="3"
+              :aria-label="t('quality.workflow.sampleProgress', { done: completed })"
+            />
+            <p class="text-sm text-gray-500 dark:text-dark-300">{{
+              t('quality.workflow.sampleProgress', { done: completed })
+            }}</p>
+          </template>
+          <button type="button" class="btn btn-secondary min-h-11 w-full" @click="cancel">{{
+            t('quality.fingerprint.cancel')
+          }}</button>
+        </div>
+        <p
+          v-if="failure"
+          role="alert"
+          class="text-sm leading-6 text-amber-700 dark:text-amber-400"
+          >{{ failure }}</p
+        >
+      </aside>
+    </form>
+    <div v-else class="card space-y-4 p-4 sm:p-6">
+      <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+        t('quality.fingerprint.instructions')
+      }}</p>
+      <label class="block space-y-2">
+        <span class="text-sm">{{ t('quality.fingerprint.reference') }}</span>
+        <Select
+          v-model="reference"
+          :options="referenceOptions"
+          :aria-label="t('quality.fingerprint.reference')"
+          :disabled="busy"
+          searchable
+        />
+      </label>
     </div>
-    <button
-      v-if="challenges.length"
-      type="button"
-      class="btn btn-primary"
-      :disabled="busy || !canAnalyze"
-      @click="analyze"
-      >{{ t('quality.fingerprint.analyze') }}</button
-    >
 
-    <section v-if="attribution" class="card space-y-4 p-5" aria-live="polite">
-      <h3 class="font-semibold">{{ t(`quality.fingerprint.verdicts.${verdict}`) }}</h3>
+    <div v-if="busy && mode === 'manual'" class="card space-y-3 p-4" role="status">
+      <p class="text-sm">{{ t(`quality.workflow.stages.${stage}`) }}</p>
+      <template v-if="stage === 'analyzing'">
+        <progress
+          class="w-full"
+          :value="completed"
+          :max="3"
+          :aria-label="t('quality.workflow.sampleProgress', { done: completed })"
+        />
+        <p class="text-sm text-gray-500">{{
+          t('quality.workflow.sampleProgress', { done: completed })
+        }}</p>
+      </template>
+      <button type="button" class="btn btn-secondary min-h-11" @click="cancel">{{
+        t('quality.fingerprint.cancel')
+      }}</button>
+    </div>
+    <p
+      v-if="failure && mode === 'manual'"
+      role="alert"
+      class="card p-4 text-sm text-amber-700 dark:text-amber-400"
+      >{{ failure }}</p
+    >
+    <section v-if="attribution" class="card space-y-4 p-4 sm:p-6" aria-live="polite">
+      <h3
+        ref="resultTitle"
+        tabindex="-1"
+        class="font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+        >{{ t(`quality.fingerprint.verdicts.${verdict}`) }}</h3
+      >
       <p v-if="attribution.accepted_model" class="break-words text-lg font-semibold">{{
         attribution.accepted_model_name
       }}</p>
-      <p class="text-sm leading-6 text-gray-500">{{ t('quality.fingerprint.resultNotice') }}</p>
+      <p v-if="mode === 'api'" class="break-all text-sm text-gray-500 dark:text-dark-300"
+        >{{ t('quality.workflow.testedModel') }} {{ model }}</p
+      >
+      <p v-else class="break-all text-sm text-gray-500 dark:text-dark-300"
+        >{{ t('quality.fingerprint.referenceResult') }}
+        {{ reference || t('quality.fingerprint.noReference') }}</p
+      >
+      <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+        t('quality.fingerprint.resultNotice')
+      }}</p>
       <p class="text-sm text-gray-500">{{
         t('quality.fingerprint.unknown', { value: probability(attribution.unknown_probability) })
       }}</p>
       <h4 class="text-sm font-medium">{{ t('quality.fingerprint.candidates') }}</h4>
-      <ol class="space-y-2"
-        ><li
+      <ol class="space-y-2">
+        <li
           v-for="candidate in attribution.results.slice(0, 5)"
           :key="candidate.model"
           class="flex justify-between gap-4 text-sm"
-          ><span class="min-w-0 break-words">{{ candidate.display_name }}</span
-          ><span class="shrink-0 font-mono tabular-nums">{{
+        >
+          <span class="min-w-0 break-words">{{ candidate.display_name }}</span>
+          <span class="shrink-0 font-mono tabular-nums">{{
             probability(candidate.probability)
-          }}</span></li
-        ></ol
-      >
+          }}</span>
+        </li>
+      </ol>
+      <p class="border-t border-gray-200 pt-4 text-sm leading-6 dark:border-dark-600">{{
+        t('quality.workflow.fingerprintNext')
+      }}</p>
     </section>
+    <Disclosure
+      v-if="challenges.length"
+      v-model:open="samplesOpen"
+      class="card p-4 sm:p-6"
+      summary-class="inline-flex min-h-11 items-center gap-2 text-left text-sm font-medium"
+    >
+      <template #summary>{{ t('quality.workflow.samples') }}</template>
+      <div class="grid gap-4 pt-4 xl:grid-cols-3">
+        <article
+          v-for="(challenge, index) in challenges"
+          :key="challenge.id"
+          class="min-w-0 space-y-3 rounded-control border border-gray-200 p-4 dark:border-dark-600"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2"
+            ><h3 class="text-sm font-semibold">{{
+              t('quality.fingerprint.challenge', {
+                number: index + 1,
+                count: challenge.expected_count,
+              })
+            }}</h3
+            ><button
+              type="button"
+              class="btn btn-secondary min-h-11"
+              @click="copyToClipboard(challenge.prompt)"
+              >{{ t('quality.fingerprint.copy') }}</button
+            ></div
+          >
+          <Disclosure
+            summary-class="inline-flex min-h-11 items-center gap-2 text-left text-sm text-gray-500"
+          >
+            <template #summary>{{ t('quality.fingerprint.viewPrompt') }}</template>
+            <p class="mt-3 whitespace-pre-wrap break-words text-xs leading-6 text-gray-500">{{
+              challenge.prompt
+            }}</p>
+          </Disclosure>
+          <label class="block space-y-2"
+            ><span class="text-sm">{{
+              t('quality.fingerprint.answer', { number: index + 1 })
+            }}</span
+            ><textarea
+              v-model="answers[index]"
+              class="input min-h-48 w-full resize-y font-mono text-xs leading-6"
+              rows="8"
+              maxlength="24000"
+              :disabled="busy"
+              :placeholder="t('quality.fingerprint.paste')"
+              spellcheck="false"
+            />
+          </label>
+        </article>
+      </div>
+      <button
+        type="button"
+        class="btn btn-primary mt-4 min-h-11 w-full sm:w-auto"
+        :disabled="busy || !canAnalyze"
+        @click="analyze"
+        >{{ t('quality.fingerprint.analyze') }}</button
+      >
+    </Disclosure>
+    <Disclosure
+      class="card p-4 sm:p-6"
+      summary-class="inline-flex min-h-11 items-center gap-2 text-left text-sm font-medium"
+    >
+      <template #summary>{{ t('quality.workflow.details') }}</template>
+      <div class="space-y-3 pt-4 text-sm leading-6 text-gray-500 dark:text-dark-300">
+        <p
+          >{{ t('quality.fingerprint.provenance') }}
+          <a
+            href="https://github.com/xqy2006/ModelTrace"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-link"
+            >ModelTrace</a
+          >
+          ·
+          <a :href="noticeURL" target="_blank" rel="noopener noreferrer" class="text-link">{{
+            t('quality.fingerprint.license')
+          }}</a></p
+        >
+        <p>{{ t('quality.fingerprint.referenceNotice', { count: models.length }) }}</p>
+        <p v-if="builtAt">{{
+          t('quality.fingerprint.bankBuilt', { time: new Date(builtAt).toLocaleDateString() })
+        }}</p>
+        <p>{{ t('quality.fingerprint.personalNotice') }}</p>
+        <p>{{ t('quality.fingerprint.privacy') }}</p>
+        <p>{{ t('quality.fingerprint.cost') }}</p>
+      </div>
+    </Disclosure>
   </section>
 </template>
