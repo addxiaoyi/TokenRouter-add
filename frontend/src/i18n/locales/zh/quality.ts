@@ -17,7 +17,7 @@ export default {
     description:
       '使用 CCTest 的 Claude 检测服务，查看协议检查、模型归因与性能结果。此服务由 CCTest 独立提供。',
     privacy:
-      'CCTest 服务 Key 与待测 Key 分开填写。两者经本站后端发送至固定的 cctest.ai，不写入本站数据库；浏览器仅在当前页面内存保存，断开、切换页签或离开时清除。CCTest 如何保留凭据以其条款为准，建议使用临时限额 Key。',
+      'CCTest 服务 Key 需独立填写；待测 Key 可选择本站个人 Key 或手动填写外部 Key。确认后两者经后端发送至固定的 cctest.ai，本站不额外保存检测凭据；第三方保留规则以 CCTest 条款为准，建议选择临时限额 Key。',
     costNotice:
       '每次新建任务消耗 1 次 CCTest 检测额度，同时会产生待测接口的真实用量费用。读取已有任务不新建检测。',
     docs: '查看 CCTest 官方文档和账户额度',
@@ -29,6 +29,25 @@ export default {
     targetURL: '待测接口地址',
     model: '待测 Claude 模型 ID',
     targetKey: '待测接口 API Key',
+    keySource: '待测 Key 来源',
+    personalSource: '本站 Key',
+    manualSource: '手动外部 Key',
+    personalKey: '我的个人 API Key',
+    chooseKey: '选择待测 Key',
+    keyChoice: '{name} · {group} · {status}',
+    defaultGroup: '默认路由',
+    keyActive: '可用',
+    keyUnavailable: '已停用、过期或额度耗尽',
+    selectedKey: '待测 Key：{name}',
+    loadingKeys: '正在加载个人 Key…',
+    keysFailed: '个人 Key 加载失败，请刷新重试。',
+    noKeys: '暂无可用的个人 Key，请先创建或启用一个 Key。',
+    refreshKeys: '刷新 Key',
+    manageKeys: '管理我的 Key',
+    personalNotice:
+      '仅显示当前账户的个人 Key。本站地址由服务端配置，提交时只传 Key ID，后端重新核对归属、状态和额度后取用凭据。',
+    personalBilling:
+      '待测请求按所选 Key 的分组、计费方式和价格，消耗你的本站余额或订阅额度；这与 CCTest 检测额度分别计费。',
     auditOption: '启用 Token 审计：官方说明会额外消耗约 7 轮对话，增加待测接口费用。',
     review: '核对费用并检测',
     submitting: '正在提交，请勿重复操作…',
@@ -102,7 +121,10 @@ export default {
       image_recognition: '图片识别',
     },
     errors: {
-      CCTEST_INVALID_INPUT: '请核对独立服务 Key、HTTPS 公网地址、待测 Key、模型 ID 和费用确认。',
+      CCTEST_INVALID_INPUT: '请核对独立服务 Key、待测 Key 选择或外部配置、模型 ID 和费用确认。',
+      CCTEST_KEY_UNAVAILABLE:
+        '所选个人 Key 已不可用，请刷新列表并选择当前账户下有效且有剩余额度的 Key。',
+      CCTEST_SITE_URL_UNAVAILABLE: '本站尚未配置有效的 HTTPS 公网 API 地址，请联系管理员。',
       CCTEST_AUTH: 'CCTest 拒绝了服务授权，请在 CCTest 核对 Key 及权限。本站登录不受影响。',
       CCTEST_QUOTA: 'CCTest 检测额度不足，请到 CCTest 账户核对。',
       CCTEST_RATE_LIMIT: 'CCTest 当前限流，请稍后手动操作。',
@@ -135,8 +157,10 @@ export default {
       '将每题分别发到同一模型的新对话，保持相同参数，关闭工具和搜索；每题粘贴完整回复。三题数字数量均需与题目一致。手动回答仅在本地分析。',
     protocol: '接口协议',
     requestModel: '请求模型 ID',
+    personalNotice:
+      '使用当前账户的个人 Key 和本站配置的 API 地址。确认后临时读取该 Key 发起三条请求，按其分组和计费方式消耗余额或订阅额度；Key 不发给外部检测网站。',
     privacy:
-      'Key 仅在当前组件内存中使用，直连你填写的接口，结束或离开时清除。本页不保存 Key、不经本站后端或其他检测站代理。仅支持完整 JSON 回复；跨域失败时可改用手动模式。',
+      '检测请求由浏览器直连所选接口，临时凭据在结束或离开时清除，本站不额外保存检测 Key，也不经外部检测站代理。仅支持完整 JSON 回复；跨域失败时可改用手动粘贴分析。',
     cost: '最多顺序发起 3 个真实请求，每次限时 90 秒、请求最多 4096 个输出 token。上游按其价格和推理规则计费；本页不自动重试，取消也可能已产生上游费用。',
     destination: '实际请求地址：',
     consent: '我确认此地址和模型，并同意向该接口发送 Key、三条挑战及支付相应上游费用。',
@@ -169,6 +193,7 @@ export default {
       invalidEndpoint:
         '请填写 HTTPS 接口地址（本机可用 HTTP），并移除 URL 中的账号、查询参数和片段。',
       missingConfig: '请填写 API Key 与请求模型 ID。',
+      personalKeyUnavailable: '所选个人 Key 已不可用，请刷新列表并选择当前账户的有效 Key。',
       invalidReply: '接口未返回可用的完整 JSON 文本回复，本轮无法判断模型身份。',
       incompleteReply: '接口返回截断、拒答或非文本结果，本轮无法判断模型身份。',
       requestTimeout: '接口响应超过 90 秒，已停止本轮。此超时不代表模型为假。',

@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useAppStore, useAuthStore } from '@/stores'
+import { keysAPI } from '@/api/keys'
 import Select from '@/components/common/Select.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
+import SettingsSegmented from '@/components/common/settings/SettingsSegmented.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import {
   runFingerprint,
@@ -15,6 +18,7 @@ import {
   requestFingerprintSample,
   type FingerprintProtocol,
 } from './directFingerprint'
+import { isPersonalKeyAvailable, usePersonalKeys } from './usePersonalKeys'
 
 // ModelFingerprintPanel.vue coordinates three independent samples and local
 // statistical attribution. Manual input and browser API calls share the same
@@ -30,9 +34,20 @@ import {
 
 // Panel drafts stay in component memory; no model answer or credential is persisted between visits.
 const { t, locale } = useI18n()
+const auth = useAuthStore()
+const app = useAppStore()
+const {
+  keys,
+  selectedID: personalKeyID,
+  selected: personalKey,
+  loading: keysLoading,
+  failed: keysFailed,
+  reload: reloadKeys,
+} = usePersonalKeys(() => (auth.isAuthenticated ? auth.user?.id : undefined))
 const { copyToClipboard } = useClipboard()
 const noticeURL = `${import.meta.env.BASE_URL}model-fingerprint/NOTICE.md`
-const mode = ref('manual')
+const mode = ref(auth.isAuthenticated ? 'api' : 'manual')
+const keySource = ref<'personal' | 'manual'>(auth.isAuthenticated ? 'personal' : 'manual')
 const protocol = ref<FingerprintProtocol>('chat')
 const baseURL = ref('')
 const apiKey = ref('')
@@ -62,9 +77,37 @@ const referenceOptions = computed(() => [
   { value: '', label: t('quality.fingerprint.noReference') },
   ...models.value.map((entry) => ({ value: entry.id, label: entry.display_name })),
 ])
+// Personal requests follow the server's advertised API base or configured public
+// site address; manual input cannot change the destination receiving a stored key.
+const effectiveBaseURL = computed(() =>
+  keySource.value === 'personal'
+    ? app.apiBaseUrl.trim() || app.cachedPublicSettings?.frontend_url?.trim() || ''
+    : baseURL.value.trim(),
+)
+const sourceOptions = computed(() => [
+  {
+    value: 'personal' as const,
+    label: t('quality.cctest.personalSource'),
+    disabled: !auth.isAuthenticated,
+  },
+  { value: 'manual' as const, label: t('quality.cctest.manualSource') },
+])
+const keyOptions = computed(() =>
+  keys.value.map((key) => ({
+    value: key.id,
+    label: t('quality.cctest.keyChoice', {
+      name: key.name,
+      group: key.groupName || t('quality.cctest.defaultGroup'),
+      status: t(
+        isPersonalKeyAvailable(key) ? 'quality.cctest.keyActive' : 'quality.cctest.keyUnavailable',
+      ),
+    }),
+    disabled: !isPersonalKeyAvailable(key),
+  })),
+)
 const destination = computed(() => {
   try {
-    return fingerprintEndpoint(baseURL.value, protocol.value)
+    return fingerprintEndpoint(effectiveBaseURL.value, protocol.value)
   } catch {
     return ''
   }
@@ -76,7 +119,12 @@ const canRequest = computed(() =>
   Boolean(
     destination.value &&
     model.value.trim() &&
-    apiKey.value.trim() &&
+    (keySource.value === 'personal'
+      ? personalKey.value &&
+        isPersonalKeyAvailable(personalKey.value) &&
+        !keysLoading.value &&
+        !keysFailed.value
+      : apiKey.value.trim()) &&
     consent.value &&
     challenges.value.length === 3,
   ),
@@ -108,6 +156,7 @@ function showFailure(error: unknown) {
     'duplicateSamples',
     'invalidEndpoint',
     'missingConfig',
+    'personalKeyUnavailable',
     'invalidReply',
     'incompleteReply',
     'requestTimeout',
@@ -189,12 +238,18 @@ async function analyze() {
 // answers from different configurations being combined under one result. Ownership
 // checks after each await reject cancelled responses before they update the form.
 // Credentials are cleared when the run exits, including failures and cancellation.
+// Personal selections retrieve their current credential only after consent and
+// recheck ownership before sampling; manual targets use the supplied transient key.
 async function requestSamples() {
   if (busy.value || !canRequest.value) return
+  consent.value = false
   const current = new AbortController()
+  const selectedID = personalKeyID.value
+  const source = keySource.value
+  const ownerID = auth.user?.id
   const config = {
-    baseURL: baseURL.value,
-    apiKey: apiKey.value,
+    baseURL: effectiveBaseURL.value,
+    apiKey: source === 'manual' ? apiKey.value : '',
     model: model.value,
     protocol: protocol.value,
   }
@@ -205,6 +260,15 @@ async function requestSamples() {
   answers.value = ['', '', '']
   completed.value = 0
   try {
+    if (source === 'personal') {
+      if (!selectedID) throw new Error('personalKeyUnavailable')
+      const key = await keysAPI.get(selectedID, { signal: current.signal })
+      if (controller !== current) return
+      if (key.user_id !== ownerID || key.team_id != null || !isPersonalKeyAvailable(key)) {
+        throw new Error('personalKeyUnavailable')
+      }
+      config.apiKey = key.key
+    }
     for (const [index, challenge] of challenges.value.entries()) {
       const text = await requestFingerprintSample(config, challenge.prompt, current.signal)
       if (controller !== current) return
@@ -225,6 +289,7 @@ async function requestSamples() {
   } catch (error) {
     if (controller === current) showFailure(error)
   } finally {
+    config.apiKey = ''
     if (controller === current) {
       apiKey.value = ''
       busy.value = false
@@ -253,11 +318,31 @@ watch(
   },
   { deep: true, flush: 'sync' },
 )
-watch([baseURL, protocol, model, mode], () => {
-  consent.value = false
-  attribution.value = null
+watch(
+  [effectiveBaseURL, protocol, model, mode, keySource, personalKeyID],
+  () => {
+    consent.value = false
+    attribution.value = null
+  },
+  { flush: 'sync' },
+)
+// Clearing the credential after a run revokes consent while retaining the completed
+// attribution; edits made while idle invalidate that result before another run.
+watch(
+  apiKey,
+  () => {
+    consent.value = false
+    if (!busy.value) attribution.value = null
+  },
+  { flush: 'sync' },
+)
+watch(keySource, () => {
+  apiKey.value = ''
 })
-onMounted(regenerate)
+onMounted(() => {
+  void app.fetchPublicSettings()
+  void regenerate()
+})
 onBeforeUnmount(() => {
   controller?.abort()
   controller = null
@@ -321,16 +406,67 @@ onBeforeUnmount(() => {
       @submit.prevent="requestSamples"
     >
       <h3 class="font-semibold">{{ t('quality.fingerprint.api') }}</h3>
+      <SettingsSegmented
+        v-model="keySource"
+        :options="sourceOptions"
+        :ariaLabel="t('quality.cctest.keySource')"
+        :disabled="busy"
+      />
+      <div v-if="keySource === 'personal'" class="space-y-2">
+        <label for="fingerprint-personal-key" class="block text-sm">{{
+          t('quality.cctest.personalKey')
+        }}</label>
+        <Select
+          id="fingerprint-personal-key"
+          v-model="personalKeyID"
+          :options="keyOptions"
+          :placeholder="t('quality.cctest.chooseKey')"
+          :disabled="busy || keysLoading || keysFailed"
+          searchable
+        />
+        <p v-if="keysLoading" role="status" class="text-sm text-gray-500">{{
+          t('quality.cctest.loadingKeys')
+        }}</p>
+        <p v-else-if="keysFailed" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+          t('quality.cctest.keysFailed')
+        }}</p>
+        <p v-else-if="!keyOptions.some((key) => !key.disabled)" class="text-sm text-gray-500">{{
+          t('quality.cctest.noKeys')
+        }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="busy || keysLoading"
+            @click="reloadKeys"
+            >{{ t('quality.cctest.refreshKeys') }}</button
+          >
+          <RouterLink class="text-link text-sm" to="/keys">{{
+            t('quality.cctest.manageKeys')
+          }}</RouterLink>
+        </div>
+        <p class="text-xs leading-5 text-gray-500">{{ t('quality.fingerprint.personalNotice') }}</p>
+        <p v-if="!effectiveBaseURL" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+          t('quality.cctest.errors.CCTEST_SITE_URL_UNAVAILABLE')
+        }}</p>
+      </div>
       <div class="grid gap-4 sm:grid-cols-2"
         ><label class="space-y-2 sm:col-span-2"
           ><span class="text-sm">Base URL</span
           ><input
+            v-if="keySource === 'manual'"
             v-model="baseURL"
             type="url"
             class="input w-full"
             placeholder="https://api.example.com/v1"
             maxlength="2048"
             :disabled="busy"
+            required /><input
+            v-else
+            :value="effectiveBaseURL"
+            type="url"
+            class="input w-full"
+            readonly
             required /></label
         ><label class="space-y-2"
           ><span class="text-sm">{{ t('quality.fingerprint.protocol') }}</span
@@ -343,7 +479,7 @@ onBeforeUnmount(() => {
             maxlength="256"
             :disabled="busy"
             required /></label
-        ><label class="space-y-2 sm:col-span-2"
+        ><label v-if="keySource === 'manual'" class="space-y-2 sm:col-span-2"
           ><span class="text-sm">API Key</span
           ><input
             v-model="apiKey"

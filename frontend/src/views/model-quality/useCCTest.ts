@@ -17,12 +17,18 @@ const POLL_MS = 2500
 // useCCTest creates isolated task state for the current authenticated panel.
 // siteToken is read before each request. The owning view must remount this panel
 // when its account or route changes so credentials never cross those boundaries.
-export function useCCTest(siteToken: () => string | null) {
+// personalKeyID is the caller's selector ref and is cleared on disconnect;
+// personal submissions send only that identifier, never a browser-supplied site URL.
+export function useCCTest(
+  siteToken: () => string | null,
+  personalKeyID = ref<number | null>(null),
+) {
   // These credentials belong to this component instance. Only the service key
   // remains after admission so progress reads can continue without the target key.
   const serviceKey = ref('')
   const targetKey = ref('')
   const targetURL = ref('')
+  const keySource = ref<'personal' | 'manual'>('personal')
   const model = ref('')
   const tokenAudit = ref(false)
   const taskID = ref('')
@@ -58,6 +64,7 @@ export function useCCTest(siteToken: () => string | null) {
     stopLocal()
     serviceKey.value = ''
     targetKey.value = ''
+    personalKeyID.value = null
     taskID.value = ''
     report.value = null
     error.value = ''
@@ -68,6 +75,9 @@ export function useCCTest(siteToken: () => string | null) {
   // submit sends one approved check and preserves uncertain admission explicitly.
   // Target credentials are cleared after the attempt. Generation ownership rejects
   // replies from disconnected panels before publishing task IDs or starting polling.
+  // Personal mode sends the current identifier for server resolution; manual mode
+  // sends its URL and temporary key together. The selected mode is captured in
+  // the request body before any asynchronous admission reply can update the panel.
   async function submit() {
     const token = siteToken()
     if (!token || locked.value || uncertain.value) return
@@ -82,8 +92,9 @@ export function useCCTest(siteToken: () => string | null) {
       const admitted = await startCCTest(
         {
           service_key: serviceKey.value.trim(),
-          url: targetURL.value.trim(),
-          api_key: targetKey.value.trim(),
+          ...(keySource.value === 'personal'
+            ? { api_key_id: personalKeyID.value ?? 0 }
+            : { url: targetURL.value.trim(), api_key: targetKey.value.trim() }),
           model: model.value.trim(),
           check_token_usage: tokenAudit.value,
           consent: true,
@@ -189,6 +200,8 @@ export function useCCTest(siteToken: () => string | null) {
     serviceKey,
     targetKey,
     targetURL,
+    keySource,
+    personalKeyID,
     model,
     tokenAudit,
     taskID,

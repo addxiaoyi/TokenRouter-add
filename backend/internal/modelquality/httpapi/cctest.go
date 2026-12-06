@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/netip"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
@@ -27,6 +30,8 @@ import (
 // callers recover an existing task instead of assuming that another submission
 // is free. Responses expose an allowlist of report fields and redact supplied
 // credentials from vendor-controlled strings before returning them to the browser.
+// Personal Key selections resolve through the authenticated owner and trusted
+// site configuration; a client URL never redirects a stored site credential.
 
 const (
 	// Request and reply limits bound transient credential and report processing
@@ -36,19 +41,36 @@ const (
 	cctestOrigin       = "https://cctest.ai/api/v1/check"
 )
 
-// Task identifiers remain path segments, never user-controlled upstream URLs.
-var cctestTaskID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+var (
+	// Task identifiers remain path segments, never user-controlled upstream URLs
+	// or query parameters supplied by browser forms.
+	cctestTaskID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+	// Target resolution errors distinguish unavailable personal credentials from invalid
+	// site configuration without returning storage diagnostics or credential values.
+	ErrCCTestKeyUnavailable     = errors.New("CCTEST_KEY_UNAVAILABLE")
+	ErrCCTestSiteURLUnavailable = errors.New("CCTEST_SITE_URL_UNAVAILABLE")
+)
+
+// CCTestTargetResolver returns the trusted destination and credential for a personal
+// Key owned by userID. It rejects unavailable keys before any paid vendor request;
+// callers expose only the stable resolution errors above.
+type CCTestTargetResolver func(ctx context.Context, userID, keyID int64) (targetURL, targetKey string, err error)
 
 // CCTestHandler owns the fixed-origin transport for independently authorized checks.
 type CCTestHandler struct {
-	client *http.Client // fixed-origin vendor transport
+	client        *http.Client         // fixed-origin vendor transport
+	resolveTarget CCTestTargetResolver // authenticated personal target lookup
 }
 
 // cctestInput separates third-party credentials from the site's bearer authorization.
 type cctestInput struct {
-	ServiceKey      string `json:"service_key"`       // CCTest service credential
-	URL             string `json:"url"`               // target HTTPS base
-	APIKey          string `json:"api_key"`           // target model credential
+	ServiceKey string `json:"service_key"` // CCTest service credential
+	URL        string `json:"url"`         // target HTTPS base
+	APIKey     string `json:"api_key"`     // target model credential
+	// APIKeyID selects a personal site key instead of APIKey. Its destination comes
+	// from trusted site settings, so the caller's URL cannot redirect that credential.
+	APIKeyID        *int64 `json:"api_key_id"`
 	Model           string `json:"model"`             // requested model identifier
 	CheckTokenUsage bool   `json:"check_token_usage"` // optional token auditing
 	Consent         bool   `json:"consent"`           // confirmed third-party charges
@@ -105,8 +127,10 @@ func NewCCTestHandler(transport http.RoundTripper) *CCTestHandler {
 // RegisterCCTest mounts credential-bearing operations beneath authenticated panel guards.
 // The caller supplies JWT, backend-mode, and rate-limit middleware. These POST
 // bodies bypass mutation auditing because they contain temporary third-party keys.
-func RegisterCCTest(group *gin.RouterGroup) {
+// resolveTarget supplies personal Key access; nil leaves only manual targets available.
+func RegisterCCTest(group *gin.RouterGroup, resolveTarget CCTestTargetResolver) {
 	handler := NewCCTestHandler(nil)
+	handler.resolveTarget = resolveTarget
 	group.POST("/tasks", handler.Start)
 	group.POST("/tasks/:id/read", handler.Read)
 }
@@ -114,16 +138,59 @@ func RegisterCCTest(group *gin.RouterGroup) {
 // Start admits one paid vendor check after validating consent and separate keys.
 // A successful vendor reply returns its task identifier. Uncertain outcomes remain
 // explicit errors, and the caller must check vendor history before submitting again.
+// Personal Key identifiers and manual credentials are mutually exclusive. Personal
+// targets are resolved before contacting CCTest, using authenticated ownership and
+// server configuration rather than the client's proposed destination.
 func (h *CCTestHandler) Start(c *gin.Context) {
 	input, ok := bindCCTest(c)
 	if !ok {
 		return
 	}
-	target, err := url.Parse(strings.TrimSpace(input.URL))
-	if !input.Consent || err != nil || !validCCTestTarget(target) ||
-		!validCCTestKey(input.APIKey) || strings.TrimSpace(input.Model) == "" ||
+	if !input.Consent || strings.TrimSpace(input.Model) == "" ||
 		len(input.Model) > 200 || strings.ContainsAny(input.Model, "\r\n") {
 		cctestError(c, http.StatusBadRequest, "CCTEST_INVALID_INPUT")
+		return
+	}
+	if input.APIKeyID != nil {
+		if *input.APIKeyID <= 0 || input.APIKey != "" {
+			cctestError(c, http.StatusBadRequest, "CCTEST_INVALID_INPUT")
+			return
+		}
+		subject, authenticated := authctx.GetAuthSubjectFromContext(c)
+		if !authenticated {
+			cctestError(c, http.StatusUnauthorized, "CCTEST_LOGIN_REQUIRED")
+			return
+		}
+		if h.resolveTarget == nil {
+			cctestError(c, http.StatusBadRequest, "CCTEST_KEY_UNAVAILABLE")
+			return
+		}
+		var err error
+		input.URL, input.APIKey, err = h.resolveTarget(c.Request.Context(), subject.UserID, *input.APIKeyID)
+		if err != nil {
+			reason := "CCTEST_KEY_UNAVAILABLE"
+			if errors.Is(err, ErrCCTestSiteURLUnavailable) {
+				reason = "CCTEST_SITE_URL_UNAVAILABLE"
+			}
+			cctestError(c, http.StatusBadRequest, reason)
+			return
+		}
+	}
+	target, err := url.Parse(strings.TrimSpace(input.URL))
+	if err != nil || !validCCTestTarget(target) {
+		reason := "CCTEST_INVALID_INPUT"
+		if input.APIKeyID != nil {
+			reason = "CCTEST_SITE_URL_UNAVAILABLE"
+		}
+		cctestError(c, http.StatusBadRequest, reason)
+		return
+	}
+	if !validCCTestKey(input.APIKey) {
+		reason := "CCTEST_INVALID_INPUT"
+		if input.APIKeyID != nil {
+			reason = "CCTEST_KEY_UNAVAILABLE"
+		}
+		cctestError(c, http.StatusBadRequest, reason)
 		return
 	}
 	payload := map[string]any{

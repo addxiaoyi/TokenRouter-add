@@ -42,6 +42,21 @@ export async function list(
 }
 
 /**
+ * get retrieves one credential under the authenticated account's ownership checks.
+ * Callers keep the returned secret in transient execution scope and pass a signal
+ * when the owning panel can unmount or cancel before the read completes.
+ */
+export async function get(
+  id: number,
+  options?: {
+    signal?: AbortSignal // Caller-owned request cancellation.
+  },
+): Promise<ApiKey> {
+  const { data } = await apiClient.get<ApiKey>(`/keys/${id}`, { signal: options?.signal })
+  return data
+}
+
+/**
  * getBillingOptions retrieves active subscriptions that can be locked to a key
  * in the current scope. Scope defaults to 'personal'. The function returns the
  * data portion of the completed response.
@@ -106,6 +121,7 @@ export async function toggleStatus(id: number, status: 'active' | 'inactive'): P
  */
 export const keysAPI = {
   list,
+  get,
   getBillingOptions,
   createWithPayload,
   update,

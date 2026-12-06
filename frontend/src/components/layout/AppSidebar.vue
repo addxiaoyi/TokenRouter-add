@@ -1,6 +1,9 @@
 <template>
   <aside
+    id="app-sidebar"
     class="sidebar"
+    :aria-hidden="!isDesktop && !mobileOpen"
+    :inert="(!isDesktop && !mobileOpen) || undefined"
     :class="[
       sidebarCollapsed ? 'w-[var(--sidebar-w-collapsed)]' : 'w-[var(--sidebar-w)]',
       {
@@ -429,6 +432,7 @@ import UserAvatar from '@/components/common/UserAvatar.vue'
 import VersionBadge from '@/components/admin/system/VersionBadge.vue'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import Icon from '@/components/icons/Icon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -438,10 +442,18 @@ import { sanitizeUrl } from '@/utils/url'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { useTheme, type ThemePalette } from '@/composables/useTheme'
 import { useNavigationItems, type NavItem } from '@/components/layout/navigationItems'
+import { MEDIA_MIN_LG } from '@/constants/layout'
 
-// AppSidebar.vue renders the full-height Codex navigation rail with brand and
-// collapse controls at the top. Semantically grouped role destinations occupy the
-// scrollable body, with a pinned account, balance, and theme footer at the bottom.
+// AppSidebar.vue renders console navigation, branding, and account controls for
+// desktop rails and mobile drawers. Role-specific destinations come from the
+// shared navigation catalog, while the desktop rail retains its pinned collapse
+// preference and temporarily reveals labels for mouse hover or keyboard focus.
+// Mobile drawers always show complete labels, regardless of that desktop choice.
+//
+// The shared large-screen breakpoint selects the presentation. Crossing it closes
+// the drawer and clears temporary hover and account-menu state, so returning to a
+// phone keeps navigation closed and returning to desktop restores the pinned
+// preference. A closed mobile drawer is inert and hidden from assistive navigation.
 
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -454,16 +466,27 @@ const { accountNavItems, adminNavItems } = useNavigationItems()
 const { formatBalanceAmount, balanceUnitSymbol } = useBalanceDisplay()
 const { isDark, themePalette, setThemePalette, toggleTheme } = useTheme()
 
+// Viewport and drawer selectors separate temporary mobile visibility from the
+// shared desktop preference; only desktop presentation may collapse.
+const isDesktop = useMediaQuery(MEDIA_MIN_LG)
+const mobileOpen = computed(() => appStore.mobileOpen)
 const sidebarPinnedCollapsed = computed(() => appStore.sidebarCollapsed)
 // hoverExpanded floats the collapsed desktop ghost rail open while a mouse pointer rests
 // inside the sidebar or keyboard focus sits within it, so users can browse destinations
 // without reflowing page content.
 const hoverExpanded = ref(false)
 const sidebarCollapsed = computed(
-  () => sidebarPinnedCollapsed.value && !hoverExpanded.value && !accountMenuOpen.value,
+  () =>
+    isDesktop.value &&
+    sidebarPinnedCollapsed.value &&
+    !hoverExpanded.value &&
+    !accountMenuOpen.value,
 )
 const isHoverOverlay = computed(
-  () => sidebarPinnedCollapsed.value && (hoverExpanded.value || accountMenuOpen.value),
+  () =>
+    isDesktop.value &&
+    sidebarPinnedCollapsed.value &&
+    (hoverExpanded.value || accountMenuOpen.value),
 )
 
 // isKeyboardFocused reports whether the element received focus through keyboard-style
@@ -482,18 +505,20 @@ function isKeyboardFocused(element: Element | null): boolean {
 // changes and focus exits do not retract an overlay the user is still hovering.
 let mouseInside = false
 
-// handleSidebarPointerEnter expands the collapsed rail for mouse pointers only; touch and
-// pen taps would otherwise leave the overlay stuck open because no matching leave fires.
+// handleSidebarPointerEnter temporarily expands a pinned desktop rail for mouse
+// pointers. Mobile layouts, touch, and pen events keep their current presentation
+// because explicit drawer actions control mobile visibility instead of pointer hover.
 const handleSidebarPointerEnter = (event: PointerEvent) => {
-  if (event.pointerType !== 'mouse') return
+  if (!isDesktop.value || event.pointerType !== 'mouse') return
   mouseInside = true
   if (sidebarPinnedCollapsed.value) hoverExpanded.value = true
 }
 
-// handleSidebarPointerLeave retracts the overlay when the mouse exits, unless keyboard
-// focus is still inside the sidebar and keeps it intentionally open.
+// handleSidebarPointerLeave clears desktop mouse expansion after the pointer exits.
+// Keyboard focus within the rail keeps labels visible until focus leaves or Escape
+// dismisses the temporary overlay.
 const handleSidebarPointerLeave = (event: PointerEvent) => {
-  if (event.pointerType !== 'mouse') return
+  if (!isDesktop.value || event.pointerType !== 'mouse') return
   mouseInside = false
   const sidebar = event.currentTarget as HTMLElement | null
   const active = document.activeElement
@@ -501,10 +526,11 @@ const handleSidebarPointerLeave = (event: PointerEvent) => {
   hoverExpanded.value = false
 }
 
-// handleSidebarFocusIn gives keyboard users the same expanded labels that mouse hover
-// reveals when tabbing into the collapsed rail; click or tap focus is ignored.
+// handleSidebarFocusIn reveals labels when keyboard focus enters a pinned desktop
+// rail. Touch and mouse focus, expanded desktop rails, and mobile drawers keep their
+// existing presentation so activation does not create an unwanted hover overlay.
 const handleSidebarFocusIn = (event: FocusEvent) => {
-  if (!sidebarPinnedCollapsed.value) return
+  if (!isDesktop.value || !sidebarPinnedCollapsed.value) return
   if (isKeyboardFocused(event.target as Element | null)) hoverExpanded.value = true
 }
 
@@ -525,7 +551,6 @@ const handleCollapseToggle = () => {
   hoverExpanded.value = false
   appStore.toggleSidebar()
 }
-const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
 const user = computed(() => authStore.user)
 const isZhLocale = computed(() =>
@@ -611,6 +636,15 @@ const accountMenuRef = ref<HTMLElement | null>(null)
 const accountMenuOpen = ref(false)
 const groupExpandOverrides = ref<Map<string, boolean>>(new Map())
 
+// Breakpoint changes discard interaction state from the previous presentation,
+// preventing an open drawer or pointer overlay from carrying into another mode.
+watch(isDesktop, () => {
+  mouseInside = false
+  hoverExpanded.value = false
+  accountMenuOpen.value = false
+  appStore.setMobileOpen(false)
+})
+
 watch(
   () => route.fullPath,
   () => {
@@ -689,10 +723,12 @@ function handleGroupClick(item: NavItem) {
   toggleGroup(item)
 }
 
-// handleDocumentKeydown closes the footer account menu and retracts the hover or focus
-// overlay when the user presses Escape.
+// handleDocumentKeydown dismisses navigation overlays when the user presses Escape.
+// It closes the mobile drawer and footer menu, then retracts temporary desktop
+// expansion while preserving the pinned desktop collapse preference.
 function handleDocumentKeydown(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
+  if (mobileOpen.value) closeMobile()
   if (accountMenuOpen.value) {
     accountMenuOpen.value = false
   }

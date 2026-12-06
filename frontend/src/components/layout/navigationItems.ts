@@ -136,6 +136,7 @@ export function useNavigationItems(): NavigationItems {
       { path: '/support-tickets', label: t('support.title'), icon: 'ticket' as const },
       { path: '/monitoring', label: t('monitoring.title'), icon: 'monitor' as const },
       { path: '/models', label: t('nav.modelMarketplace'), icon: 'modelMarketplace' as const },
+      { path: '/model-quality', label: t('quality.title'), icon: 'beaker' as const },
       {
         path: '/usage-ranking',
         label: t('nav.usageRanking'),

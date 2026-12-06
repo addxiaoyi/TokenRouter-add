@@ -19,6 +19,7 @@ import {
 } from '@/__tests__/helpers/sourceSyntax'
 import AppSidebar from '../AppSidebar.vue'
 import type { PluginUI } from '@/api/plugins.types'
+import { MEDIA_MIN_LG } from '@/constants/layout'
 
 // AppSidebar.spec.ts exercises navigation visibility, width selection, scroll
 // restoration, and the hover and keyboard overlay using mounted sidebar instances.
@@ -35,6 +36,9 @@ const state = vi.hoisted(() => ({
   settings: {} as Record<string, boolean>, // Public navigation feature flags.
   closeMobile: vi.fn(), // Shared mobile-drawer close observation.
 }))
+// mobileDrawer provides reactive drawer visibility so mounted components observe
+// opening, dismissal, and breakpoint changes without replacing the desktop preference.
+const mobileDrawer = ref(true)
 // Preserve i18n initialization used by badge and balance imports while keeping
 // sidebar translations deterministic for navigation assertions.
 vi.mock('vue-i18n', async (importOriginal) => ({
@@ -49,7 +53,10 @@ vi.mock('@/stores/plugins', () => ({ usePluginsStore: () => ({ plugins: state.pl
 vi.mock('@/stores', () => ({
   useAppStore: () => ({
     sidebarCollapsed: state.collapsed,
-    mobileOpen: true,
+    // mobileOpen exposes the same reactive drawer flag to every mounted selector.
+    get mobileOpen() {
+      return mobileDrawer.value
+    },
     cachedPublicSettings: state.settings,
     // sidebarScrollTop reads the remembered offset from the current navigation fixture.
     get sidebarScrollTop() {
@@ -59,7 +66,13 @@ vi.mock('@/stores', () => ({
     set sidebarScrollTop(value: number) {
       state.scrollTop = value
     },
-    setMobileOpen: state.closeMobile,
+    // setMobileOpen updates the reactive drawer fixture and records requested visibility.
+    // The mock mirrors the shared store so breakpoint and dismissal assertions can
+    // inspect both rendering and the requested action.
+    setMobileOpen(open: boolean) {
+      mobileDrawer.value = open
+      state.closeMobile(open)
+    },
   }),
   useAuthStore: () => ({ isAdmin: state.isAdmin }),
   useOnboardingStore: () => ({ isCurrentStep: () => false }),
@@ -77,6 +90,7 @@ beforeEach(() => {
   state.collapsed = false
   state.scrollTop = 0
   state.settings = {}
+  mobileDrawer.value = true
   state.closeMobile.mockClear()
 })
 
@@ -97,6 +111,88 @@ function mountSidebar() {
     },
   })
 }
+
+// mockSidebarViewport supplies real media-query change events for the shared desktop
+// breakpoint. Other queries retain their existing test behavior. Callers restore
+// the browser spy during cleanup; component unmount releases its media subscription.
+function mockSidebarViewport(desktop: boolean) {
+  const original = window.matchMedia.bind(window)
+  const viewport = Object.assign(new EventTarget(), { matches: desktop, media: MEDIA_MIN_LG })
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+    query === MEDIA_MIN_LG ? (viewport as unknown as MediaQueryList) : original(query),
+  )
+  return (matches: boolean) => {
+    viewport.matches = matches
+    viewport.dispatchEvent(Object.assign(new Event('change'), { matches }))
+  }
+}
+
+describe('AppSidebar mobile drawer', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // A desktop user leaves the rail collapsed before opening navigation on a phone.
+  // Mobile navigation must reveal full labels and keep the closed drawer inert.
+  it('opens at full width despite a collapsed desktop preference', async () => {
+    mockSidebarViewport(false)
+    state.collapsed = true
+    mobileDrawer.value = false
+    const wrapper = mountSidebar()
+    const aside = wrapper.get('aside')
+    expect(aside.attributes('aria-hidden')).toBe('true')
+    expect(aside.attributes('inert')).toBeDefined()
+
+    mobileDrawer.value = true
+    await nextTick()
+
+    expect(aside.classes()).toContain('w-[var(--sidebar-w)]')
+    expect(aside.classes()).not.toContain('-translate-x-full')
+    expect(aside.findAll('.sidebar-label-collapsed')).toHaveLength(0)
+    expect(aside.attributes('aria-hidden')).toBe('false')
+    expect(aside.attributes('inert')).toBeUndefined()
+    expect(wrapper.find('.mobile-overlay').exists()).toBe(true)
+    expect(state.collapsed).toBe(true)
+
+    await wrapper.get('.mobile-overlay').trigger('click')
+    expect(aside.attributes('aria-hidden')).toBe('true')
+    expect(state.closeMobile).toHaveBeenLastCalledWith(false)
+  })
+
+  // Resizing an open phone drawer to desktop restores the pinned rail preference.
+  // Returning to mobile keeps navigation closed until the user opens it again.
+  it('resets transient drawer state across the desktop breakpoint', async () => {
+    const resize = mockSidebarViewport(false)
+    state.collapsed = true
+    const wrapper = mountSidebar()
+    expect(wrapper.get('aside').classes()).toContain('w-[var(--sidebar-w)]')
+
+    resize(true)
+    await nextTick()
+    expect(mobileDrawer.value).toBe(false)
+    expect(wrapper.get('aside').classes()).toContain('w-[var(--sidebar-w-collapsed)]')
+
+    resize(false)
+    await nextTick()
+    expect(wrapper.get('aside').attributes('aria-hidden')).toBe('true')
+    mobileDrawer.value = true
+    await nextTick()
+    expect(wrapper.get('aside').classes()).toContain('w-[var(--sidebar-w)]')
+    expect(state.collapsed).toBe(true)
+  })
+
+  // Keyboard dismissal applies to the phone drawer as well as footer menus.
+  // Escape closes the drawer while retaining the desktop collapse preference.
+  it('closes the mobile drawer on Escape', async () => {
+    mockSidebarViewport(false)
+    state.collapsed = true
+    const wrapper = mountSidebar()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(wrapper.get('aside').attributes('aria-hidden')).toBe('true')
+    expect(state.closeMobile).toHaveBeenCalledWith(false)
+  })
+})
 
 describe('AppSidebar hover and focus overlay', () => {
   // dispatchPointer fires a pointer boundary event with the given pointer type; jsdom
@@ -321,6 +417,17 @@ describe('AppSidebar styling', () => {
 })
 
 describe('AppSidebar navigation', () => {
+  // Both ordinary accounts and administrators can open the public model detection
+  // page from personal navigation. Its entry appears once alongside model browsing.
+  it.each([false, true])('shows model detection for admin=%s', (isAdmin) => {
+    state.isAdmin = isAdmin
+    const paths = mountSidebar()
+      .findAll('router-link-stub')
+      .map((link) => link.attributes('to'))
+    expect(paths.filter((path) => path === '/model-quality')).toHaveLength(1)
+    expect(paths.indexOf('/model-quality')).toBeGreaterThan(paths.indexOf('/models'))
+  })
+
   // Admin personal navigation keeps the dashboard before model browsing. Its
   // ordering is checked on rendered links after the separate administrator section.
   it('places the personal dashboard before models for administrators', () => {

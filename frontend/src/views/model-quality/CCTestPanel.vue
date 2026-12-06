@@ -1,24 +1,43 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useAuthStore } from '@/stores'
+import { useAppStore, useAuthStore } from '@/stores'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import Select from '@/components/common/Select.vue'
+import SettingsSegmented from '@/components/common/settings/SettingsSegmented.vue'
 import CCTestReport from './CCTestReport.vue'
 import { useCCTest } from './useCCTest'
+import { isPersonalKeyAvailable, usePersonalKeys } from './usePersonalKeys'
 
 // CCTestPanel.vue collects independent vendor authorization and paid-test consent.
 // The confirmation dialog names the destination, model, quota charge, and optional
 // audit work before admission. Temporary keys belong to this panel only; the
 // parent remounts it across account and route changes, and its composable clears
 // credentials when disconnected or unmounted.
+//
+// Personal selections use account-scoped metadata and submit only a Key ID. The
+// server resolves both the stored credential and configured site destination,
+// while manual targets keep separate URL and secret drafts. Source, selection,
+// destination, credential, model, and audit edits revoke the current confirmation
+// before another submission can consume vendor quota under changed terms.
 
 // Form state and confirmation belong to the same mounted account scope.
 const { t } = useI18n()
 const auth = useAuthStore()
+const app = useAppStore()
+const {
+  keys,
+  selectedID: personalKeyID,
+  selected: personalKey,
+  loading: keysLoading,
+  failed: keysFailed,
+  reload: reloadKeys,
+} = usePersonalKeys(() => (auth.isAuthenticated ? auth.user?.id : undefined))
 const {
   serviceKey,
   targetKey,
   targetURL,
+  keySource,
   model,
   tokenAudit,
   taskID,
@@ -34,17 +53,49 @@ const {
   recover,
   stopLocal,
   disconnect,
-} = useCCTest(() => auth.token)
+} = useCCTest(() => auth.token, personalKeyID)
 const confirmOpen = ref(false)
 const consent = ref(false)
 const recoveryID = ref('')
+// siteURL follows server-configured public addresses only; a blank advertised API
+// base uses the configured site URL, matching embedded gateway deployments.
+const siteURL = computed(
+  () => app.apiBaseUrl.trim() || app.cachedPublicSettings?.frontend_url?.trim() || '',
+)
+const effectiveURL = computed(() =>
+  keySource.value === 'personal' ? siteURL.value : targetURL.value.trim(),
+)
+const sourceOptions = computed(() => [
+  { value: 'personal' as const, label: t('quality.cctest.personalSource') },
+  { value: 'manual' as const, label: t('quality.cctest.manualSource') },
+])
+const keyOptions = computed(() =>
+  keys.value.map((key) => ({
+    value: key.id,
+    label: t('quality.cctest.keyChoice', {
+      name: key.name,
+      group: key.groupName || t('quality.cctest.defaultGroup'),
+      status: t(
+        isPersonalKeyAvailable(key) ? 'quality.cctest.keyActive' : 'quality.cctest.keyUnavailable',
+      ),
+    }),
+    disabled: !isPersonalKeyAvailable(key),
+  })),
+)
 const valid = computed(() => {
   try {
-    const target = new URL(targetURL.value.trim())
+    const target = new URL(effectiveURL.value)
+    const keyReady =
+      keySource.value === 'personal'
+        ? !!personalKey.value &&
+          isPersonalKeyAvailable(personalKey.value) &&
+          !keysLoading.value &&
+          !keysFailed.value
+        : !!targetKey.value.trim()
     return (
       auth.isAuthenticated &&
       !!serviceKey.value.trim() &&
-      !!targetKey.value.trim() &&
+      keyReady &&
       !!model.value.trim() &&
       target.protocol === 'https:' &&
       !!target.hostname &&
@@ -107,7 +158,15 @@ function acknowledgeHistory() {
 
 // Editing any charge-relevant field closes confirmation before the new values
 // can be submitted under consent given for a different destination or option.
-watch([serviceKey, targetKey, targetURL, model, tokenAudit], closeConfirmation, { flush: 'sync' })
+watch(
+  [serviceKey, targetKey, effectiveURL, keySource, personalKeyID, model, tokenAudit],
+  closeConfirmation,
+  { flush: 'sync' },
+)
+watch(keySource, () => {
+  targetKey.value = ''
+})
+onMounted(() => void app.fetchPublicSettings())
 </script>
 
 <template>
@@ -146,10 +205,55 @@ watch([serviceKey, targetKey, targetURL, model, tokenAudit], closeConfirmation, 
           />
         </label>
         <p class="text-xs leading-5 text-gray-500">{{ t('quality.cctest.separateAuth') }}</p>
+        <SettingsSegmented
+          v-model="keySource"
+          :options="sourceOptions"
+          :ariaLabel="t('quality.cctest.keySource')"
+          :disabled="locked"
+        />
+        <div v-if="keySource === 'personal'" class="space-y-2">
+          <label for="cctest-personal-key" class="block text-sm">{{
+            t('quality.cctest.personalKey')
+          }}</label>
+          <Select
+            id="cctest-personal-key"
+            v-model="personalKeyID"
+            :options="keyOptions"
+            :placeholder="t('quality.cctest.chooseKey')"
+            :disabled="locked || keysLoading || keysFailed"
+            searchable
+          />
+          <p v-if="keysLoading" role="status" class="text-sm text-gray-500">{{
+            t('quality.cctest.loadingKeys')
+          }}</p>
+          <p v-else-if="keysFailed" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+            t('quality.cctest.keysFailed')
+          }}</p>
+          <p v-else-if="!keyOptions.some((key) => !key.disabled)" class="text-sm text-gray-500">{{
+            t('quality.cctest.noKeys')
+          }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :disabled="locked || keysLoading"
+              @click="reloadKeys"
+              >{{ t('quality.cctest.refreshKeys') }}</button
+            >
+            <RouterLink class="text-link text-sm" to="/keys">{{
+              t('quality.cctest.manageKeys')
+            }}</RouterLink>
+          </div>
+          <p class="text-xs leading-5 text-gray-500">{{ t('quality.cctest.personalNotice') }}</p>
+          <p v-if="!effectiveURL" role="alert" class="text-sm text-red-600 dark:text-red-400">{{
+            t('quality.cctest.errors.CCTEST_SITE_URL_UNAVAILABLE')
+          }}</p>
+        </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label class="min-w-0 space-y-2"
             ><span class="text-sm">{{ t('quality.cctest.targetURL') }}</span>
             <input
+              v-if="keySource === 'manual'"
               v-model="targetURL"
               name="cctest-target-url"
               type="url"
@@ -157,6 +261,15 @@ watch([serviceKey, targetKey, targetURL, model, tokenAudit], closeConfirmation, 
               placeholder="https://your-relay.example"
               maxlength="2048"
               :disabled="locked"
+              required
+            />
+            <input
+              v-else
+              :value="effectiveURL"
+              name="cctest-site-url"
+              type="url"
+              class="input w-full"
+              readonly
               required
             />
           </label>
@@ -172,7 +285,7 @@ watch([serviceKey, targetKey, targetURL, model, tokenAudit], closeConfirmation, 
             />
           </label>
         </div>
-        <label class="block space-y-2"
+        <label v-if="keySource === 'manual'" class="block space-y-2"
           ><span class="text-sm">{{ t('quality.cctest.targetKey') }}</span>
           <input
             v-model="targetKey"
@@ -276,9 +389,13 @@ watch([serviceKey, targetKey, targetURL, model, tokenAudit], closeConfirmation, 
       @close="closeConfirmation"
     >
       <div class="space-y-4 text-sm leading-6">
-        <p class="break-all">{{ t('quality.cctest.targetURL') }}：{{ targetURL.trim() }}</p>
+        <p class="break-all">{{ t('quality.cctest.targetURL') }}：{{ effectiveURL }}</p>
+        <p v-if="keySource === 'personal'" class="break-words">{{
+          t('quality.cctest.selectedKey', { name: personalKey?.name ?? '' })
+        }}</p>
         <p class="break-words">{{ t('quality.cctest.model') }}：{{ model.trim() }}</p>
         <p>{{ t('quality.cctest.confirmCost') }}</p>
+        <p v-if="keySource === 'personal'">{{ t('quality.cctest.personalBilling') }}</p>
         <p v-if="tokenAudit">{{ t('quality.cctest.auditOption') }}</p>
         <p>{{ t('quality.cctest.balanceNotice') }}</p>
         <label class="flex items-start gap-3"

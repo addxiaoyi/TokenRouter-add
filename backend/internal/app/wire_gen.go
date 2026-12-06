@@ -236,7 +236,7 @@ func initializeApplication(ctx context.Context, cfg *config.Config, info BuildIn
 	systemUsageTransport := provideSystemUsageTransport(transportClient, providerStore, calculator, priceResolver, settlementStore, client, calendar, balanceNotifyService, tasks)
 	testService := provideProviderTests(providerStore, geminiTokenSource, claudeTokenSource, grokTokenSource, antigravityProbe, transportClient, cfg, tlsProfiles, tlsFingerprintRouterService, gatewayRuntimeSettings, probeTasks, manager, providerService, modelAttributeService, systemUsageTransport)
 	httpapiHandler := provideQualityHTTP(db, userStore, providerStore, testService, manager)
-	appAuthRouteMount := provideAuthRouteMount(marketplaceHandler, publicHandler, handler, passkeyHandler, appIdentityHTTP, httpapiHandler)
+	appAuthRouteMount := provideAuthRouteMount(marketplaceHandler, publicHandler, handler, passkeyHandler, appIdentityHTTP, httpapiHandler, apiKeyService, publicService)
 	handler2 := provideSupportHTTP(db, mailer, manager)
 	opsRepository := provideOpsRepository(db)
 	opsOptions := provideOpsOptions(cfg)

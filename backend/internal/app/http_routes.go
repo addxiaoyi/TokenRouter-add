@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	apikeyhttp "github.com/TokenFlux/TokenRouter/internal/apikey/httpapi"
 	batchhttp "github.com/TokenFlux/TokenRouter/internal/batchimage/httpapi"
 	billinghttp "github.com/TokenFlux/TokenRouter/internal/billing/httpapi"
@@ -22,6 +25,7 @@ import (
 	routinghttp "github.com/TokenFlux/TokenRouter/internal/routing/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/routing/httpapi/dto"
 	servermiddleware "github.com/TokenFlux/TokenRouter/internal/server/middleware"
+	"github.com/TokenFlux/TokenRouter/internal/site"
 	sitehttp "github.com/TokenFlux/TokenRouter/internal/site/httpapi"
 	supporthttp "github.com/TokenFlux/TokenRouter/internal/support/httpapi"
 	teamhttp "github.com/TokenFlux/TokenRouter/internal/team/httpapi"
@@ -89,18 +93,42 @@ func provideHTTPRouteMount(auth authRouteMount, user userRouteMount, admin admin
 // marketplace, and session routes. Its authentication limiter uses fail-close
 // dependency handling, while public settings use the panel public-IP limiter
 // supplied through security.
+// CCTest resolves personal credentials against their current owner and lifecycle,
+// and reads the target address from public site settings before vendor admission.
 func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 	ePublicSettings *sitehttp.PublicHandler,
 	eNotification *notificationhttp.Handler,
 	ePasskey *identityhttp.PasskeyHandler,
 	eAuth *identityHTTP,
 	eQuality *qualityhttp.Handler,
+	eKeys *apikey.APIKeyService,
+	eSite *site.PublicService,
 ) authRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity) {
 		v1.GET("/model-quality", security.Panel.PublicIP(), eQuality.List)
 		// Third-party keys stay out of mutation audit bodies; JWT and panel
 		// admission still apply before the fixed-origin CCTest relay receives them.
-		qualityhttp.RegisterCCTest(v1.Group("/model-quality/cctest", security.JWT, security.BackendUser, security.Panel.Global()))
+		qualityhttp.RegisterCCTest(v1.Group("/model-quality/cctest", security.JWT, security.BackendUser, security.Panel.Global()),
+			func(ctx context.Context, userID, keyID int64) (string, string, error) {
+				// Collapse storage and ownership failures into one public error so the
+				// third-party relay cannot disclose whether another user's credential exists.
+				key, err := eKeys.GetByID(ctx, keyID)
+				if err != nil || key == nil || key.UserID != userID || key.TeamID != nil ||
+					!key.IsActive() || key.IsExpired() || key.IsQuotaExhausted() {
+					return "", "", qualityhttp.ErrCCTestKeyUnavailable
+				}
+				settings, err := eSite.GetPublicSettings(ctx)
+				if err != nil || settings == nil {
+					return "", "", qualityhttp.ErrCCTestSiteURLUnavailable
+				}
+				targetURL := strings.TrimSpace(settings.APIBaseURL)
+				// An unset advertised API base uses the configured public site,
+				// supporting embedded deployments without trusting request Host headers.
+				if targetURL == "" {
+					targetURL = strings.TrimSpace(settings.FrontendURL)
+				}
+				return targetURL, key.Key, nil
+			})
 		guards := identityhttp.AuthRouteMiddleware{JWT: security.JWT, Audit: security.Audit, BackendAuth: security.BackendAuth, BackendUser: security.BackendUser, Panel: security.Panel.Global(), Limit: func(key string, n int, window time.Duration) gin.HandlerFunc {
 			return security.AuthLimiter.LimitWithOptions(key, n, window, servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose})
 		}}

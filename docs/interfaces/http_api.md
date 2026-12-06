@@ -60,7 +60,7 @@ RequestLogger
 | `/api/v1/monitoring?hours=24` | 用户 JWT | `ops`：当前获授权分组的 24/72/168 小时聚合观测，私有且不缓存 |
 | `/api/v1/task-history`、`/api/v1/admin/task-history` | 用户 JWT；管理入口需管理员 | `batchimage`：提交人权限范围内的[批量图片任务摘要](../domains/batch_image_jobs.md#panel_task_history) |
 | `/api/v1/model-quality`、`/api/v1/admin/model-quality/*` | 历史公开；执行与进度需管理员 | `modelquality`：固定题集评估、持久进度和安全报告，见[模型能力检测](../domains/model_quality.md) |
-| `/api/v1/model-quality/cctest/tasks`、`/api/v1/model-quality/cctest/tasks/:id/read` | JWT、用户模式、面板限流；第三方 Key 独立授权 | 两者均为 POST；创建需明确费用同意，查询仅用服务 Key 与任务 ID。固定 CCTest 官方地址，凭据不写入变更审计或数据库，未知提交不重试，见[模型检测](../domains/model_quality.md) |
+| `/api/v1/model-quality/cctest/tasks`、`/api/v1/model-quality/cctest/tasks/:id/read` | JWT、用户模式、面板限流；第三方 Key 独立授权 | 两者均为 POST；创建需明确费用同意，待测凭据用 `api_key_id` 选择本人有效个人 Key，或用 `api_key` 与 `url` 提交外部配置。本站 Key 的地址由服务端设置决定，查询仅用服务 Key 与任务 ID。固定 CCTest 官方地址，凭据不写入变更审计或数据库，未知提交不重试，见[模型检测](../domains/model_quality.md) |
 | `/api/v1/admin/plugins*`、`/api/v1/admin/plugin-catalog*`、`/api/v1/admin/plugin-indexes*` | 管理员（执行代码与来源变更另需 step-up） | `plugin`：安装、更新回滚、市场与索引来源，见[安装管理](plugin_contracts.md#administration) |
 | `/api/v1/plugins/*` | UI 描述需用户 JWT；静态资源公开；API 按 manifest 决定 | `plugin`：插件页面描述、版本化静态资源和非流式 HTTP 代理，见[插件契约](plugin_contracts.md#http_contributions) |
 | `/api/v1/admin/*` | 管理员 JWT 或受限管理密钥（部分操作另需 step-up） | 各领域管理入口：用户、分组、提供商、价格配置、设置、运维、备份、支付和安全管理 |

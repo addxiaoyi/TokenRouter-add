@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 
+	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 	"github.com/TokenFlux/TokenRouter/internal/modelquality/httpapi"
 )
 
@@ -84,6 +86,9 @@ func TestCCTestValidationPrecedesAdmission(t *testing.T) {
 		{"url": "https://user:pass@example.com"},
 		{"service_key": "bad\r\nkey"},
 		{"api_key": ""},
+		{"api_key_id": 0},
+		{"api_key_id": -1},
+		{"api_key_id": 12},
 		{"extra": "unsupported"},
 	} {
 		input := map[string]any{"service_key": "vendor-placeholder", "url": "https://example.com", "api_key": "target-placeholder", "model": "claude-example", "consent": true}
@@ -98,6 +103,73 @@ func TestCCTestValidationPrecedesAdmission(t *testing.T) {
 		reply := cctestRequest(handler, "/tasks", string(body))
 		require.Equal(t, 400, reply.Code)
 		require.Equal(t, 0, calls)
+	}
+}
+
+// TestCCTestPersonalTargetUsesServerIdentity resolves a saved personal Key under
+// the authenticated subject. A submitted foreign URL cannot redirect that Key,
+// and the response exposes the admitted task without returning either credential.
+func TestCCTestPersonalTargetUsesServerIdentity(test *testing.T) {
+	previous := http.DefaultTransport
+	http.DefaultTransport = cctestTransport(func(request *http.Request) (*http.Response, error) {
+		var payload map[string]any
+		require.NoError(test, json.NewDecoder(request.Body).Decode(&payload))
+		require.Equal(test, "https://site.example/v1", payload["url"])
+		require.Equal(test, "personal-placeholder", payload["apiKey"])
+		require.Equal(test, "Bearer vendor-placeholder", request.Header.Get("Authorization"))
+		return cctestReply(http.StatusOK, `{"taskId":"personal-task"}`), nil
+	})
+	test.Cleanup(func() { http.DefaultTransport = previous })
+	router := gin.New()
+	router.Use(func(c *gin.Context) {
+		c.Set(authctx.ContextKeyUser, authctx.AuthSubject{UserID: 7})
+	})
+	resolved := 0
+	httpapi.RegisterCCTest(router.Group(""), func(_ context.Context, userID, keyID int64) (string, string, error) {
+		resolved++
+		require.Equal(test, int64(7), userID)
+		require.Equal(test, int64(12), keyID)
+		return "https://site.example/v1", "personal-placeholder", nil
+	})
+	request := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{"service_key":"vendor-placeholder","api_key_id":12,"url":"https://foreign.example","model":"claude-example","consent":true}`))
+	request.Header.Set("Content-Type", "application/json")
+	reply := httptest.NewRecorder()
+	router.ServeHTTP(reply, request)
+	require.Equal(test, http.StatusOK, reply.Code)
+	require.Equal(test, 1, resolved)
+	require.Contains(test, reply.Body.String(), "personal-task")
+	require.NotContains(test, reply.Body.String(), "personal-placeholder")
+	require.NotContains(test, reply.Body.String(), "vendor-placeholder")
+}
+
+// TestCCTestPersonalResolutionPrecedesAdmission rejects unavailable Key and site
+// configuration results before contacting CCTest. Each failure exposes a fixed
+// reason and keeps the paid-admission transport count at zero.
+func TestCCTestPersonalResolutionPrecedesAdmission(test *testing.T) {
+	previous := http.DefaultTransport
+	calls := 0
+	http.DefaultTransport = cctestTransport(func(*http.Request) (*http.Response, error) {
+		calls++
+		return cctestReply(http.StatusOK, `{"taskId":"unexpected"}`), nil
+	})
+	test.Cleanup(func() { http.DefaultTransport = previous })
+	for _, failure := range []error{httpapi.ErrCCTestKeyUnavailable, httpapi.ErrCCTestSiteURLUnavailable} {
+		test.Run(failure.Error(), func(test *testing.T) {
+			router := gin.New()
+			router.Use(func(c *gin.Context) {
+				c.Set(authctx.ContextKeyUser, authctx.AuthSubject{UserID: 7})
+			})
+			httpapi.RegisterCCTest(router.Group(""), func(context.Context, int64, int64) (string, string, error) {
+				return "", "", failure
+			})
+			request := httptest.NewRequest(http.MethodPost, "/tasks", strings.NewReader(`{"service_key":"vendor-placeholder","api_key_id":12,"model":"claude-example","consent":true}`))
+			request.Header.Set("Content-Type", "application/json")
+			reply := httptest.NewRecorder()
+			router.ServeHTTP(reply, request)
+			require.Equal(test, http.StatusBadRequest, reply.Code)
+			require.Contains(test, reply.Body.String(), failure.Error())
+			require.Equal(test, 0, calls)
+		})
 	}
 }
 

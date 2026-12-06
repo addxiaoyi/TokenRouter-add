@@ -35,14 +35,23 @@ export interface CCTestReport {
 }
 
 // CCTestSubmission contains the user's explicit third-party authorization and target.
-export interface CCTestSubmission {
+export type CCTestSubmission = {
   service_key: string // CCTest service credential.
-  url: string // Target HTTPS base.
-  api_key: string // Target model credential.
   model: string // Requested model identifier.
   check_token_usage: boolean // Optional token auditing.
   consent: boolean // Confirmed third-party charges.
-}
+} & (
+  | {
+      api_key_id: number // Owned personal key identifier.
+      api_key?: never // Excludes manual credential submission.
+      url?: never // Server chooses site destination.
+    }
+  | {
+      url: string // External HTTPS base URL.
+      api_key: string // External model access credential.
+      api_key_id?: never // Excludes site credential selection.
+    }
+)
 
 // CCTestError exposes only stable local codes, never raw vendor messages or credentials.
 export class CCTestError extends Error {
@@ -111,6 +120,8 @@ async function cctestRequest<T>(
       if (response.status === 401) throw new CCTestError('CCTEST_LOGIN_REQUIRED')
       const codes = [
         'CCTEST_INVALID_INPUT',
+        'CCTEST_KEY_UNAVAILABLE',
+        'CCTEST_SITE_URL_UNAVAILABLE',
         'CCTEST_AUTH',
         'CCTEST_QUOTA',
         'CCTEST_RATE_LIMIT',

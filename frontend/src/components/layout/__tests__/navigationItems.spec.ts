@@ -70,7 +70,7 @@ describe('account plugin navigation', () => {
     const paths = accountNavItems.value.map((entry) => entry.path)
     expect(paths.filter((path) => path === '/account/verification')).toHaveLength(1)
     expect(paths.filter((path) => path === '/account/bindings')).toHaveLength(1)
-    expect(paths).not.toContain('/model-quality')
+    expect(paths.filter((path) => path === '/model-quality')).toHaveLength(1)
     expect(paths.some((path) => path.startsWith('/ext/helstare.qqbot'))).toBe(false)
     expect(
       adminNavItems.value.filter((entry) => entry.path.startsWith('/admin/ext/')),

@@ -17,7 +17,7 @@ export default {
     description:
       'Use CCTest’s Claude checking service for protocol checks, model attribution, and performance observations. CCTest operates this service independently.',
     privacy:
-      'Enter separate CCTest and target API keys. Our backend sends them only to cctest.ai and does not store them in our database. Browser keys remain in this panel’s memory and are cleared on disconnect, tab change, or exit. CCTest’s retention terms apply; use a temporary, limited key.',
+      'Enter a separate CCTest service key, then choose a personal site key or enter an external key. After confirmation, the backend sends both credentials to cctest.ai without storing additional check credentials. CCTest’s retention terms apply; choose a temporary key with a spending limit.',
     costNotice:
       'Each new task consumes 1 CCTest check credit and incurs real usage charges at the target API. Reading an existing task does not create a new check.',
     docs: 'CCTest documentation and account credits',
@@ -30,6 +30,25 @@ export default {
     targetURL: 'Target API URL',
     model: 'Target Claude model ID',
     targetKey: 'Target API key',
+    keySource: 'Target key source',
+    personalSource: 'My site key',
+    manualSource: 'External key',
+    personalKey: 'My personal API key',
+    chooseKey: 'Choose a target key',
+    keyChoice: '{name} · {group} · {status}',
+    defaultGroup: 'Default routing',
+    keyActive: 'Available',
+    keyUnavailable: 'Inactive, expired, or quota exhausted',
+    selectedKey: 'Target key: {name}',
+    loadingKeys: 'Loading personal keys…',
+    keysFailed: 'Personal keys could not be loaded. Refresh to try again.',
+    noKeys: 'No personal key is available. Create or enable a key first.',
+    refreshKeys: 'Refresh keys',
+    manageKeys: 'Manage my keys',
+    personalNotice:
+      'Only this account’s personal keys appear. The server configures the site URL. Submission sends a key ID; the backend rechecks ownership, status, and quota before retrieving the credential.',
+    personalBilling:
+      'Target requests consume your site balance or subscription allowance under the selected key’s group, billing mode, and prices. These charges are separate from CCTest check credits.',
     auditOption:
       'Enable token auditing: CCTest documents about 7 additional conversation rounds, increasing target API charges.',
     review: 'Review costs and check',
@@ -105,8 +124,12 @@ export default {
       image_recognition: 'Image recognition',
     },
     errors: {
+      CCTEST_KEY_UNAVAILABLE:
+        'This personal key is unavailable. Refresh and choose an active key owned by this account with remaining quota.',
+      CCTEST_SITE_URL_UNAVAILABLE:
+        'A valid public HTTPS API URL has not been configured for this site. Contact an administrator.',
       CCTEST_INVALID_INPUT:
-        'Check the separate service key, public HTTPS URL, target key, model ID, and cost confirmation.',
+        'Check the separate service key, personal key selection or external settings, model ID, and cost confirmation.',
       CCTEST_AUTH:
         'CCTest rejected the service authorization. Check the key and permissions at CCTest; your site login is unaffected.',
       CCTEST_QUOTA: 'CCTest has insufficient check credits. Review your CCTest account.',
@@ -142,8 +165,10 @@ export default {
       'Send each prompt to a fresh conversation with the same model and settings. Disable tools and search. Paste each complete answer with the exact requested integer count. Manual answers are analyzed locally.',
     protocol: 'API protocol',
     requestModel: 'Requested model ID',
+    personalNotice:
+      'Use a personal key from this account with the site-configured API URL. After consent, the key is retrieved temporarily for three requests, charged to its balance or subscription under its group and billing mode. The key is not sent to external detection sites.',
     privacy:
-      'The key stays in component memory and goes directly to your selected endpoint. It is cleared on completion or exit. This page uses no backend or third-party proxy and stores no key. Complete JSON replies are required; use manual mode if CORS blocks access.',
+      'The browser sends check requests directly to the selected API. Temporary credentials are cleared on completion or exit. The site stores no additional check key and uses no external detection proxy. Complete JSON replies are required; paste answers manually if CORS blocks access.',
     cost: 'Up to 3 sequential upstream requests, each with a 90-second deadline and requested maximum of 4096 output tokens. The endpoint sets prices and reasoning charges. There are no automatic retries; cancellation may still incur upstream charges.',
     destination: 'Request destination:',
     consent:
@@ -182,6 +207,8 @@ export default {
       invalidEndpoint:
         'Use an HTTPS endpoint (HTTP is allowed on loopback) without embedded credentials, query parameters, or fragments.',
       missingConfig: 'Enter an API key and requested model ID.',
+      personalKeyUnavailable:
+        'This personal key is unavailable. Refresh and choose an active key owned by this account.',
       invalidReply:
         'The endpoint did not return complete JSON text. Model identity cannot be assessed.',
       incompleteReply:

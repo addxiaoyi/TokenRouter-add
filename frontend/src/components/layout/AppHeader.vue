@@ -29,8 +29,11 @@
         <!-- The sidebar toggle stays square at widths where navigation labels begin to show. -->
         <button
           v-if="!publicPage && !isCreativeStudio"
+          type="button"
           @click="appStore.toggleMobileSidebar()"
           class="header-nav-link md:w-9 md:px-0 lg:hidden"
+          aria-controls="app-sidebar"
+          :aria-expanded="appStore.mobileOpen"
           :aria-label="t('common.toggleMenu')"
           :title="t('common.toggleMenu')"
         >

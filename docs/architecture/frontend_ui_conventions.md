@@ -113,6 +113,7 @@
 - 断点数值定义在 `constants/layout.ts`：`BREAKPOINT_SM/MD/LG`（640/768/1024，与 Tailwind 默认 screens 相同；`tailwind.config.js` 使用默认 screens）、`MEDIA_MIN_*` 和 `MEDIA_MAX_*` 媒体查询字符串，以及 `TABLE_DESKTOP_MEDIA_QUERY`（lg 的别名，表格和分页器共用这个切换点，Ops 的五个表格组件也用它）。接口测试 `breakpointTheme.spec.ts` 保证这些值和 Tailwind 一致。
 - max 变体的约定是 `max = min - 1px`（和 Tailwind 的 max-* 含义相同），min 和 max 区间互不重叠，中间没有 1px 的重叠带。JS 里写 `MEDIA_MAX_SM`，`<= 640` 这样的比较会和 CSS 断点错开一个像素。
 - JS 里的断点判断（useMediaQuery、matchMedia、innerWidth 比较）都引用这些常量，字面量会被门禁拦截。CSS 的 @media 不支持 var()，需要例外的位置（例如 CustomPageView 目录抽屉的 639px）写字面量，加注释说明数值的由来，并由接口测试锁定。
+- 控制台在 `lg` 以下使用完整宽度的移动抽屉，桌面折叠偏好只影响 `lg` 及以上的侧栏。跨越该断点时关闭抽屉并清除悬停与账户菜单状态；手机菜单通过顶栏按钮打开，点击遮罩、选择页面或按 Escape 关闭。关闭的移动抽屉设为 inert 并从辅助导航中隐藏，按钮的 `aria-expanded` 跟随抽屉状态。
 
 ## 层级 z-index
 
