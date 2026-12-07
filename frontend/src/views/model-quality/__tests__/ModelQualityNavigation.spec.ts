@@ -23,6 +23,7 @@ vi.mock('@/components/layout/AppLayout.vue', () => ({ default: {} }))
 vi.mock('@/components/layout/AppHeader.vue', () => ({ default: {} }))
 vi.mock('@/views/model-quality/ModelFingerprintPanel.vue', () => ({ default: {} }))
 vi.mock('@/views/model-quality/CCTestPanel.vue', () => ({ default: {} }))
+vi.mock('@/views/model-quality/ToseaPanel.vue', () => ({ default: {} }))
 vi.mock('@/views/model-quality/FingerprintDirectory.vue', () => ({ default: {} }))
 vi.mock('@/stores', () => ({ useAuthStore: () => ({ isAuthenticated: true, user: { id: 7 } }) }))
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
@@ -55,6 +56,7 @@ function view() {
         AppLayout: { template: '<main><slot /></main>' },
         ModelFingerprintPanel: detector,
         CCTestPanel: detector,
+        ToseaPanel: detector,
         FingerprintDirectory: { template: '<p>Directory</p>' },
         BaseDialog: defineComponent({
           props: ['show', 'title'],

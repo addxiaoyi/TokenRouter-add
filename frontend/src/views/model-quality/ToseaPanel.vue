@@ -283,7 +283,7 @@ defineExpose({ needsLeaveConfirmation, leave: cancel })
           :key-id="selectedID"
           :owner-id="auth.user?.id"
           :disabled="busy"
-          :label="t('quality.fingerprint.model')"
+          :label="t('quality.workflow.model')"
         />
         <label class="block space-y-2"
           ><span class="text-sm font-medium">{{ t('quality.tosea.budget') }}</span
