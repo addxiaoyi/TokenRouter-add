@@ -8,15 +8,47 @@ export default {
   sections: 'Assessment methods',
   tabs: {
     fingerprint: 'Model fingerprints',
+    tosea: 'ToSea word fingerprints',
     cctest: 'CCTest',
     directory: 'External tools',
     assessment: 'Capability checks',
   },
   methodHints: {
     fingerprint: 'GPT / Claude · Three statistical samples · Analyzed in your browser',
+    tosea:
+      '11 sample references · Repeated word sampling · Separate cost consent · Exploratory only',
     cctest: 'Claude checks · Third-party service · Separate CCTest authorization required',
     directory: 'Browse other detectors and check their authorization and pricing before use.',
     assessment: 'Browse fixed-suite results. Capability scores and model identity are separate.',
+  },
+  tosea: {
+    title: 'ToSea single-word distributions',
+    preparing: 'Loading local algorithms and sample references',
+    cancelled: 'Stopped. Completed counts and the latest answer remain visible.',
+    description:
+      'Collect short answers repeatedly and compare distributions locally. OpenAI Chat Completions only; the key goes only to the model endpoint you confirm.',
+    budget: 'Request budget for this run',
+    presets: { standard: 'Standard · {count} requests', strict: 'Extended · {count} requests' },
+    thinking:
+      'Send thinking: disabled explicitly (only for supported endpoints; no automatic adapter detection)',
+    cost: 'Up to {count} requests, at most 16 output tokens each: {tokens} output tokens in total.',
+    billing:
+      'Input, per-request minimums, and reasoning charges follow the selected endpoint. No automatic retries or extra adapter probes. Accepted requests may still be charged after cancellation.',
+    coverage:
+      'The 11 sample references include DeepSeek-chat, not DeepSeek-V4.1-Flash. Their collection protocol differs from this run. Results are exploratory and cannot certify model identity.',
+    consent:
+      'I confirm this endpoint, model, and maximum of {count} requests, separately authorize this ToSea run and its usage charges, and agree to send my key to this endpoint.',
+    start: 'Start ToSea collection and comparison',
+    valid: '{count} valid samples ·',
+    noOutput:
+      'No answer received. Short answers appear as complete JSON responses, without simulated streaming.',
+    results: 'Sample-reference distances (smallest first)',
+    protocol:
+      'Collection protocols differ. These exploratory distances describe sample similarity, not authenticity probability. Fewer than four comparable cells means insufficient evidence.',
+    distance: 'JSD {distance} · {cells} comparable cells',
+    assetsFailed:
+      'Could not load the local ToSea algorithms or sample references. No model request was sent in this run. You can start again.',
+    source: 'ToSea source, MIT license, and CC-BY-4.0 dataset attribution',
   },
   workflow: {
     auto: 'Automatic check',
@@ -112,6 +144,8 @@ export default {
   },
   leave: {
     title: 'Leave this check?',
+    tosea:
+      'Leaving stops further ToSea requests and clears temporary credentials and samples. Requests already accepted by the endpoint may still be charged.',
     fingerprint:
       'Leaving stops local sampling and analysis and clears temporary credentials and answers. Requests already accepted by the API may still be billed.',
     vendor:
@@ -375,7 +409,7 @@ export default {
         reference:
           'Its MIT-licensed engine and reference bank are hosted locally here, including outside-library rejection.',
         sampleReferences:
-          'MIT TypeScript library with 11 sample references, including DeepSeek-chat, not DeepSeek-V4.1-Flash. A run typically needs about 100–400 short requests. Sample and collection protocols differ, so results are indicative. Source link only; not integrated here.',
+          'The separate ToSea tab uses this MIT library with 11 sample references, including DeepSeek-chat, not DeepSeek-V4.1-Flash. Each run requires separate consent for up to 200 or 640 short requests. Sample and collection protocols differ; distances are exploratory.',
         privateReferences:
           'MIT Python toolkit with public collection, training, and detection code. Its production online question bank and reference fingerprints are private. Self-hosting requires trusted references. This site has no integration and forwards no keys to it.',
         paidApi:

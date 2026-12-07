@@ -10,6 +10,7 @@ import Icon from '@/components/icons/Icon.vue'
 import ModelFingerprintPanel from './model-quality/ModelFingerprintPanel.vue'
 import FingerprintDirectory from './model-quality/FingerprintDirectory.vue'
 import CCTestPanel from './model-quality/CCTestPanel.vue'
+import ToseaPanel from './model-quality/ToseaPanel.vue'
 import { useAuthStore } from '@/stores'
 import {
   listQuality,
@@ -21,7 +22,7 @@ import {
 } from '@/api/modelQuality'
 
 // ModelQualityView.vue presents local model fingerprints, external tool links,
-// paid CCTest reports, and fixed-suite administrator assessments as separate panels. Public visitors
+// independent ToSea distributions, paid CCTest reports, and fixed-suite administrator assessments as separate panels. Public visitors
 // see sanitized capability outcomes without provider identity or raw answers.
 // Fingerprint answers and temporary API credentials stay inside their own panel;
 // administration recovers server-owned capability jobs after a page reload.
@@ -39,21 +40,24 @@ const route = useRoute()
 const admin = computed(() => route.meta.requiresAdmin === true)
 // The administrator view keeps its assessment workflow; public visitors start with local fingerprint analysis and can browse the other panels.
 const panel = ref(admin.value ? 'assessment' : 'fingerprint')
-const panels = ['fingerprint', 'cctest', 'directory', 'assessment']
+const panels = ['fingerprint', 'tosea', 'cctest', 'directory', 'assessment']
 // Child panels retain their resources until the user confirms a departure.
 // The pending decision also serializes tab and router actions while its dialog
 // is open, so a later click cannot replace an earlier navigation destination.
 const fingerprintPanel = ref<InstanceType<typeof ModelFingerprintPanel> | null>(null)
 const cctestPanel = ref<InstanceType<typeof CCTestPanel> | null>(null)
+const toseaPanel = ref<InstanceType<typeof ToseaPanel> | null>(null)
 const leaveOpen = ref(false)
 const tabButtons = ref<HTMLButtonElement[]>([])
 let finishLeave: ((allow: boolean) => void) | undefined
 const currentPanel = computed(() =>
   panel.value === 'fingerprint'
     ? fingerprintPanel.value
-    : panel.value === 'cctest'
-      ? cctestPanel.value
-      : null,
+    : panel.value === 'tosea'
+      ? toseaPanel.value
+      : panel.value === 'cctest'
+        ? cctestPanel.value
+        : null,
 )
 const reports = ref<QualityReport[]>([])
 const targets = ref<QualityTarget[]>([])
@@ -327,6 +331,11 @@ onBeforeUnmount(() => {
           ref="fingerprintPanel"
           :key="`${route.path}:${auth.user?.id ?? 'public'}`"
         />
+        <ToseaPanel
+          v-else-if="panel === 'tosea'"
+          ref="toseaPanel"
+          :key="`${route.path}:${auth.user?.id ?? 'public'}`"
+        />
         <FingerprintDirectory v-else-if="panel === 'directory'" />
         <CCTestPanel
           v-else-if="panel === 'cctest'"
@@ -453,9 +462,11 @@ onBeforeUnmount(() => {
         t(
           panel === 'cctest'
             ? 'quality.leave.vendor'
-            : panel === 'assessment'
-              ? 'quality.leave.assessment'
-              : 'quality.leave.fingerprint',
+            : panel === 'tosea'
+              ? 'quality.leave.tosea'
+              : panel === 'assessment'
+                ? 'quality.leave.assessment'
+                : 'quality.leave.fingerprint',
         )
       }}</p>
       <p v-if="cctestPanel?.taskID" class="mt-4 select-all break-all font-mono text-sm">{{

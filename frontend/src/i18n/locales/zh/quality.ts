@@ -8,15 +8,43 @@ export default {
   sections: '检测方式',
   tabs: {
     fingerprint: '模型指纹',
+    tosea: 'ToSea 单词指纹',
     cctest: 'CCTest 检测',
     directory: '外部工具',
     assessment: '能力检测',
   },
   methodHints: {
     fingerprint: 'GPT / Claude · 三题统计比对 · 结果在浏览器分析',
+    tosea: '11 个样例参考 · 多次单词采样 · 独立费用确认 · 仅供探索',
     cctest: 'Claude 专项 · 第三方检测 · 需要独立 CCTest 授权',
     directory: '浏览其他检测工具，使用前查看其授权和费用要求。',
     assessment: '查看固定题库的能力表现，能力分数与模型身份分开判断。',
+  },
+  tosea: {
+    title: 'ToSea 单词分布指纹',
+    preparing: '加载本地算法与样例参考',
+    cancelled: '已停止，保留完成计数和最近一条回答',
+    description:
+      '重复采集简短回答，在浏览器比对回答分布。仅支持 OpenAI Chat Completions；Key 只发往你确认的模型接口。',
+    budget: '本轮请求预算',
+    presets: { standard: '标准 · {count} 次请求', strict: '扩展 · {count} 次请求' },
+    thinking: '显式发送 thinking: disabled（仅当接口支持；不会自动试探或切换参数）',
+    cost: '最多 {count} 次请求，每次最多 16 个输出 token，合计最多 {tokens} 个输出 token。',
+    billing:
+      '输入 token、请求计费、最低消费和推理费用按所选接口结算。无自动重试、无额外适配请求；取消前已受理的请求仍可能收费。',
+    coverage:
+      '11 个样例参考包含 DeepSeek-chat，不包含 DeepSeek-V4.1-Flash。样例与本轮采样协议不同，结果仅供探索，无法认证模型真假。',
+    consent:
+      '我确认上述接口、模型和最多 {count} 次请求，单独授权本轮 ToSea 用量费用并同意向该接口发送 Key。',
+    start: '开始 ToSea 采集与比对',
+    valid: '有效样本 {count} 条 ·',
+    noOutput: '尚未收到回答；短回答以完整 JSON 展示，不模拟流式输出。',
+    results: '与样例参考的距离（由小到大）',
+    protocol:
+      '采样协议不一致：以下为探索性距离。越接近表示这组样本越相似，不表示真实性概率；可比单元少于 4 个时证据不足。',
+    distance: 'JSD {distance} · {cells} 个可比单元',
+    assetsFailed: 'ToSea 本地算法或样例参考加载失败。本轮尚未向模型发送请求，可重新开始。',
+    source: '查看 ToSea 来源、MIT 授权与 CC-BY-4.0 数据说明',
   },
   workflow: {
     auto: '自动检测',
@@ -105,6 +133,7 @@ export default {
   },
   leave: {
     title: '离开当前检测？',
+    tosea: '离开后停止后续 ToSea 请求，并清除临时凭据与样本。接口已接收的请求仍可能计费。',
     fingerprint: '离开后会停止本地采集和分析，并清除临时凭据与回答。接口已接收的请求仍可能计费。',
     vendor:
       '当前任务尚未完成，或提交结果待确认。离开后停止本地查询并清除授权，CCTest 可能继续执行并计费。请保留下方已有任务 ID，以便恢复查询。',
@@ -344,7 +373,7 @@ export default {
           '原站访问触发防护，当前无法核实接口、费用或隐私规则。此入口尚未接入自动调用。',
         reference: '本站已自托管其引擎与参考库，MIT 授权；统计归因保留库外拒绝。',
         sampleReferences:
-          'MIT TypeScript 库，附 11 个样例参考（含 DeepSeek-chat，并非 DeepSeek-V4.1-Flash）。每轮通常需约 100–400 次短请求；样例协议与采集协议有差异，适合初步线索。本站仅提供源码链接，尚未接入。',
+          '本站 ToSea 独立页签使用此 MIT 库及 11 个样例参考（含 DeepSeek-chat，并非 DeepSeek-V4.1-Flash）。每轮单独确认最多 200 或 640 次短请求；样例协议与采集协议有差异，距离仅供探索。',
         privateReferences:
           'MIT Python 工具，采集、建库和检测代码公开，正式在线题库与参考指纹私有。自托管需准备可信参考；本站尚未接入其服务或转发 Key。',
         paidApi:

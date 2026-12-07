@@ -19,6 +19,7 @@ export default tseslint.config(
       '**/.vite/**',
       '**/.vitest/**',
       '**/*.timestamp-*.mjs',
+      'public/model-fingerprint/tosea-v0.1.0/**',
     ],
   },
   js.configs.recommended,
