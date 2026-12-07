@@ -66,6 +66,37 @@ export default {
       preparing: 'Preparing prompts and reference bank',
       collecting: 'Collecting independent model answers',
       analyzing: 'Analyzing the three samples locally',
+      authorizing: 'Reading the selected personal key',
+      connecting: 'Connecting to the target API',
+      waiting: 'Connected, waiting for model text',
+      streaming: 'Receiving model output',
+      buffered: 'Received a complete JSON reply',
+      complete: 'Check complete',
+      failed: 'Check interrupted. See the error details.',
+      cancelled: 'Cancelled. Received text is retained.',
+    },
+  },
+  live: {
+    title: 'Run status and model output',
+    elapsed: 'Elapsed',
+    validated: 'Complete answers',
+    samples: 'Inspect sample output',
+    question: 'Question {number}',
+    output: 'Question {number} · Model text',
+    characters: '{count} characters',
+    empty:
+      'No text received for this question yet. Waiting while the API connects or the model thinks.',
+    notice:
+      'Text appears as received from the API. Complete JSON replies appear at once. Interrupted text remains inspectable and is excluded from fingerprint analysis.',
+    states: {
+      queued: 'Queued',
+      connecting: 'Connecting',
+      waiting: 'Waiting for text',
+      streaming: 'Receiving',
+      buffered: 'Full reply',
+      complete: 'Answer complete',
+      failed: 'Interrupted',
+      cancelled: 'Cancelled',
     },
   },
   catalog: {
@@ -139,6 +170,8 @@ export default {
     keepTask:
       'Keep this task ID. Refreshing or leaving clears local state; recover later with the same CCTest authorization.',
     progress: 'Check progress',
+    outputNotice:
+      'CCTest returns task progress and reports, not a model text stream. This page shows its reported progress.',
     polling: 'Reading progress. Hidden pages pause polling and refresh immediately on return.',
     paused: 'Progress reads paused.',
     pause: 'Pause reads',

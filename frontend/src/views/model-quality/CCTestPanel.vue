@@ -467,6 +467,13 @@ defineExpose({ needsLeaveConfirmation, taskID, leave: clearAuthorization })
           >
             <h3 class="text-sm font-semibold">{{ t('quality.cctest.taskID') }}</h3>
             <p class="select-all break-all font-mono text-sm">{{ taskID }}</p>
+            <p role="status" class="text-sm font-medium">
+              {{ t(`quality.cctest.statuses.${report?.status ?? 'pending'}`) }}
+              <span v-if="report"> · {{ Math.round(report.progress * 100) }}%</span>
+            </p>
+            <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
+              t('quality.cctest.outputNotice')
+            }}</p>
             <p class="text-xs leading-5 text-gray-500">{{ t('quality.cctest.keepTask') }}</p>
             <template v-if="active">
               <progress

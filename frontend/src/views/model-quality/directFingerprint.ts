@@ -1,5 +1,7 @@
+import { MAX_SAMPLE_CHARACTERS, readFingerprintStream } from './fingerprintStream'
+
 // directFingerprint.ts sends independent fingerprint prompts to a user-selected
-// API endpoint. It supports complete JSON replies from three explicit protocols.
+// API endpoint. It supports SSE streams and complete JSON replies from three explicit protocols.
 // Request failures, refusals, tools, and output truncation produce operational
 // errors so a transport problem cannot become a model identity verdict.
 //
@@ -20,8 +22,14 @@ export interface DirectFingerprintConfig {
   protocol: FingerprintProtocol // Selected wire format.
 }
 
-// ApiReply limits inspected fields to complete text and protocol completion metadata.
-interface ApiReply {
+// FingerprintSampleProgress reports transport state and provisional visible output for one sample.
+export interface FingerprintSampleProgress {
+  phase: 'waiting' | 'streaming' | 'buffered' // Observed response delivery state.
+  text: string // Cumulative provisional sample text.
+}
+
+// FingerprintReply limits inspected fields to complete text and protocol completion metadata.
+export interface FingerprintReply {
   choices?: {
     finish_reason?: string | null
     message?: { content?: unknown; refusal?: unknown; tool_calls?: unknown[] }
@@ -78,7 +86,7 @@ export function fingerprintEndpoint(baseURL: string, protocol: FingerprintProtoc
 // fingerprintText extracts completed text for the explicitly selected protocol.
 // Truncated, refused, tool-only, and malformed replies throw a sample error;
 // callers retain earlier samples and let the user retry a complete run.
-export function fingerprintText(reply: ApiReply, protocol: FingerprintProtocol): string {
+export function fingerprintText(reply: FingerprintReply, protocol: FingerprintProtocol): string {
   if (!reply || typeof reply !== 'object' || reply.error) throw new Error('invalidReply')
   let text = ''
   if (protocol === 'chat') {
@@ -117,7 +125,7 @@ export function fingerprintText(reply: ApiReply, protocol: FingerprintProtocol):
       .map((part) => part.text ?? '')
       .join('\n')
   }
-  if (!text.trim() || text.length > 24_000) throw new Error('invalidReply')
+  if (!text.trim() || text.length > MAX_SAMPLE_CHARACTERS) throw new Error('invalidReply')
   return text
 }
 
@@ -125,10 +133,12 @@ export function fingerprintText(reply: ApiReply, protocol: FingerprintProtocol):
 // The caller supplies consent and cancellation for the run. Each request has a
 // ninety-second deadline and a requested output budget of 4096 tokens; upstream
 // pricing and reasoning-token accounting remain the endpoint operator's rules.
+// Provisional progress is display-only; only a validated return value is a sample.
 export async function requestFingerprintSample(
   config: DirectFingerprintConfig,
   prompt: string,
   signal: AbortSignal,
+  publish?: (progress: FingerprintSampleProgress) => void,
 ): Promise<string> {
   const endpoint = fingerprintEndpoint(config.baseURL, config.protocol)
   if (!config.apiKey.trim() || !config.model.trim()) throw new Error('missingConfig')
@@ -138,7 +148,10 @@ export async function requestFingerprintSample(
   signal.addEventListener('abort', cancel, { once: true })
   if (signal.aborted) controller.abort()
   const timeout = setTimeout(cancel, 90_000)
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream, application/json',
+  }
   let body: Record<string, unknown>
   if (config.protocol === 'messages') {
     headers['x-api-key'] = config.apiKey.trim()
@@ -148,7 +161,7 @@ export async function requestFingerprintSample(
       model: config.model.trim(),
       messages: [{ role: 'user', content: prompt }],
       max_tokens: 4096,
-      stream: false,
+      stream: true,
     }
   } else {
     headers.Authorization = `Bearer ${config.apiKey.trim()}`
@@ -158,14 +171,14 @@ export async function requestFingerprintSample(
             model: config.model.trim(),
             input: prompt,
             max_output_tokens: 4096,
-            stream: false,
+            stream: true,
             store: false,
           }
         : {
             model: config.model.trim(),
             messages: [{ role: 'user', content: prompt }],
             max_completion_tokens: 4096,
-            stream: false,
+            stream: true,
           }
   }
   try {
@@ -180,7 +193,14 @@ export async function requestFingerprintSample(
     })
     // Provider response bodies can echo credentials or internal details; expose only the HTTP status in page errors.
     if (!response.ok) throw new Error(`http:${response.status}`)
-    return fingerprintText(await response.json(), config.protocol)
+    publish?.({ phase: 'waiting', text: '' })
+    const streamed = response.headers?.get('content-type')?.includes('text/event-stream')
+    const reply = streamed
+      ? await readFingerprintStream(response, config.protocol, controller.signal, publish)
+      : await response.json()
+    const text = fingerprintText(reply, config.protocol)
+    publish?.({ phase: streamed ? 'streaming' : 'buffered', text })
+    return text
   } catch (error) {
     if (signal.aborted) throw new DOMException('Cancelled', 'AbortError')
     if (controller.signal.aborted) throw new FingerprintRequestError('requestTimeout', error)

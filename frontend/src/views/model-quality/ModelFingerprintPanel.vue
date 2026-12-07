@@ -20,6 +20,7 @@ import {
 } from './directFingerprint'
 import { isPersonalKeyAvailable, usePersonalKeys } from './usePersonalKeys'
 import KeyModelPicker from './KeyModelPicker.vue'
+import FingerprintRunStatus from './FingerprintRunStatus.vue'
 
 // ModelFingerprintPanel.vue coordinates three independent samples and local
 // statistical attribution. Manual input and browser API calls share the same
@@ -67,13 +68,31 @@ const busy = ref(false)
 const completed = ref(0)
 const failure = ref('')
 const attribution = ref<FingerprintResult | null>(null)
-const stage = ref<'idle' | 'preparing' | 'collecting' | 'analyzing'>('idle')
+const stage = ref<
+  | 'idle'
+  | 'preparing'
+  | 'authorizing'
+  | 'connecting'
+  | 'waiting'
+  | 'streaming'
+  | 'buffered'
+  | 'analyzing'
+  | 'complete'
+  | 'failed'
+  | 'cancelled'
+>('idle')
+const sampleDrafts = ref<string[]>(['', '', ''])
+const activeSample = ref(0)
+const startedAt = ref(0)
 const resultTitle = ref<HTMLElement | null>(null)
 // Partial answers and collected API samples remain unfinished work until attribution succeeds or challenges are regenerated.
 const needsLeaveConfirmation = computed(
   () =>
     busy.value ||
-    (!attribution.value && (completed.value > 0 || answers.value.some((answer) => answer.trim()))),
+    (!attribution.value &&
+      (completed.value > 0 ||
+        answers.value.some((answer) => answer.trim()) ||
+        sampleDrafts.value.some((answer) => answer.trim()))),
 )
 let controller: AbortController | null = null
 
@@ -211,6 +230,8 @@ async function regenerate() {
   attribution.value = null
   challenges.value = []
   answers.value = ['', '', '']
+  sampleDrafts.value = ['', '', '']
+  startedAt.value = 0
   completed.value = 0
   try {
     const prepared = await runFingerprint<FingerprintPreparation>(
@@ -277,6 +298,8 @@ async function analyze() {
 // Credentials are cleared when the run exits, including failures and cancellation.
 // Personal selections retrieve their current credential only after consent and
 // recheck ownership before sampling; manual targets use the supplied transient key.
+// Stream drafts remain separate from validated answers so interrupted text can be
+// inspected without becoming input to the local attribution worker.
 async function requestSamples() {
   if (busy.value || !canRequest.value) return
   consent.value = false
@@ -292,7 +315,10 @@ async function requestSamples() {
   }
   controller = current
   busy.value = true
-  stage.value = 'collecting'
+  stage.value = source === 'personal' ? 'authorizing' : 'connecting'
+  startedAt.value = Date.now()
+  activeSample.value = 0
+  sampleDrafts.value = ['', '', '']
   failure.value = ''
   attribution.value = null
   answers.value = ['', '', '']
@@ -308,7 +334,18 @@ async function requestSamples() {
       config.apiKey = key.key
     }
     for (const [index, challenge] of challenges.value.entries()) {
-      const text = await requestFingerprintSample(config, challenge.prompt, current.signal)
+      activeSample.value = index
+      stage.value = 'connecting'
+      const text = await requestFingerprintSample(
+        config,
+        challenge.prompt,
+        current.signal,
+        (progress) => {
+          if (controller !== current || current.signal.aborted) return
+          stage.value = progress.phase
+          sampleDrafts.value[index] = progress.text
+        },
+      )
       if (controller !== current) return
       answers.value[index] = text
       completed.value = index + 1
@@ -324,15 +361,20 @@ async function requestSamples() {
       },
       current.signal,
     )
-    if (controller === current) attribution.value = report
+    if (controller === current) {
+      attribution.value = report
+      stage.value = 'complete'
+    }
   } catch (error) {
-    if (controller === current) showFailure(error)
+    if (controller === current) {
+      stage.value = 'failed'
+      showFailure(error)
+    }
   } finally {
     config.apiKey = ''
     if (controller === current) {
       apiKey.value = ''
       busy.value = false
-      stage.value = 'idle'
       controller = null
     }
   }
@@ -347,7 +389,7 @@ function cancel() {
   current?.abort()
   apiKey.value = ''
   busy.value = false
-  stage.value = 'idle'
+  stage.value = 'cancelled'
   consent.value = false
   failure.value = t('quality.fingerprint.cancelled')
 }
@@ -365,6 +407,7 @@ watch(
   () => {
     consent.value = false
     attribution.value = null
+    if (!busy.value) startedAt.value = 0
   },
   { flush: 'sync' },
 )
@@ -430,6 +473,17 @@ defineExpose({ needsLeaveConfirmation, leave: cancel })
         >
       </div>
     </div>
+    <FingerprintRunStatus
+      v-if="mode === 'api' && startedAt"
+      :phase="stage"
+      :running="busy"
+      :started-at="startedAt"
+      :active-index="activeSample"
+      :completed="completed"
+      :samples="sampleDrafts"
+      :error="failure"
+      @cancel="cancel"
+    />
     <form
       v-if="mode === 'api'"
       class="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.72fr)]"
@@ -625,29 +679,13 @@ defineExpose({ needsLeaveConfirmation, leave: cancel })
           class="text-sm leading-6 text-gray-500 dark:text-dark-300"
           >{{ requestHint }}</p
         >
-        <div
-          v-if="busy"
-          class="space-y-3 border-t border-gray-200 pt-4 dark:border-dark-600"
-          role="status"
-        >
-          <p class="text-sm font-medium">{{ t(`quality.workflow.stages.${stage}`) }}</p>
-          <template v-if="stage === 'collecting' || stage === 'analyzing'">
-            <progress
-              class="w-full"
-              :value="completed"
-              :max="3"
-              :aria-label="t('quality.workflow.sampleProgress', { done: completed })"
-            />
-            <p class="text-sm text-gray-500 dark:text-dark-300">{{
-              t('quality.workflow.sampleProgress', { done: completed })
-            }}</p>
-          </template>
+        <div v-if="busy" class="space-y-3 border-t border-gray-200 pt-4 dark:border-dark-600">
           <button type="button" class="btn btn-secondary min-h-11 w-full" @click="cancel">{{
             t('quality.fingerprint.cancel')
           }}</button>
         </div>
         <p
-          v-if="failure"
+          v-if="failure && !startedAt"
           role="alert"
           class="text-sm leading-6 text-amber-700 dark:text-amber-400"
           >{{ failure }}</p
