@@ -271,6 +271,8 @@ export default {
     noReference: 'Unlisted model or no claimed-label comparison',
     referenceNotice:
       'The bank contains {count} GPT / Claude reference labels. Unlisted models, system prompts, reasoning settings, and mixed routing can affect results. These labels are not official model certifications.',
+    coverageNotice:
+      'This three-prompt bank covers GPT / Claude only, with no DeepSeek, Gemini, or Qwen references. Collection is possible but cannot verify those models, and requests are still charged. See External tools for other open-source approaches.',
     bankBuilt: 'Reference bank built: {time}',
     regenerate: 'Generate three new prompts',
     instructions:
@@ -280,7 +282,7 @@ export default {
     personalNotice:
       'Use a personal key from this account with the site-configured API URL. After consent, the key is retrieved temporarily for three requests, charged to its balance or subscription under its group and billing mode. The key is not sent to external detection sites.',
     privacy:
-      'The browser sends check requests directly to the selected API. Temporary credentials are cleared on completion or exit. The site stores no additional check key and uses no external detection proxy. Complete JSON replies are required; paste answers manually if CORS blocks access.',
+      'The browser sends check requests directly to the selected API. Temporary credentials are cleared on completion or exit. The site stores no additional check key and uses no external detection proxy. Streamed text and complete JSON replies are supported; paste answers manually if CORS blocks access.',
     cost: 'Up to 3 sequential upstream requests, each with a 90-second deadline and requested maximum of 4096 output tokens. The endpoint sets prices and reasoning charges. There are no automatic retries; cancellation may still incur upstream charges.',
     destination: 'Request destination:',
     consent:
@@ -298,6 +300,7 @@ export default {
     paste:
       'Paste the original model output. Do not edit, pad, or generate random numbers yourself.',
     analyze: 'Analyze these three answers locally',
+    retryAnalysis: 'Retry local analysis without model requests',
     verdicts: {
       uncertain: 'Insufficient evidence; attribution rejected',
       attributed: 'Reference-bank attribution',
@@ -311,6 +314,16 @@ export default {
     errors: {
       engineFailed:
         'Could not load the local engine or reference bank. Generate the prompts again.',
+      workerUnavailable:
+        'The browser could not start the local analysis worker. Check browser security restrictions or use a browser supporting module workers.',
+      challengeFailed:
+        'The reference bank loaded, but prompt generation failed. Generate the prompts again or try another browser.',
+      analysisFailed:
+        'Local analysis failed. Your answers remain available for another analysis attempt. This says nothing about model authenticity.',
+      personalKeyReadFailed:
+        'Could not read the personal key. Check your login and key permissions. No model request was sent in this run.',
+      requestFailed:
+        'The model request did not complete. Received answers remain available. Check the endpoint and login; accepted requests may still be charged.',
       engineTimeout: 'Local analysis timed out. Retry the analysis.',
       incompleteSamples:
         'Insufficient evidence: provide three complete integer sequences, each with exactly its requested count.',
@@ -361,6 +374,10 @@ export default {
           'Site protection blocked inspection. API access, fees, and privacy rules remain unverified. Automatic calls are not enabled.',
         reference:
           'Its MIT-licensed engine and reference bank are hosted locally here, including outside-library rejection.',
+        sampleReferences:
+          'MIT TypeScript library with 11 sample references, including DeepSeek-chat, not DeepSeek-V4.1-Flash. A run typically needs about 100–400 short requests. Sample and collection protocols differ, so results are indicative. Source link only; not integrated here.',
+        privateReferences:
+          'MIT Python toolkit with public collection, training, and detection code. Its production online question bank and reference fingerprints are private. Self-hosting requires trusted references. This site has no integration and forwards no keys to it.',
         paidApi:
           'The official paid API is available in the CCTest tab. It needs a separate service key, credits, and confirmation for each check; the target key is sent to CCTest through this site.',
         thirdPartyKey:

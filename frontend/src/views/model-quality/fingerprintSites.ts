@@ -9,7 +9,15 @@ export interface FingerprintSite {
   url: string // Public HTTPS destination.
   mode: 'manual' | 'direct' | 'hosted' | 'source' | 'listed' // Documented interaction category.
   review: 'primary' | 'directory' | 'search' // Evidence source category.
-  note?: 'reference' | 'paidApi' | 'thirdPartyKey' | 'retainedKey' | 'localOnly' | 'accessLimited' // Integration disclosure key.
+  note?:
+    | 'reference'
+    | 'sampleReferences'
+    | 'privateReferences'
+    | 'paidApi'
+    | 'thirdPartyKey'
+    | 'retainedKey'
+    | 'localOnly'
+    | 'accessLimited' // Integration disclosure key.
   docs?: string // Public API documentation.
 }
 
@@ -35,6 +43,20 @@ export const fingerprintSites: FingerprintSite[] = [
     mode: 'source',
     review: 'primary',
     note: 'reference',
+  },
+  {
+    name: 'ToSea / llm-fingerprint-detector',
+    url: 'https://github.com/ToseaAI/llm-fingerprint-detector',
+    mode: 'source',
+    review: 'primary',
+    note: 'sampleReferences',
+  },
+  {
+    name: 'ModelSleuth / 模型照妖镜',
+    url: 'https://github.com/cenji630/ModelSleuth',
+    mode: 'source',
+    review: 'primary',
+    note: 'privateReferences',
   },
   {
     name: 'LM Fingerprint Detector',

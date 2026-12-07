@@ -30,6 +30,9 @@ interface ReferenceBank {
 const workerScope = globalThis as unknown as Pick<Worker, 'onmessage' | 'postMessage'>
 
 workerScope.onmessage = async (event: MessageEvent<FingerprintJob & { assetRoot: string }>) => {
+  // Keep the failed local phase so analysis errors cannot be mistaken for
+  // missing assets after paid sampling.
+  let failureCode = 'engineFailed'
   try {
     const job = event.data
     const root = new URL('model-fingerprint/', job.assetRoot)
@@ -41,6 +44,7 @@ workerScope.onmessage = async (event: MessageEvent<FingerprintJob & { assetRoot:
     const bank: ReferenceBank = await response.json()
     if (!Array.isArray(bank.models) || !bank.models.length) throw new Error('engineFailed')
     if (job.action === 'prepare') {
+      failureCode = 'challengeFailed'
       const challenges = (await import(
         /* @vite-ignore */ new URL('challenge-browser.js', root).href
       )) as {
@@ -55,6 +59,7 @@ workerScope.onmessage = async (event: MessageEvent<FingerprintJob & { assetRoot:
       })
       return
     }
+    failureCode = 'analysisFailed'
     if (job.outputs.length !== 3) throw new Error('incompleteSamples')
     const sequences = job.outputs.map((sample) => engine.parseNumbers(sample.text))
     // Exact prompt counts keep truncated and surplus sequences outside the attribution decision.
@@ -88,7 +93,7 @@ workerScope.onmessage = async (event: MessageEvent<FingerprintJob & { assetRoot:
   } catch (error) {
     const code = error instanceof Error ? error.message : ''
     workerScope.postMessage({
-      error: ['incompleteSamples', 'duplicateSamples'].includes(code) ? code : 'engineFailed',
+      error: ['incompleteSamples', 'duplicateSamples'].includes(code) ? code : failureCode,
     })
   }
 }

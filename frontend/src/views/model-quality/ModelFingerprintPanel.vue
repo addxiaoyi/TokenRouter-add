@@ -194,8 +194,10 @@ function probability(value: number): string {
   )
 }
 
-// showFailure translates allowlisted error codes and keeps arbitrary provider payloads out of the page.
-function showFailure(error: unknown) {
+// showFailure translates allowlisted codes without displaying arbitrary provider payloads.
+// Callers supply the failed operation for unrecognized errors, including API-client
+// rejections that are plain objects instead of Error instances.
+function showFailure(error: unknown, fallback = 'engineFailed') {
   const code = error instanceof Error ? error.message : ''
   if (/^http:\d{3}$/.test(code)) {
     failure.value = t('quality.fingerprint.errors.http', { status: code.slice(5) })
@@ -204,6 +206,11 @@ function showFailure(error: unknown) {
   const known = [
     'engineTimeout',
     'engineFailed',
+    'workerUnavailable',
+    'challengeFailed',
+    'analysisFailed',
+    'personalKeyReadFailed',
+    'requestFailed',
     'incompleteSamples',
     'duplicateSamples',
     'invalidEndpoint',
@@ -214,7 +221,7 @@ function showFailure(error: unknown) {
     'requestTimeout',
     'networkFailed',
   ]
-  failure.value = t(`quality.fingerprint.errors.${known.includes(code) ? code : 'engineFailed'}`)
+  failure.value = t(`quality.fingerprint.errors.${known.includes(code) ? code : fallback}`)
 }
 
 // regenerate replaces all prompts and answers with one coherent local challenge set.
@@ -256,6 +263,10 @@ async function regenerate() {
 // analyze submits the unchanged three-answer set to the local worker for attribution.
 // It performs no API request. Cancellation releases the worker and only its
 // current owning controller can publish a completed result into this panel.
+// Existing answers survive an unsuccessful attempt, allowing local retries after
+// collection without another paid request. Completion and failure update the
+// same visible stage used by automatic collection; releasing the controller
+// leaves that terminal state available until the user starts another operation.
 async function analyze() {
   if (busy.value || !canAnalyze.value) return
   const current = new AbortController()
@@ -275,13 +286,18 @@ async function analyze() {
       },
       current.signal,
     )
-    if (controller === current) attribution.value = report
+    if (controller === current) {
+      attribution.value = report
+      stage.value = 'complete'
+    }
   } catch (error) {
-    if (controller === current) showFailure(error)
+    if (controller === current) {
+      stage.value = 'failed'
+      showFailure(error, 'analysisFailed')
+    }
   } finally {
     if (controller === current) {
       busy.value = false
-      stage.value = 'idle'
       controller = null
     }
   }
@@ -367,8 +383,16 @@ async function requestSamples() {
     }
   } catch (error) {
     if (controller === current) {
+      // Capture the operation before publishing failure so plain API-client
+      // rejections retain their actual context instead of becoming engine errors.
+      const fallback =
+        stage.value === 'authorizing'
+          ? 'personalKeyReadFailed'
+          : stage.value === 'analyzing'
+            ? 'analysisFailed'
+            : 'requestFailed'
       stage.value = 'failed'
-      showFailure(error)
+      showFailure(error, fallback)
     }
   } finally {
     config.apiKey = ''
@@ -651,6 +675,9 @@ defineExpose({ needsLeaveConfirmation, leave: cancel })
             ><dd class="break-all">{{ destination || t('quality.workflow.notSelected') }}</dd></div
           >
         </dl>
+        <p class="text-sm leading-6 text-amber-700 dark:text-amber-400">{{
+          t('quality.fingerprint.coverageNotice')
+        }}</p>
         <p class="text-sm font-medium">{{ t('quality.workflow.directCost') }}</p>
         <p class="text-sm leading-6 text-gray-500 dark:text-dark-300">{{
           t('quality.workflow.directPrivacy')
@@ -689,6 +716,20 @@ defineExpose({ needsLeaveConfirmation, leave: cancel })
           role="alert"
           class="text-sm leading-6 text-amber-700 dark:text-amber-400"
           >{{ failure }}</p
+        >
+        <button
+          v-if="failure && canAnalyze && !busy"
+          type="button"
+          class="btn btn-secondary min-h-11 w-full"
+          @click="analyze"
+          >{{ t('quality.fingerprint.retryAnalysis') }}</button
+        >
+        <button
+          v-if="failure && !challenges.length && !busy"
+          type="button"
+          class="btn btn-secondary min-h-11 w-full"
+          @click="regenerate"
+          >{{ t('quality.fingerprint.regenerate') }}</button
         >
       </aside>
     </form>

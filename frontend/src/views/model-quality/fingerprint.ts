@@ -47,15 +47,25 @@ export type FingerprintJob =
 // runFingerprint performs one local job and releases its worker on every exit.
 // The caller owns cancellation; aborting rejects with AbortError. Infrastructure
 // failures reject instead of returning a model classification or a partial result.
+// Each invocation owns its timeout and listeners, and termination prevents a
+// cancelled worker from publishing a later result. Browser policy can reject
+// construction before event handlers exist, so that failure receives its own
+// code while worker-reported input and analysis errors retain their safe codes.
 export function runFingerprint<T>(job: FingerprintJob, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(new DOMException('Cancelled', 'AbortError'))
       return
     }
-    const worker = new Worker(new URL('./fingerprint.worker.ts', import.meta.url), {
-      type: 'module',
-    })
+    let worker: Worker
+    try {
+      worker = new Worker(new URL('./fingerprint.worker.ts', import.meta.url), { type: 'module' })
+    } catch {
+      // Browser security policy can block construction before worker events
+      // exist; report that separately from bank or analysis failures.
+      reject(new Error('workerUnavailable'))
+      return
+    }
     // Analysis remains bounded even if a browser worker fails to deliver its error event.
     const timeout = setTimeout(() => finish(new Error('engineTimeout')), 60_000)
 

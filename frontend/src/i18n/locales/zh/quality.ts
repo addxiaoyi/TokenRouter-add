@@ -253,6 +253,8 @@ export default {
     noReference: '未收录或暂不比较声称型号',
     referenceNotice:
       '当前参考库有 {count} 个标签，覆盖 GPT / Claude。库外模型、系统提示词、推理强度和混合路由可能影响结论；这些标签并非官方型号认证。',
+    coverageNotice:
+      '当前三题参考库仅收录 GPT / Claude，没有 DeepSeek、Gemini 或 Qwen 参考。仍可采集，但无法核实这些型号；请求会照常计费。其他开源方案见“外部工具”。',
     bankBuilt: '参考库构建日期：{time}',
     regenerate: '生成新三题',
     instructions:
@@ -262,7 +264,7 @@ export default {
     personalNotice:
       '使用当前账户的个人 Key 和本站配置的 API 地址。确认后临时读取该 Key 发起三条请求，按其分组和计费方式消耗余额或订阅额度；Key 不发给外部检测网站。',
     privacy:
-      '检测请求由浏览器直连所选接口，临时凭据在结束或离开时清除，本站不额外保存检测 Key，也不经外部检测站代理。仅支持完整 JSON 回复；跨域失败时可改用手动粘贴分析。',
+      '检测请求由浏览器直连所选接口，临时凭据在结束或离开时清除，本站不额外保存检测 Key，也不经外部检测站代理。支持流式正文和完整 JSON 回复；跨域失败时可改用手动粘贴分析。',
     cost: '最多顺序发起 3 个真实请求，每次限时 90 秒、请求最多 4096 个输出 token。上游按其价格和推理规则计费；本页不自动重试，取消也可能已产生上游费用。',
     destination: '实际请求地址：',
     consent: '我确认此地址和模型，并同意向该接口发送 Key、三条挑战及支付相应上游费用。',
@@ -277,6 +279,7 @@ export default {
     answer: '第 {number} 题的完整回复',
     paste: '粘贴模型原始回答，不要自行补齐、删改或生成随机数。',
     analyze: '本地分析这三份回答',
+    retryAnalysis: '仅重试本地分析，不再请求模型',
     verdicts: {
       uncertain: '证据不足，拒绝归因',
       attributed: '参考库归因结果',
@@ -289,6 +292,14 @@ export default {
     candidates: '最相近的 5 个参考标签及算法权重',
     errors: {
       engineFailed: '本地引擎或参考库加载失败，请重试生成三题。',
+      workerUnavailable:
+        '浏览器未能启动本地分析线程，请检查浏览器安全限制，或换用支持模块 Worker 的浏览器。',
+      challengeFailed: '参考库已加载，但生成三题失败。请重新生成，或更换浏览器后重试。',
+      analysisFailed: '三题本地分析失败，已保留回答。请重新分析；这不代表模型为假。',
+      personalKeyReadFailed:
+        '读取个人 Key 失败，请确认登录状态与 Key 权限后重试。本轮尚未向模型发送请求。',
+      requestFailed:
+        '模型请求未完成，已保留收到的回答。请核对接口与登录状态；已送达的请求可能计费。',
       engineTimeout: '本地分析超时，请重试。',
       incompleteSamples: '证据不足：请保证三题均为完整整数序列，数字数量与各题要求完全一致。',
       duplicateSamples: '三份回答包含重复序列，请分别采集三题的独立回复。',
@@ -332,6 +343,10 @@ export default {
         accessLimited:
           '原站访问触发防护，当前无法核实接口、费用或隐私规则。此入口尚未接入自动调用。',
         reference: '本站已自托管其引擎与参考库，MIT 授权；统计归因保留库外拒绝。',
+        sampleReferences:
+          'MIT TypeScript 库，附 11 个样例参考（含 DeepSeek-chat，并非 DeepSeek-V4.1-Flash）。每轮通常需约 100–400 次短请求；样例协议与采集协议有差异，适合初步线索。本站仅提供源码链接，尚未接入。',
+        privateReferences:
+          'MIT Python 工具，采集、建库和检测代码公开，正式在线题库与参考指纹私有。自托管需准备可信参考；本站尚未接入其服务或转发 Key。',
         paidApi:
           '正式付费 API 已接入 CCTest 检测页签。需要独立服务 Key、检测额度和逐次费用确认，待测 Key 会经本站发送给 CCTest。',
         thirdPartyKey:
