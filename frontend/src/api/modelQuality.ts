@@ -2,8 +2,9 @@ import { apiClient } from './client'
 
 // modelQuality.ts exposes sanitized model assessment reports and administrator
 // execution controls. Public history contains no provider identifiers or raw
-// answers; only target discovery is administrator-scoped. Submission UUIDs make
-// retries safe when the browser loses a successful queue response.
+// answers. Personal model choices contain only owned-Key metadata; provider target
+// discovery and scored submissions require administrator access. Submission UUIDs
+// make assessment retries safe when the browser loses a successful queue response.
 
 // QualityProbe records one sanitized fixed-question outcome and its duration.
 export interface QualityProbe {

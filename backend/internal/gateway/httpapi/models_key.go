@@ -65,8 +65,8 @@ func (h *ModelsHandler) KeyModels(ctx context.Context, key *apikey.APIKey, subsc
 				return nil, err
 			}
 			for id, attributes := range attributes {
-				if attributes.Attributes.DisplayName != nil {
-					labels[id] = *attributes.Attributes.DisplayName
+				if attributes.DisplayName != nil {
+					labels[id] = *attributes.DisplayName
 				}
 			}
 		}

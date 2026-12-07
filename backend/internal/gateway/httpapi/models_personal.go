@@ -18,7 +18,8 @@ import (
 // the selected Key before resolving choices. Responses contain model metadata
 // only and explicitly prevent storage in shared browser or intermediary caches.
 
-// ErrPersonalKeyUnavailable keeps billing admission failures separate from catalogue failures without exposing credential details to detector forms.
+// ErrPersonalKeyUnavailable separates billing admission from catalogue failures
+// while keeping credential details out of responses shown by detector forms.
 var ErrPersonalKeyUnavailable = errors.New("MODEL_QUALITY_KEY_UNAVAILABLE")
 
 // KeyModelsResolver reads configured model choices for a validated personal Key.
