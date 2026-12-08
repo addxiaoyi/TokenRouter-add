@@ -8,8 +8,14 @@
       {{ t('common.skipToContent') }}
     </a>
 
-    <!-- Non-home architectural topography backdrop with slow ambient motion and a soft glow. -->
-    <LazyVisual class="pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]">
+    <!--
+      Non-home architectural topography backdrop with slow ambient motion. The
+      console-backdrop mask keeps the terrain to the lower viewport edge so headings,
+      amounts, and tables read on a clean surface.
+    -->
+    <LazyVisual
+      class="console-backdrop pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]"
+    >
       <Topography
         :color="topographyColor"
         :line-count="18"
@@ -27,7 +33,7 @@
         :depth-of-field="0.4"
         :fog="0.35"
         :brightness="isDarkTheme ? 0.9 : 0.96"
-        :opacity="isDarkTheme ? 0.44 : 0.4"
+        :opacity="isDarkTheme ? 0.36 : 0.32"
         :mouse-interaction="true"
         hover-effect="lift"
         :mouse-radius="1.2"
@@ -278,5 +284,16 @@ defineExpose({ replayTour })
 
 .app-main-fit {
   padding-top: calc(var(--header-h) + 0.875rem);
+}
+
+/*
+ * The topography canvas spans the whole viewport, so without a mask its contour lines
+ * run behind page titles and large serif amounts and lower their legibility. The mask
+ * fades the terrain out above the lower third; body keeps the same --page-bg color, so
+ * the transparent upper region shows no seam.
+ */
+.console-backdrop {
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.55) 22%, transparent 56%);
+  mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.55) 22%, transparent 56%);
 }
 </style>

@@ -413,16 +413,15 @@
     letter-spacing: 0.005em;
   }
 
+  /*
+   * The pixel display face is the page signature, so it stays on the single page
+   * title per screen. Section, card, dialog, and empty-state headings use the body
+   * stack; mixing several pixel headings with serif numerals and sans copy left no
+   * clear reading order.
+   */
   h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6,
-  [role='heading'],
   .page-title,
-  .modal-title,
-  .empty-state-title {
+  .type-display {
     @apply font-display;
     font-synthesis-weight: none;
   }
@@ -2152,6 +2151,23 @@
 
   .page-description {
     @apply mt-2.5 max-w-[54ch] text-pretty text-sm leading-relaxed text-gray-900/65 dark:text-dark-50/65;
+  }
+
+  /*
+   * Heading roles below the page title. A section title opens a band of related
+   * content and must read clearly smaller than the page title but larger than any
+   * item inside it; an item title names one row, card, or feature in that band.
+   */
+  .type-section-title {
+    @apply text-balance font-semibold text-gray-950 dark:text-dark-50;
+    font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+    line-height: 1.18;
+    letter-spacing: -0.024em;
+  }
+
+  .type-item-title {
+    @apply text-lg font-medium leading-snug text-gray-950 dark:text-dark-50;
+    letter-spacing: -0.012em;
   }
 
   .page-horizon {

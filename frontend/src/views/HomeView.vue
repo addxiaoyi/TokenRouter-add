@@ -241,7 +241,7 @@
           >
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="text-xl font-light tracking-[-0.02em] text-gray-950 dark:text-white">
+                <h2 class="type-item-title">
                   {{ t('home.features.unifiedGateway') }}
                 </h2>
                 <router-link
@@ -259,7 +259,7 @@
 
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="text-xl font-light tracking-[-0.02em] text-gray-950 dark:text-white">
+                <h2 class="type-item-title">
                   {{ t('home.features.multiProvider') }}
                 </h2>
                 <router-link
@@ -277,7 +277,7 @@
 
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="text-xl font-light tracking-[-0.02em] text-gray-950 dark:text-white">
+                <h2 class="type-item-title">
                   {{ t('home.features.balanceQuota') }}
                 </h2>
                 <router-link
@@ -295,7 +295,7 @@
 
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="text-xl font-light tracking-[-0.02em] text-gray-950 dark:text-white">
+                <h2 class="type-item-title">
                   {{ t('home.features.dataPolicies') }}
                 </h2>
                 <a
@@ -319,9 +319,7 @@
         <section v-scroll-reveal="60" class="mx-auto mt-24 max-w-7xl">
           <div class="mb-7 flex items-end justify-between gap-4">
             <div class="min-w-0">
-              <h2
-                class="text-balance text-xl font-semibold leading-tight tracking-[-0.025em] text-gray-950 dark:text-white"
-              >
+              <h2 class="type-section-title">
                 {{ t('home.providers.title') }}
               </h2>
               <p class="mt-1.5 text-sm leading-relaxed text-gray-600 dark:text-dark-300">

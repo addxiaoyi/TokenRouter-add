@@ -1302,7 +1302,7 @@ describe('PaymentView Stripe billing form', () => {
     await flushPromises()
 
     const amount = wrapper.getComponent(AmountInput)
-    const method = wrapper.get('[data-testid="payment-method-grid"] button')
+    const method = wrapper.get('[data-testid="payment-dial-node"]')
     const submit = wrapper.get('[data-testid="checkout-summary"] button')
     amount.vm.$emit('update:modelValue', 100)
     await flushPromises()

@@ -47,27 +47,14 @@ describe('font theme', () => {
     ])
   })
 
-  // Semantic headings select the display utility while the experience plugin's
-  // ordinary content inherits the body token. The selector list keeps global pixel styling scoped to titles.
-  it('scopes display utilities to headings and keeps experience content on the body token', () => {
+  // Only the page title and explicit display text select the pixel face, so one
+  // signature heading leads each screen while section and card headings use the body token.
+  it('scopes display utilities to page titles and keeps experience content on the body token', () => {
     const selectors = []
     postcss.parse(readSource('style.css')).walkRules((rule) => {
       if (applyTokens(rule).includes('font-display')) selectors.push(...rule.selectors)
     })
-    expect(selectors.sort()).toEqual(
-      [
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'h5',
-        'h6',
-        "[role='heading']",
-        '.page-title',
-        '.modal-title',
-        '.empty-state-title',
-      ].sort(),
-    )
+    expect(selectors.sort()).toEqual(['h1', '.page-title', '.type-display'].sort())
     const experience = postcss.parse(readSource('styles/experience.css'))
     expect(
       cssRules(experience, "[data-tr-plugin='helstare.exp'] .exp-page").flatMap((rule) =>

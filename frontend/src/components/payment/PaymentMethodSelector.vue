@@ -1,5 +1,5 @@
 <template>
-  <!-- Sculpted Urushi-Obsidian Tourbillon Dial paired with a synchronized Roman curatorial folio. -->
+  <!-- Sculpted Urushi-Obsidian Tourbillon Dial paired with a single active-method detail plate. -->
   <div class="dial-stage">
     <div class="dial-stage-layout">
       <div
@@ -241,7 +241,7 @@
           </button>
         </div>
 
-        <!-- Elevated tourbillon crown displays pure classical Roman & serif typography without icon duplication. -->
+        <!-- Elevated center crown shows only the station numeral and position; the plate beside the dial names the method. -->
         <div
           class="dial-center-hub pointer-events-none absolute left-1/2 top-1/2 flex flex-col items-center justify-center rounded-full text-center"
           :style="hubTiltStyle"
@@ -263,12 +263,6 @@
           <span class="font-serif text-xs italic tracking-[0.12em] text-primary-300">
             {{ sortedMethods.length > 0 ? toRomanNumeral(anchoredIndex + 1) : 'I' }}
           </span>
-          <span
-            v-if="spotlightMethod"
-            class="mt-0.5 max-w-[4.85rem] truncate font-serif text-[14px] font-medium tracking-[0.02em]"
-          >
-            {{ methodLabel(spotlightMethod) }}
-          </span>
           <span aria-hidden="true" class="my-1 h-px w-5 bg-current opacity-20" />
           <span class="font-mono text-xs tabular-nums opacity-65">
             {{ sortedMethods.length > 0 ? `${anchoredIndex + 1}/${sortedMethods.length}` : '0/0' }}
@@ -276,50 +270,97 @@
         </div>
       </div>
 
-      <!-- Synchronized Roman curatorial folio keeps channel switching legible and single-click accessible. -->
+      <!--
+        The detail plate names the method docked at the dial pointer and shows its fee.
+        Dial medallions are the picker, so the full roster only appears when more
+        methods exist than the dial can seat.
+      -->
       <div class="w-full min-w-0 flex-1">
         <div
-          class="flex items-center justify-between gap-3 border-b border-black/[0.10] pb-2 dark:border-white/[0.10]"
+          data-testid="payment-method-plate"
+          class="border-y border-black/[0.10] py-4 dark:border-white/[0.10]"
         >
-          <p class="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-dark-400">
-            {{
-              hasActiveSelection && activeMethod
-                ? methodFeeLabel(activeMethod) || t('payment.dialFree')
-                : t('payment.dialPlaceholder')
-            }}
-          </p>
-          <div v-if="sortedMethods.length > 1" class="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              data-testid="dial-prev"
-              :aria-label="t('payment.dialPrevious')"
-              :title="t('payment.dialPrevious')"
-              :disabled="availableCount === 0"
-              class="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white/55 text-gray-700 transition-[border-color,background-color,transform] duration-fast hover:border-black/[0.28] hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-dark-200 dark:hover:border-white/[0.28] dark:hover:bg-white/[0.08]"
-              @click="stepMethod(-1)"
+          <div class="flex min-w-0 items-center gap-3">
+            <Icon
+              v-if="
+                spotlightMethod &&
+                (spotlightMethod.type === 'epusdt' || spotlightMethod.type === 'nowpayments')
+              "
+              name="recharge"
+              size="md"
+              class="h-6 w-6 shrink-0 text-primary-600 dark:text-primary-400"
+              :animate-on-hover="false"
+            />
+            <img
+              v-else-if="spotlightMethod"
+              :src="paymentMethodIconUrl(spotlightMethod.type)"
+              alt=""
+              :class="[
+                'h-6 w-6 shrink-0 object-contain transition-[filter,opacity] duration-fast',
+                hasActiveSelection ? 'opacity-100' : 'opacity-50 grayscale',
+              ]"
+            />
+            <span
+              data-testid="payment-method-active-label"
+              :class="[
+                'min-w-0 flex-1 truncate text-lg font-medium leading-snug transition-colors duration-fast',
+                hasActiveSelection
+                  ? 'text-[color:var(--tr-color-text)]'
+                  : 'text-gray-500 dark:text-dark-400',
+              ]"
             >
-              <Icon name="chevronLeft" size="sm" :animate-on-hover="false" />
-            </button>
-            <button
-              type="button"
-              data-testid="dial-next"
-              :aria-label="t('payment.dialNext')"
-              :title="t('payment.dialNext')"
-              :disabled="availableCount === 0"
-              class="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white/55 text-gray-700 transition-[border-color,background-color,transform] duration-fast hover:border-black/[0.28] hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-dark-200 dark:hover:border-white/[0.28] dark:hover:bg-white/[0.08]"
-              @click="stepMethod(1)"
-            >
-              <Icon name="chevronRight" size="sm" :animate-on-hover="false" />
-            </button>
+              {{ spotlightMethod ? methodLabel(spotlightMethod) : t('payment.dialPlaceholder') }}
+            </span>
+            <div v-if="sortedMethods.length > 1" class="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="dial-prev"
+                :aria-label="t('payment.dialPrevious')"
+                :title="t('payment.dialPrevious')"
+                :disabled="availableCount === 0"
+                class="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white/55 text-gray-700 transition-[border-color,background-color,transform] duration-fast hover:border-black/[0.28] hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-dark-200 dark:hover:border-white/[0.28] dark:hover:bg-white/[0.08]"
+                @click="stepMethod(-1)"
+              >
+                <Icon name="chevronLeft" size="sm" :animate-on-hover="false" />
+              </button>
+              <button
+                type="button"
+                data-testid="dial-next"
+                :aria-label="t('payment.dialNext')"
+                :title="t('payment.dialNext')"
+                :disabled="availableCount === 0"
+                class="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white/55 text-gray-700 transition-[border-color,background-color,transform] duration-fast hover:border-black/[0.28] hover:bg-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/[0.14] dark:bg-white/[0.04] dark:text-dark-200 dark:hover:border-white/[0.28] dark:hover:bg-white/[0.08]"
+                @click="stepMethod(1)"
+              >
+                <Icon name="chevronRight" size="sm" :animate-on-hover="false" />
+              </button>
+            </div>
           </div>
+          <p
+            class="mt-1.5 flex min-w-0 items-center gap-1.5 text-sm text-gray-500 dark:text-dark-400"
+          >
+            <Icon
+              v-if="hasActiveSelection"
+              name="check"
+              size="sm"
+              class="shrink-0 text-emerald-700 dark:text-emerald-400"
+              :stroke-width="2.5"
+              :animate-on-hover="false"
+            />
+            <span class="min-w-0 truncate">
+              {{
+                hasActiveSelection && activeMethod
+                  ? methodFeeLabel(activeMethod) || t('payment.dialFree')
+                  : t('payment.dialPlaceholder')
+              }}
+            </span>
+          </p>
         </div>
 
         <div
+          v-if="sortedMethods.length > MAX_ORBITAL_NODES"
           data-testid="payment-method-grid"
-          :class="[
-            'grid grid-cols-1 pt-0.5',
-            sortedMethods.length > 6 ? 'max-h-60 overflow-y-auto pr-1' : '',
-          ]"
+          class="mt-2 grid max-h-60 grid-cols-1 overflow-y-auto pr-1"
         >
           <button
             v-for="(method, index) in sortedMethods"
@@ -382,7 +423,7 @@
                 :class="[
                   'block w-full truncate transition-[color,transform] duration-fast',
                   selected === method.type && method.available
-                    ? 'font-serif text-[15px] font-semibold text-[color:var(--tr-color-text)]'
+                    ? 'text-sm font-semibold text-[color:var(--tr-color-text)]'
                     : 'text-sm font-normal text-gray-700 group-hover:translate-x-0.5 dark:text-dark-200',
                 ]"
               >
@@ -416,8 +457,13 @@ import { METHOD_ORDER, paymentMethodIconUrl } from '@/utils/payment/paymentMetho
 
 /**
  * PaymentMethodSelector.vue presents checkout payment methods as a sculpted obsidian-urushi
- * tourbillon chronograph dial paired with a synchronized Roman-numeral curatorial folio while
+ * tourbillon chronograph dial paired with one detail plate for the docked method while
  * preserving the narrow `{ methods, selected }` and `select` contract used by checkout callers.
+ *
+ * The dial medallions are the picker. Each fact appears once: icons ride the dial, the plate
+ * carries the method name and fee, and the crown keeps only the station numeral and position.
+ * A full roster list renders only when more methods exist than the twelve dial stations, so
+ * every method stays reachable with a single click without repeating the dial beside itself.
  *
  * Orbital motion tracks a signed shortest-path cumulative angle so wrap-around transitions
  * never spin backward, counter-rotates each orbital medallion so logos stay upright, links the
@@ -470,8 +516,9 @@ interface RotorSpokeLine {
   y2: string // outer medallion rim Y coordinate in the 240x240 SVG grid
 }
 
-// Shared constants bound dial density, SVG perimeter tick geometry, drag activation thresholds,
-// Roman numeral table entries, and scroll-wheel detent cooldown intervals.
+// Shared constants bound dial density and the overflow roster threshold, SVG perimeter tick
+// geometry, drag activation thresholds, Roman numeral table entries, and scroll-wheel detent
+// cooldown intervals.
 const MAX_ORBITAL_NODES = 12
 const WHEEL_STEP_COOLDOWN_MS = 140
 const WHEEL_DELTA_MIN = 4

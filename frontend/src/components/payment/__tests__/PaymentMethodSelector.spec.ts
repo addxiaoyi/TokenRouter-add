@@ -21,9 +21,9 @@ vi.mock('vue-i18n', () => ({
 }))
 
 describe('PaymentMethodSelector', () => {
-  // A large collection of custom methods supplies long display labels. The station roster and
-  // orbital wheel must cap orbital medallions and keep every label bounded with truncation so
-  // additional methods never widen the checkout workbench.
+  // A large collection of custom methods supplies long display labels. The orbital wheel caps
+  // its medallions at twelve, so the overflow roster appears with every method reachable and
+  // each label bounded with truncation so additional methods never widen the checkout workbench.
   it('bounds large custom method collections across the station roster and orbital dial', () => {
     const methods = Array.from({ length: 14 }, (_, index) => ({
       type: `custom_${index}`,
@@ -57,9 +57,9 @@ describe('PaymentMethodSelector', () => {
     ).toBe(true)
   })
 
-  // Method stations include fixed and percentage fees inside the synchronized roster. Their fee
-  // labels must stay visible beside the rotary dial control.
-  it('keeps fixed and percentage fee labels visible in the detent roster', () => {
+  // Method plates include fixed and percentage fees for the docked method. Their fee label
+  // must stay visible beside the rotary dial control.
+  it('keeps fixed and percentage fee labels visible on the detail plate', () => {
     const wrapper = mount(PaymentMethodSelector, {
       props: {
         selected: 'custom_fee',
@@ -78,8 +78,8 @@ describe('PaymentMethodSelector', () => {
     expect(wrapper.text()).toContain('payment.fee ¥1.50 + 2%')
   })
 
-  // An administrator-defined EasyPay method supplies a custom display name. Both the center hub
-  // and station roster must show that configured name rather than exposing the internal code.
+  // An administrator-defined EasyPay method supplies a custom display name. The detail plate
+  // must show that configured name rather than exposing the internal code.
   it('shows the configured display name for custom EasyPay methods', () => {
     const wrapper = mount(PaymentMethodSelector, {
       props: {
@@ -96,7 +96,8 @@ describe('PaymentMethodSelector', () => {
   })
 
   // Built-in aliases share bundled wallet artwork, while unknown codes containing wallet names
-  // fall back to the generic icon. Selected station buttons show the emerald check marker.
+  // fall back to the generic icon. The selected medallion reports its pressed state and the
+  // detail plate shows the emerald check marker.
   it.each([
     ['alipay', alipayIcon],
     ['alipay_direct', alipayIcon],
@@ -113,14 +114,37 @@ describe('PaymentMethodSelector', () => {
       },
     })
 
-    const button = wrapper.get('[data-testid="payment-method-grid"] button')
-    expect(button.attributes('aria-pressed')).toBe('true')
-    expect(button.get('img').attributes('src')).toBe(icon)
-    expect(button.get('[data-animated-icon="check"]').classes()).toEqual(
+    const node = wrapper.get('[data-testid="payment-dial-node"]')
+    expect(node.attributes('aria-pressed')).toBe('true')
+    expect(node.get('img').attributes('src')).toBe(icon)
+    const plate = wrapper.get('[data-testid="payment-method-plate"]')
+    expect(plate.get('img').attributes('src')).toBe(icon)
+    expect(plate.get('[data-animated-icon="check"]').classes()).toEqual(
       expect.arrayContaining(['text-emerald-700', 'dark:text-emerald-400']),
     )
     expect(wrapper.find('[data-testid="dial-prev"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="dial-next"]').exists()).toBe(false)
+  })
+
+  // A typical checkout offers four methods, all seated on the dial. The selector must not
+  // repeat them in a second list, and the plate names only the selected method once.
+  it('names the selected method once without a duplicate roster when the dial seats every method', () => {
+    const wrapper = mount(PaymentMethodSelector, {
+      props: {
+        selected: 'wxpay',
+        methods: [
+          { type: 'alipay', fee_fixed: 0, fee_rate: 0, available: true },
+          { type: 'wxpay', display_name: 'WeChat Pay', fee_fixed: 0, fee_rate: 0, available: true },
+          { type: 'stripe', fee_fixed: 0.3, fee_rate: 2.9, available: true },
+          { type: 'epusdt', fee_fixed: 0, fee_rate: 0, available: true },
+        ],
+      },
+    })
+
+    expect(wrapper.find('[data-testid="payment-method-grid"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="payment-dial-node"]')).toHaveLength(4)
+    expect(wrapper.get('[data-testid="payment-method-active-label"]').text()).toBe('WeChat Pay')
+    expect(wrapper.text().split('WeChat Pay')).toHaveLength(2)
   })
 
   // Stepping the rotary dial via stepper controls, keyboard arrows, or orbital medallions skips

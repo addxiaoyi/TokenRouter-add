@@ -55,7 +55,7 @@ Rules: Use `primary-600` (`#b05434`) for light-mode accent text because `primary
 
 | Role | Family | Source | Fallback | Why |
 |---|---|---|---|---|
-| Display | Chang Ban Dian Song | Bundled WOFF2 (`frontend/src/assets/fonts/`) | System UI sans | Distinctive geometric pixel-song identity on page and hero headings |
+| Display | Chang Ban Dian Song | Bundled WOFF2 (`frontend/src/assets/fonts/`) | System UI sans | Distinctive geometric pixel-song identity on the one page or hero title per screen (`h1`, `.page-title`, `.type-display`) |
 | Serif | `ui-serif`, Georgia, Cambria | System serif stack (`--font-serif`) | Times New Roman, serif | Editorial classical contrast for hero KPI figures, counts, and inline pricing |
 | Body | `-apple-system`, BlinkMacSystemFont, Segoe UI, Roboto | System sans (`--font-app`) | sans-serif | Crisp legibility across dense tables, forms, and multilingual Chinese/English UI |
 | Mono | `ui-monospace`, SFMono-Regular, Menlo, Consolas | System monospace (`--font-mono`) | monospace | Tabular alignment for model IDs, API keys, timestamps, and metrics |
@@ -64,11 +64,17 @@ Rules: Use `primary-600` (`#b05434`) for light-mode accent text because `primary
 |---|---|---|---|---|---|
 | display | `clamp(2.15rem, 3.8vw, 3.25rem)` (hero up to `5.65rem`) | 1.06 (hero 0.98) | 300 | -0.042em | Hero and page masthead titles |
 | figure | `clamp(2rem, 7.2vw, 6.4rem)` | 0.88 to 1.0 | 300 | -0.045em | Sculptural KPI totals and counters (`font-serif`) |
-| headline | 24px to 32px | 1.12 | 400 | -0.025em | Major section headings |
-| title | 16px to 18px | 1.35 | 500 to 600 | -0.02em | Brand wordmark, card titles, modal titles |
+| headline | `clamp(1.5rem, 2.2vw, 1.875rem)` | 1.18 | 600 | -0.024em | Section headings (`.type-section-title`, body sans) |
+| title | 16px to 18px | 1.35 | 500 to 600 | -0.02em | Brand wordmark, card and feature titles (`.type-item-title`), modal titles |
 | body | 14px | 1.6 | 400 | 0 | Paragraphs, descriptions, table cells |
 | label | 13px | 1.4 | 500 | 0.01em | Sentence-case table headers, sidebar section headers, metric labels |
 | caption | 12px | 1.4 | 400 | 0 | Dense secondary metadata and timestamps (12px floor enforced by `check:ui`) |
+
+Voice rules:
+
+1. One pixel display heading per screen. Base styles apply the display face only to `h1`, `.page-title`, and `.type-display`; `h2` to `h6`, dialog titles, and empty-state titles use the body sans stack.
+2. Serif belongs to money and KPI figures. Method names, labels, and headings stay sans.
+3. Each heading level must be visibly distinct: page title, then `.type-section-title`, then `.type-item-title`. Do not style a section heading at item size.
 
 ### Iconography
 
@@ -76,7 +82,7 @@ Set: Custom unified inline SVG registry (`frontend/src/components/icons/registry
 
 ### Imagery and illustration
 
-Orbital monolith stage artwork (`frontend/src/assets/hero-dither-art.jpg`) bleeds to `y = 0` on `/home` (edge-feathered right plate with top readability veil) and `/login` (left 7-column full-bleed stage). Ambient WebGL topography (`Topography.vue`), `GradientASCII.vue`, `DitherVeil.vue`, `FallingText.vue`, and `MicroSlats.vue` load lazily, carry `aria-hidden="true"`, and respect `prefers-reduced-motion`.
+Orbital monolith stage artwork (`frontend/src/assets/hero-dither-art.jpg`) bleeds to `y = 0` on `/home` (edge-feathered right plate with top readability veil) and `/login` (left 7-column full-bleed stage). Ambient WebGL topography (`Topography.vue`), `GradientASCII.vue`, `DitherVeil.vue`, `FallingText.vue`, and `MicroSlats.vue` load lazily, carry `aria-hidden="true"`, and respect `prefers-reduced-motion`. In console pages the topography backdrop is masked to the lower viewport (`.console-backdrop` in `AppLayout.vue`) so contour lines never run behind titles or large figures.
 
 ### Voice and tone
 
@@ -159,3 +165,4 @@ Languages: Simplified Chinese (`zh`) and English (`en`). RTL: no. Flexible contr
 | 2026-12-04 | Rotary payment method dial | Replaced the flat payment grid with a 72-tick circular escapement dial supporting shortest-path orbital rotation, pointer drag, mouse-wheel detents, keyboard navigation, and a synchronized station index |
 | 2026-12-04 | Horological Treasury bold upgrade | Upgraded `/purchase` into a 3-stage `xl` horological triptych with a dual-rail 41-tick vernier slide-rule and container-adaptive calibration matrix, an urushi-obsidian spoked tourbillon chronograph dial with Roman curatorial folio, and an etched `.purchase-monolith` pass with luminous vault bar and rAF spotlight |
 | 2026-12-04 | Stage artwork replacement | Replaced `frontend/src/assets/hero-dither-art.jpg` across `/home` and `AuthLayout` pages with the user-supplied orbital monolith stage artwork |
+| 2026-12-08 | Heading voices and payment dedupe | Limited the pixel face to page titles, added section and item heading roles, replaced the payment roster beside the dial with one detail plate (roster kept only above twelve methods), and masked the console topography to the lower viewport |
