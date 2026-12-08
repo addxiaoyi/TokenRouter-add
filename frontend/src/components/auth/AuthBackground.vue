@@ -6,7 +6,7 @@
   >
     <div
       ref="container"
-      class="absolute left-1/2 top-1/2 h-[2160px] w-[3840px] -translate-x-1/2 -translate-y-1/2"
+      class="absolute left-1/2 top-1/2 h-[100dvh] w-[100dvw] -translate-x-1/2 -translate-y-1/2"
     ></div>
   </div>
 </template>
@@ -25,7 +25,8 @@ import { useTheme } from '@/composables/useTheme'
 // Unmounting increments that generation and destroys the current animation,
 // preventing a late import from attaching to the removed container. The
 // reduced-motion preference is sampled during setup and selects a stationary first
-// frame instead of autoplay. The player module is retained for later theme loads.
+// frame instead of autoplay; Firefox receives the same stationary frame because
+// its SVG animation path is slow. The player module is retained for later theme loads.
 
 // isDark follows the shared theme preference. The background watcher uses it to
 // choose which artwork import may replace the currently attached animation.
@@ -47,10 +48,21 @@ let loadToken = 0 // latest artwork request generation
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches // setup-time reduced-motion preference
 
+// firefoxEngine mirrors the stylesheet's Firefox detection through the same
+// supports query, sampled once during setup like the motion preference.
+const firefoxEngine =
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('-moz-appearance', 'none') // setup-time Firefox engine flag
+
+// staticFrame selects a stationary first frame instead of the looping
+// animation, covering reduced-motion users and the Firefox engine.
+const staticFrame = prefersReducedMotion || firefoxEngine
+
 // loadAnimation loads theme artwork and the Lottie player for the current
 // container. Each request captures a generation, and a later theme change or
 // unmount invalidates earlier results. Only the winning load destroys and replaces
-// the displayed animation after both imports finish. Reduced-motion users receive
+// the displayed animation after both imports finish. Static-frame viewers receive
 // a stationary first frame, while other users receive a looping animation; import
 // failures propagate to the lifecycle caller.
 async function loadAnimation(dark: boolean) {
@@ -79,12 +91,12 @@ async function loadAnimation(dark: boolean) {
     container: container.value,
     renderer: 'svg',
     loop: true,
-    autoplay: !prefersReducedMotion,
+    autoplay: !staticFrame,
     animationData: dataModule.default,
     rendererSettings: { preserveAspectRatio: 'xMidYMid slice' },
   })
 
-  if (prefersReducedMotion) {
+  if (staticFrame) {
     animation.goToAndStop(0, true)
   }
 
