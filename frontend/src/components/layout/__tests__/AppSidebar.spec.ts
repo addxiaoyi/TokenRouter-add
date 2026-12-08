@@ -46,7 +46,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
   useI18n: () => ({ t: (key: string) => key, locale: ref('en') }),
 }))
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ path: '/dashboard', fullPath: '/dashboard' }),
+  useRoute: () => ({ path: '/dashboard', fullPath: '/dashboard', meta: {} }),
   useRouter: () => ({ push: vi.fn() }),
 }))
 vi.mock('@/stores/plugins', () => ({ usePluginsStore: () => ({ plugins: state.plugins }) }))
