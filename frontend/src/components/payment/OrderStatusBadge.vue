@@ -3,7 +3,7 @@
     class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
     :class="statusClass"
   >
-    {{ statusLabel }}
+    <StatusMark :status="markStatus" :label="statusLabel" :size="14" :font-size="12" />
   </span>
 </template>
 
@@ -11,6 +11,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { OrderStatus } from '@/api/payment.types'
+import StatusMark, { type StatusMarkState } from '@/components/common/StatusMark.vue'
 
 /**
  * OrderStatusBadge.vue renders a localized label and color for each payment order status.
@@ -21,6 +22,25 @@ import type { OrderStatus } from '@/api/payment.types'
 const props = defineProps<{
   status: OrderStatus // server payment order status
 }>()
+
+// markStatus maps backend order lifecycle states onto StatusMark SVG glyphs.
+const markStatus = computed<StatusMarkState>(() => {
+  switch (props.status) {
+    case 'COMPLETED':
+    case 'PAID':
+      return 'done'
+    case 'PROCESSING':
+    case 'RECHARGING':
+      return 'running'
+    case 'FAILED':
+      return 'failed'
+    case 'CANCELLED':
+    case 'EXPIRED':
+      return 'cancelled'
+    default:
+      return 'pending'
+  }
+})
 
 const { t } = useI18n()
 

@@ -52,6 +52,8 @@ export default {
     catalogModel: 'Model',
     catalogStartingPrice: 'Starting quote',
     catalogPrice: 'Reference price',
+    performanceDetails: 'Performance details',
+    detailsAndPerformance: 'Model and performance details',
     catalogUnit: { image: '/ image', video: '/ second', per_request: '/ request' },
     exclusive: 'Exclusive',
     title: 'Model Marketplace',

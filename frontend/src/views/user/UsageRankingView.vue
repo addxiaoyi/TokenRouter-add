@@ -118,24 +118,23 @@
           />
         </section>
 
-        <section
-          v-if="ranking.length > 0"
-          class="rounded-control border border-gray-200 bg-white dark:border-dark-700 dark:bg-dark-800"
-        >
+        <section v-if="ranking.length > 0" class="card">
           <div
-            class="flex flex-col gap-2 border-b border-gray-100 px-5 py-4 dark:border-dark-700 sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-2 border-b border-black/[0.08] px-5 py-4 dark:border-white/[0.08] sm:flex-row sm:items-center sm:justify-between"
           >
             <div>
-              <h2 class="text-base font-semibold text-gray-900 dark:text-white">
+              <h2 class="type-item-title">
                 {{ t('usageRanking.listTitle') }}
               </h2>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">
                 {{ t('usageRanking.limitHint', { limit: response?.limit || ranking.length }) }}
               </p>
             </div>
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ dateRangeLabel }}</span>
+            <span class="font-mono text-xs tabular-nums text-gray-500 dark:text-dark-400">{{
+              dateRangeLabel
+            }}</span>
           </div>
-          <div class="divide-y divide-gray-100 dark:divide-dark-700">
+          <div class="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
             <RankingRow
               v-for="item in ranking"
               :key="item.rank"
@@ -146,20 +145,17 @@
           </div>
         </section>
 
-        <section
-          v-else
-          class="flex min-h-[360px] items-center justify-center rounded-surface border border-dashed border-gray-300 bg-white p-8 text-center dark:border-dark-600 dark:bg-dark-900"
-        >
+        <section v-else class="card flex min-h-[320px] items-center justify-center p-8 text-center">
           <div>
             <div
-              class="mx-auto flex h-12 w-12 items-center justify-center rounded-control bg-gray-100 text-gray-400 dark:bg-dark-700 dark:text-dark-300"
+              class="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-black/[0.08] bg-[color:var(--tr-color-surface)] text-gray-500 dark:border-white/[0.10] dark:text-dark-300"
             >
               <Icon name="chart" size="lg" />
             </div>
-            <h2 class="mt-4 text-base font-semibold text-gray-900 dark:text-white">
+            <h2 class="type-item-title mt-4">
               {{ t('usageRanking.emptyTitle') }}
             </h2>
-            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">
               {{ t('usageRanking.emptyDescription') }}
             </p>
           </div>

@@ -86,10 +86,49 @@
           <div
             class="home-hero-copy flex max-w-3xl flex-col items-start lg:max-w-[34rem] xl:max-w-[38rem]"
           >
+            <div
+              class="mb-6 flex flex-wrap items-center gap-3 rounded-surface border border-black/[0.09] bg-white/75 px-3.5 py-2 shadow-sm backdrop-blur-md dark:border-white/[0.12] dark:bg-white/[0.07]"
+            >
+              <span
+                class="inline-flex items-center gap-2 text-xs font-medium tracking-[0.04em] text-gray-800 dark:text-dark-100"
+              >
+                <span class="h-1.5 w-1.5 rounded-full bg-primary-500" aria-hidden="true" />
+                <span>{{ siteName }}</span>
+              </span>
+              <span class="h-3.5 w-px bg-black/[0.12] dark:bg-white/[0.16]" aria-hidden="true" />
+              <SplitFlapText
+                :words="['GATEWAY LIVE', 'MULTI-MODEL', 'SIGNAL READY']"
+                :flip-duration="0.11"
+                :stagger="0.045"
+                :cycle-delay="2800"
+                charset="alphanumeric"
+                :flips-per-char="6"
+                align="left"
+                tile-color="#141413"
+                text-color="#faf9f5"
+                :tile-radius="4"
+                :gap="3"
+                :font-size="13"
+                :pad-to="12"
+                :glare="0.35"
+                :depth="0.65"
+              />
+            </div>
+
             <h1
               class="text-balance text-left text-[clamp(2.75rem,6.4vw,5.65rem)] font-light leading-[0.98] tracking-[-0.045em] text-gray-950 dark:text-white"
             >
-              {{ homeHeroTitle }}
+              <ShinyText
+                :text="homeHeroTitle"
+                color="var(--tr-color-text)"
+                shine-color="#c96442"
+                :speed="2.2"
+                :delay="3.2"
+                :shine-width="36"
+                :softness="0.82"
+                direction="right"
+                pause-on-hover
+              />
             </h1>
 
             <p
@@ -140,39 +179,26 @@
               </router-link>
             </div>
           </div>
-
-          <!-- Narrow-viewport stage artwork strip keeps the composition cohesive on mobile. -->
-          <div
-            class="mt-10 aspect-[16/10] w-full overflow-hidden rounded-surface lg:hidden"
-            aria-hidden="true"
-          >
-            <img
-              :src="heroDitherArt"
-              alt=""
-              decoding="async"
-              class="h-full w-full object-cover object-center"
-            />
-          </div>
         </div>
       </section>
 
       <div class="px-6 md:px-10">
-        <!-- Below-the-fold architectural metrics ledger kept independent of the opening hero stage. -->
+        <!-- Below-the-fold obsidian architectural metrics ribbon creates a crisp figure-ground anchor. -->
         <section v-scroll-reveal class="mx-auto mt-10 max-w-7xl lg:mt-16">
           <div
             v-if="!homeStatsError"
-            class="grid grid-cols-2 divide-y divide-black/[0.08] border-y border-black/[0.08] sm:grid-cols-4 sm:divide-x sm:divide-y-0 dark:divide-white/[0.10] dark:border-white/[0.10]"
+            class="editorial-hero-band grid grid-cols-2 divide-y divide-white/[0.10] px-6 py-2 sm:grid-cols-4 sm:divide-x sm:divide-y-0 sm:px-8"
           >
             <div
               v-for="card in homeStatsCards"
               :key="card.key"
               class="min-w-0 py-6 sm:px-6 sm:first:pl-0 sm:last:pr-0"
             >
-              <p class="text-[13px] text-gray-900/70 dark:text-dark-50/70">
+              <p class="text-label text-white/65">
                 {{ card.label }}
               </p>
               <p
-                class="mt-1.5 truncate font-serif text-3xl font-light tabular-nums tracking-[-0.035em] text-gray-950 lg:text-4xl dark:text-white"
+                class="mt-2 truncate font-serif text-3xl font-light tabular-nums tracking-[-0.035em] text-[#faf9f5] lg:text-4xl"
               >
                 {{ card.value }}
               </p>
@@ -189,18 +215,42 @@
             >
               <ProviderIcon :brand="brand" size="18px" />
             </span>
-            <span class="text-[13px] text-gray-900/75 dark:text-dark-50/75">
+            <span class="text-label text-gray-900/75 dark:text-dark-50/75">
               {{ t('home.stats.unavailable') }}
             </span>
           </div>
         </section>
 
-        <!-- Section 2: Uncluttered editorial band pairing interactive DitherVeil with borderless hairline feature rows. -->
+        <!-- Provider ecosystem logo marquee immediately anchors supported AI model families. -->
+        <PageLogos
+          v-scroll-reveal="20"
+          marquee
+          class="mx-auto mt-14 max-w-7xl border-b border-black/[0.07] pb-12 dark:border-white/[0.08]"
+        >
+          <span
+            v-for="brand in [
+              { key: 'anthropic', label: 'Anthropic' },
+              { key: 'openai', label: 'OpenAI' },
+              { key: 'gemini', label: 'Google Gemini' },
+              { key: 'deepseek', label: 'DeepSeek' },
+              { key: 'xai', label: 'xAI' },
+              { key: 'qwen', label: 'Qwen' },
+              { key: 'mistral', label: 'Mistral' },
+            ]"
+            :key="brand.key"
+            class="inline-flex shrink-0 items-center gap-2.5 text-sm font-medium tracking-[-0.01em] text-gray-700 opacity-80 transition-opacity duration-fast hover:opacity-100 dark:text-dark-200"
+          >
+            <ProviderIcon :brand="brand.key" size="20px" />
+            <span>{{ brand.label }}</span>
+          </span>
+        </PageLogos>
+
+        <!-- Section 2: Asymmetric 7:5 editorial band pairing interactive DitherVeil with Roman-indexed feature rows. -->
         <section
           v-scroll-reveal="40"
-          class="mx-auto mt-20 grid max-w-7xl grid-cols-1 items-center gap-12 lg:mt-24 lg:grid-cols-12"
+          class="mx-auto mt-24 grid max-w-7xl grid-cols-1 items-center gap-12 lg:mt-32 lg:grid-cols-12"
         >
-          <div class="lg:col-span-6">
+          <div class="lg:col-span-7">
             <div
               class="group relative isolate h-[380px] w-full overflow-hidden rounded-surface bg-gray-950 sm:h-[440px]"
             >
@@ -237,13 +287,21 @@
           </div>
 
           <div
-            class="divide-y divide-black/[0.08] border-y border-black/[0.08] lg:col-span-6 dark:divide-white/[0.10] dark:border-white/[0.10]"
+            class="divide-y divide-black/[0.08] border-y border-black/[0.08] lg:col-span-5 dark:divide-white/[0.10] dark:border-white/[0.10]"
           >
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="type-item-title">
-                  {{ t('home.features.unifiedGateway') }}
-                </h2>
+                <div class="flex items-baseline gap-3">
+                  <span
+                    aria-hidden="true"
+                    class="w-5 shrink-0 font-serif text-xs italic text-primary-600 dark:text-primary-400"
+                  >
+                    I
+                  </span>
+                  <h2 class="type-item-title">
+                    {{ t('home.features.unifiedGateway') }}
+                  </h2>
+                </div>
                 <router-link
                   to="/models"
                   class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-link"
@@ -252,16 +310,24 @@
                   <Icon name="arrowRight" size="xs" />
                 </router-link>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
+              <p class="mt-2 pl-8 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.unifiedGatewayDesc') }}
               </p>
             </div>
 
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="type-item-title">
-                  {{ t('home.features.multiProvider') }}
-                </h2>
+                <div class="flex items-baseline gap-3">
+                  <span
+                    aria-hidden="true"
+                    class="w-5 shrink-0 font-serif text-xs italic text-primary-600 dark:text-primary-400"
+                  >
+                    II
+                  </span>
+                  <h2 class="type-item-title">
+                    {{ t('home.features.multiProvider') }}
+                  </h2>
+                </div>
                 <router-link
                   :to="isAuthenticated ? dashboardPath : '/login'"
                   class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-link"
@@ -270,16 +336,24 @@
                   <Icon name="arrowRight" size="xs" />
                 </router-link>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
+              <p class="mt-2 pl-8 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.multiProviderDesc') }}
               </p>
             </div>
 
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="type-item-title">
-                  {{ t('home.features.balanceQuota') }}
-                </h2>
+                <div class="flex items-baseline gap-3">
+                  <span
+                    aria-hidden="true"
+                    class="w-5 shrink-0 font-serif text-xs italic text-primary-600 dark:text-primary-400"
+                  >
+                    III
+                  </span>
+                  <h2 class="type-item-title">
+                    {{ t('home.features.balanceQuota') }}
+                  </h2>
+                </div>
                 <router-link
                   :to="isAuthenticated ? dashboardPath : '/login'"
                   class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-link"
@@ -288,16 +362,24 @@
                   <Icon name="arrowRight" size="xs" />
                 </router-link>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
+              <p class="mt-2 pl-8 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.balanceQuotaDesc') }}
               </p>
             </div>
 
             <div class="py-6">
               <div class="flex items-baseline justify-between gap-4">
-                <h2 class="type-item-title">
-                  {{ t('home.features.dataPolicies') }}
-                </h2>
+                <div class="flex items-baseline gap-3">
+                  <span
+                    aria-hidden="true"
+                    class="w-5 shrink-0 font-serif text-xs italic text-primary-600 dark:text-primary-400"
+                  >
+                    IV
+                  </span>
+                  <h2 class="type-item-title">
+                    {{ t('home.features.dataPolicies') }}
+                  </h2>
+                </div>
                 <a
                   v-if="docUrl"
                   :href="docUrl"
@@ -309,12 +391,35 @@
                   <Icon name="externalLink" size="xs" />
                 </a>
               </div>
-              <p class="mt-2 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
+              <p class="mt-2 pl-8 text-sm leading-relaxed text-gray-900/75 dark:text-dark-50/75">
                 {{ t('home.features.dataPoliciesDesc') }}
               </p>
             </div>
           </div>
         </section>
+
+        <!-- Kinetic scroll-velocity typography band bridges features into the live model catalog. -->
+        <div
+          v-scroll-reveal="30"
+          class="-mx-6 mt-24 select-none py-6 text-gray-950/85 dark:text-white/85 md:-mx-10 lg:mt-28"
+        >
+          <ScrollVelocity
+            :texts="['UNIFIED AI GATEWAY', 'CLAUDE · OPENAI · GEMINI · DEEPSEEK']"
+            :velocity="48"
+            :skew-with-velocity="10"
+            :scale-with-velocity="0.1"
+            outline-alternate
+            fade-edges
+            draggable
+            pause-on-hover
+            separator="·"
+            :gap="32"
+            :num-copies="4"
+            font-size="clamp(2.25rem, 4.8vw, 4.25rem)"
+            :font-weight="300"
+            class-name="font-display tracking-[-0.03em]"
+          />
+        </div>
 
         <section v-scroll-reveal="60" class="mx-auto mt-24 max-w-7xl">
           <div class="mb-7 flex items-end justify-between gap-4">
@@ -494,7 +599,7 @@
         <section v-scroll-reveal="40" class="mx-auto mt-16 max-w-7xl md:mt-20">
           <div class="glass-card relative overflow-hidden">
             <div class="pointer-events-none absolute inset-x-5 top-4 z-10">
-              <span class="text-[13px] text-gray-500 dark:text-dark-400">
+              <span class="text-label text-gray-500 dark:text-dark-400">
                 Hover, drag, or throw
               </span>
             </div>
@@ -703,7 +808,18 @@
                 <h2
                   class="text-balance text-3xl font-light leading-[1.12] tracking-[-0.03em] text-white sm:text-4xl"
                 >
-                  {{ homeHeroTitle }}
+                  <ShinyText
+                    :text="homeHeroTitle"
+                    color="#e7e5e0"
+                    shine-color="#ffffff"
+                    :speed="2.6"
+                    :delay="3.2"
+                    :shine-width="40"
+                    :softness="0.85"
+                    :glow="0.22"
+                    direction="right"
+                    pause-on-hover
+                  />
                 </h2>
                 <p
                   class="mt-3 max-w-[46ch] text-pretty text-sm leading-relaxed text-white/75 sm:text-base"
@@ -841,6 +957,10 @@ import LinuxDoMark from '@/components/auth/LinuxDoMark.vue'
 import AppHeader from '@/components/layout/AppHeader.vue'
 import GradientASCII from '@/components/common/GradientASCII.vue'
 import LazyVisual from '@/components/common/LazyVisual.vue'
+import PageLogos from '@/components/common/PageLogos.vue'
+import ScrollVelocity from '@/components/common/ScrollVelocity.vue'
+import ShinyText from '@/components/common/ShinyText.vue'
+import SplitFlapText from '@/components/common/SplitFlapText.vue'
 import heroDitherArt from '@/assets/hero-dither-art.jpg'
 
 // Below-the-fold modules are requested only when their LazyVisual boundary activates;

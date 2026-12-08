@@ -407,6 +407,7 @@ async function mountSubscriptionConfirm(
         Collapse: false,
         RetainedContent: false,
         MotionTransition: motionTransitionStub,
+        PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
         AppLayout: {
           template: '<div><slot /></div>',
         },
@@ -465,6 +466,7 @@ async function mountSubscriptionPlanList(planCount: number) {
     global: {
       stubs: {
         MotionTransition: motionTransitionStub,
+        PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
         AppLayout: {
           template: '<div><slot /></div>',
         },
@@ -615,6 +617,7 @@ describe('PaymentView recharge rate preview', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<div><slot /></div>' },
           Teleport: true,
           Transition: false,
@@ -850,6 +853,7 @@ describe('PaymentView payment recovery', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: {
             template: '<div><slot /></div>',
           },
@@ -922,6 +926,7 @@ describe('PaymentView WeChat JSAPI flow', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           Teleport: true,
           Transition: false,
         },
@@ -954,6 +959,7 @@ describe('PaymentView WeChat JSAPI flow', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           Teleport: true,
           Transition: false,
         },
@@ -984,6 +990,7 @@ describe('PaymentView WeChat JSAPI flow', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           Teleport: true,
           Transition: false,
         },
@@ -1034,6 +1041,7 @@ describe('PaymentView WeChat JSAPI flow', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           Teleport: true,
           Transition: false,
         },
@@ -1078,6 +1086,7 @@ describe('PaymentView WeChat JSAPI flow', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           Teleport: true,
           Transition: false,
         },
@@ -1131,6 +1140,7 @@ describe('PaymentView WeChat JSAPI flow', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           Teleport: true,
           Transition: false,
         },
@@ -1197,6 +1207,7 @@ describe('PaymentView Stripe billing form', () => {
           Disclosure: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           Teleport: true,
           Transition: false,
@@ -1242,6 +1253,7 @@ describe('PaymentView Stripe billing form', () => {
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           Teleport: true,
           Transition: false,
@@ -1264,6 +1276,7 @@ describe('PaymentView Stripe billing form', () => {
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           Teleport: true,
           Transition: false,
@@ -1292,6 +1305,7 @@ describe('PaymentView Stripe billing form', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           PaymentMethodSelector: false,
           Teleport: true,
@@ -1336,6 +1350,7 @@ describe('PaymentView Stripe billing form', () => {
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           Teleport: true,
           Transition: false,
@@ -1364,6 +1379,7 @@ describe('PaymentView Stripe billing form', () => {
           Collapse: false,
           RetainedContent: false,
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           Teleport: true,
           Transition: false,
@@ -1418,6 +1434,7 @@ describe('PaymentView duplicate subscription notice', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           Teleport: true,
           Transition: false,
@@ -1481,6 +1498,7 @@ describe('PaymentView payment help text', () => {
       global: {
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<main><slot /></main>' },
           PaymentHelpNote: false,
           Teleport: true,
@@ -1527,6 +1545,7 @@ describe('PaymentView personal recharge rate', () => {
             I18nT: false,
             RouterLink: true,
             MotionTransition: motionTransitionStub,
+            PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
             AppLayout: { template: '<div><slot /></div>' },
             Teleport: true,
             Transition: false,
@@ -1594,6 +1613,7 @@ describe('PaymentView credit amount validation', () => {
         plugins: [createPinia()],
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<div><slot /></div>' },
           RouterLink: true,
           Teleport: true,
@@ -1641,6 +1661,7 @@ describe('PaymentView credit amount validation', () => {
         plugins: [createPinia()],
         stubs: {
           MotionTransition: motionTransitionStub,
+          PricingPlans: { template: '<div class="pricing-plans"><slot /></div>' },
           AppLayout: { template: '<div><slot /></div>' },
           RouterLink: true,
           Teleport: true,

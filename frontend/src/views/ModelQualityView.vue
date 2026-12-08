@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
       >
       <nav
         role="tablist"
-        class="tabs grid grid-cols-2 sm:flex sm:flex-wrap"
+        class="tabs -mx-4 flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain px-4 scrollbar-hide sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
         :aria-label="t('quality.sections')"
       >
         <button
@@ -312,7 +312,7 @@ onBeforeUnmount(() => {
           ref="tabButtons"
           role="tab"
           type="button"
-          class="tab min-h-11 min-w-0 justify-center whitespace-nowrap px-2 sm:px-4"
+          class="tab min-h-11 shrink-0 justify-center whitespace-nowrap px-3 sm:px-4"
           :class="{ 'tab-active': panel === entry }"
           :aria-selected="panel === entry"
           :aria-controls="`quality-panel-${entry}`"

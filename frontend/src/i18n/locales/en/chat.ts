@@ -61,6 +61,7 @@ export default {
   clients: 'Client connections',
   key: 'API key',
   model: 'Model',
+  settings: 'Request settings',
   selectKey: 'Choose a key',
   selectModel: 'Choose a model',
   defaultGroup: 'Default group',
@@ -72,6 +73,16 @@ export default {
   start: 'Start a conversation',
   startHint:
     'Choose an API key and model. Available models follow the key’s group and permissions.',
+  examples: {
+    summaryLabel: 'Summarize text',
+    summaryPrompt: 'Summarize the main points in five bullets:\n[paste text]',
+    codeLabel: 'Explain code',
+    codePrompt:
+      'Explain what this code does, identify one potential issue, and suggest a fix:\n[paste code]',
+    emailLabel: 'Draft an email',
+    emailPrompt: 'Write a concise, polite email asking to move the meeting to [new time].',
+  },
+  examplesHint: 'Choose an example to fill the draft. It will not send until you press Send.',
   user: 'You',
   assistant: 'Model',
   copy: 'Copy',

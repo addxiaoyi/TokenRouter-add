@@ -74,7 +74,17 @@
             class="badge-success inline-flex items-center gap-1 rounded-compact px-1.5 py-0.5 text-xs font-medium"
           >
             <Icon name="gift" size="xs" class="translate-y-px" :animate-on-hover="false" />
-            {{ t('payment.subscriptionSavingsBadge') }}
+            <ShinyText
+              :text="t('payment.subscriptionSavingsBadge')"
+              color="currentColor"
+              shine-color="#ffffff"
+              :speed="2.0"
+              :delay="2.8"
+              :shine-width="48"
+              :softness="0.75"
+              direction="right"
+              pause-on-hover
+            />
           </span>
           <span
             v-if="(loading ? requestedTab : activeTab) === tab.key"
@@ -148,8 +158,8 @@
                 class="subscription-pricing"
                 :aria-label="t('payment.selectPlan')"
               >
-                <!-- Container width accounts for the sidebar when choosing readable plan columns. -->
-                <div class="subscription-plan-grid">
+                <!-- Responsive PricingPlans grid widens gaps when a discounted or active plan scales up. -->
+                <PricingPlans class="subscription-plan-grid" :count="checkout.plans.length">
                   <SubscriptionPlanCard
                     v-for="plan in checkout.plans"
                     :key="plan.id"
@@ -157,7 +167,7 @@
                     :active-subscriptions="activeSubscriptions"
                     @select="selectPlan"
                   />
-                </div>
+                </PricingPlans>
               </section>
 
               <!-- Active subscriptions sit below an architectural hairline separating them from the plan comparison gallery. -->
@@ -226,7 +236,7 @@
                   >
                     <div class="min-w-0">
                       <p
-                        class="text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300"
+                        class="text-label font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300"
                         >{{ t('payment.confirmSubscription') }}</p
                       >
                       <h2
@@ -359,7 +369,7 @@
                   style="--stage-delay: 110ms"
                 >
                   <h2
-                    class="mb-4 inline-flex items-center gap-2.5 text-[13px] font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
+                    class="mb-4 inline-flex items-center gap-2.5 text-label font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
                   >
                     <span
                       aria-hidden="true"
@@ -410,7 +420,7 @@
                 <Collapse :open="isStripeSelected" unmount-on-hide class="min-w-0 xl:col-span-2">
                   <section class="mt-9 border-t border-black/[0.09] pt-7 dark:border-white/[0.09]">
                     <h2
-                      class="mb-4 text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300"
+                      class="mb-4 text-label font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300"
                       >{{ t('payment.billing.title') }}</h2
                     >
                     <div class="grid gap-4 sm:grid-cols-2">
@@ -555,7 +565,7 @@
                     <div
                       class="relative flex items-baseline justify-between gap-3 border-b border-white/[0.12] pb-3.5"
                     >
-                      <h2 class="text-[13px] font-medium tracking-[0.03em] opacity-80">
+                      <h2 class="text-label font-medium tracking-[0.03em] opacity-80">
                         {{ t('payment.orderSummary') }}
                       </h2>
                       <span
@@ -908,11 +918,13 @@ import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vu
 import { METHOD_ORDER, paymentMethodIconUrl } from '@/utils/payment/paymentMethods'
 import { getVisibleMethods, normalizeVisibleMethod } from '@/utils/payment/paymentFlow'
 import SubscriptionPlanCard from '@/components/payment/SubscriptionPlanCard.vue'
+import PricingPlans from '@/components/payment/PricingPlans.vue'
 import PaymentHelpNote from '@/components/payment/PaymentHelpNote.vue'
 import SubscriptionUsageList from '@/components/common/SubscriptionUsageList.vue'
 import PaymentStatusPanel from '@/components/payment/PaymentStatusPanel.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import ShinyText from '@/components/common/ShinyText.vue'
 import Icon from '@/components/icons/Icon.vue'
 import PurchaseSkeleton from './payment/PurchaseSkeleton.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'

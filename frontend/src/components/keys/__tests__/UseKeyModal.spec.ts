@@ -129,4 +129,16 @@ describe('按客户端能力配置 Key', () => {
     expect(copy).toHaveBeenCalledWith('shared/claude-custom')
     wrapper.unmount()
   })
+  // Configured alternate endpoints appear in the selector and can be copied directly.
+  it('支持复制调用地址并列出多个自定义接入点', async () => {
+    const wrapper = create()
+    await wrapper.setProps({
+      customEndpoints: [
+        { name: 'HK Relay', endpoint: 'https://hk.example.com', description: 'Hong Kong' },
+      ],
+    })
+    await wrapper.get('[data-testid="copy-endpoint-btn"]').trigger('click')
+    expect(copy).toHaveBeenCalledWith('https://api.example.com/v1', 'keys.endpoints.copied')
+    wrapper.unmount()
+  })
 })

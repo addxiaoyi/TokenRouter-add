@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type DOMWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 
 import UsageCleanupDialog from '../UsageCleanupDialog.vue'
+import HoldButton from '@/components/common/HoldButton.vue'
 import { Z_INDEX } from '@/constants/overlay'
 import type { UsageCleanupTask } from '@/api/admin/usage'
 
@@ -126,6 +127,12 @@ function buildTask(overrides: Partial<UsageCleanupTask> = {}): UsageCleanupTask 
   }
 }
 
+// holdConfirm completes a destructive confirmation, which ConfirmDialog renders as a
+// press-and-hold button; emitting hold mirrors a full-length hold without real timers.
+async function holdConfirm(dialog: DOMWrapper<Element>) {
+  dialog.findComponent(HoldButton).vm.$emit('hold')
+  await flushPromises()
+}
 describe('UsageCleanupDialog', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -214,7 +221,7 @@ describe('UsageCleanupDialog', () => {
     expect(dialogs[1].text()).toContain('2026-11-01 ~ 2026-11-05 (UTC)')
     expect(dialogs[1].text()).toContain('owner@example.com')
 
-    await dialogs[1].get('.btn-danger').trigger('click')
+    await holdConfirm(dialogs[1])
     await flushPromises()
 
     expect(mockCreateCleanupTask).toHaveBeenCalledWith({
@@ -402,7 +409,7 @@ describe('UsageCleanupDialog', () => {
     await flushPromises()
     const cancelDialog = wrapper.findAll('[data-testid="dialog-shell"]')[1]
     expect(cancelDialog.attributes('data-z-index')).toBe(String(Z_INDEX.MODAL_NESTED))
-    await cancelDialog.get('.btn-danger').trigger('click')
+    await holdConfirm(cancelDialog)
     await flushPromises()
 
     expect(mockCancelCleanupTask).toHaveBeenCalledWith(16)
@@ -441,13 +448,13 @@ describe('UsageCleanupDialog', () => {
 
     await wrapper.get('[data-testid="open-cleanup-confirm-btn"]').trigger('click')
     await flushPromises()
-    await wrapper.findAll('[data-testid="dialog-shell"]')[1].get('.btn-danger').trigger('click')
+    await holdConfirm(wrapper.findAll('[data-testid="dialog-shell"]')[1])
     await flushPromises()
     expect(mockShowError).toHaveBeenCalledWith('admin.usage.cleanup.errors.rangeTooLarge')
 
     await wrapper.get('[data-testid="open-cleanup-confirm-btn"]').trigger('click')
     await flushPromises()
-    await wrapper.findAll('[data-testid="dialog-shell"]')[1].get('.btn-danger').trigger('click')
+    await holdConfirm(wrapper.findAll('[data-testid="dialog-shell"]')[1])
     await flushPromises()
     expect(mockShowError).toHaveBeenCalledWith('admin.usage.cleanup.errors.disabled')
     wrapper.unmount()

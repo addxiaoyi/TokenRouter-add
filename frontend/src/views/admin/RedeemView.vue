@@ -156,7 +156,22 @@
           </template>
 
           <template #cell-status="{ value }">
-            <span :class="['badge', getStatusBadgeClass(value)]">
+            <span :class="['badge gap-1', getStatusBadgeClass(value)]">
+              <StatusMark
+                :status="
+                  value === 'unused'
+                    ? 'done'
+                    : value === 'active'
+                      ? 'running'
+                      : value === 'used' || value === 'disabled'
+                        ? 'cancelled'
+                        : 'failed'
+                "
+                :size="12"
+                color="currentColor"
+                done-color="currentColor"
+                error-color="currentColor"
+              />
               {{ t('admin.redeem.status.' + value) }}
             </span>
           </template>
@@ -674,6 +689,7 @@ import FilterOptions from '@/components/common/FilterOptions.vue'
 import type { FilterOption } from '@/components/common/filterPanel'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
+import StatusMark from '@/components/common/StatusMark.vue'
 import SettingToggleRow from '@/components/common/settings/SettingToggleRow.vue'
 
 // RedeemView.vue manages redeem-code generation, editing, selection, batch updates, and

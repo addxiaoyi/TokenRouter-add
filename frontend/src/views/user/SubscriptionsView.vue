@@ -192,44 +192,56 @@
                 <div
                   v-for="window in usageWindows(chain.active)"
                   :key="window.key"
-                  class="flex min-w-0 flex-col justify-between"
+                  class="flex min-w-0 items-center justify-between gap-4"
                 >
-                  <div>
-                    <span class="block text-[13px] text-gray-600 dark:text-dark-300">
-                      {{ window.label }}
-                    </span>
-                    <div class="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
-                      <span
-                        class="font-serif text-2xl font-light tracking-[-0.02em] text-[color:var(--tr-color-text)]"
-                      >
-                        {{ formatBalanceAmount(window.used) }}
+                  <div class="flex min-w-0 flex-1 flex-col justify-between">
+                    <div>
+                      <span class="block text-label text-gray-600 dark:text-dark-300">
+                        {{ window.label }}
                       </span>
-                      <span class="text-xs text-gray-500 dark:text-dark-400">
-                        / {{ formatBalanceAmount(window.limit) }}
-                      </span>
+                      <div class="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
+                        <span
+                          class="font-serif text-2xl font-light tracking-[-0.02em] text-[color:var(--tr-color-text)]"
+                        >
+                          {{ formatBalanceAmount(window.used) }}
+                        </span>
+                        <span class="text-xs text-gray-500 dark:text-dark-400">
+                          / {{ formatBalanceAmount(window.limit) }}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div class="mt-3">
-                    <div
-                      class="relative h-[3px] overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.09]"
-                    >
+                    <div class="mt-3">
                       <div
-                        class="absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-layout"
-                        :class="getProgressBarClass(window.used, window.limit)"
-                        :style="{ width: getProgressWidth(window.used, window.limit) }"
-                      />
-                    </div>
-                    <div
-                      class="mt-1.5 flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-dark-400"
-                    >
-                      <span class="truncate">{{
-                        window.window_start ? formatUsageWindow(chain.active, window) : ''
-                      }}</span>
-                      <span class="shrink-0 tabular-nums">{{
-                        getUsagePercentLabel(window.used, window.limit)
-                      }}</span>
+                        class="relative h-[3px] overflow-hidden rounded-full bg-black/[0.07] dark:bg-white/[0.09]"
+                      >
+                        <div
+                          class="absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-layout"
+                          :class="getProgressBarClass(window.used, window.limit)"
+                          :style="{ width: getProgressWidth(window.used, window.limit) }"
+                        />
+                      </div>
+                      <div
+                        class="mt-1.5 flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-dark-400"
+                      >
+                        <span class="truncate">{{
+                          window.window_start ? formatUsageWindow(chain.active, window) : ''
+                        }}</span>
+                        <span class="shrink-0 tabular-nums">{{
+                          getUsagePercentLabel(window.used, window.limit)
+                        }}</span>
+                      </div>
                     </div>
                   </div>
+                  <SloshGauge
+                    :model-value="getQuotaPercent(window.used, window.limit)"
+                    :width="44"
+                    :height="72"
+                    :radius="4"
+                    :ticks="3"
+                    :liquid-color="getQuotaLiquidColor(window.used, window.limit)"
+                    :aria-label="window.label"
+                    class-name="shrink-0"
+                  />
                 </div>
               </div>
 
@@ -322,6 +334,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import SloshGauge from '@/components/common/SloshGauge.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { formatDateOnly, formatDateTimeToMinute } from '@/utils/format'
 import {
@@ -423,6 +436,21 @@ async function loadSubscriptions() {
   } finally {
     loading.value = false
   }
+}
+
+// getQuotaPercent computes the clamped 0..100 usage percentage for a nullable quota limit.
+function getQuotaPercent(used: number, limit: number | null): number {
+  if (!limit || limit <= 0) return 0
+  return Math.min(100, Math.round((used / limit) * 100))
+}
+
+// getQuotaLiquidColor selects semantic liquid tint thresholds matching the progress ruler.
+function getQuotaLiquidColor(used: number, limit: number | null): string {
+  if (!limit || limit <= 0) return '#c96442'
+  const ratio = used / limit
+  if (ratio >= 0.9) return '#b53333'
+  if (ratio >= 0.7) return '#b45309'
+  return '#c96442'
 }
 
 // usageWindows returns positive configured daily, weekly, and monthly quota windows with

@@ -1,7 +1,8 @@
 // freewatch.ts supplies Chinese labels for timed Free-group observations and
 // their collection status. Daily availability uses the plugin's complete counters,
 // while recent probe labels explain the response's shorter history and distinguish
-// expired observations from currently successful or failed requests.
+// expired observations from currently successful or failed requests. Collection
+// labels separate an active round from scheduled waiting and discovery failures.
 
 export default {
   title: 'Free 分组监测',
@@ -15,9 +16,17 @@ export default {
   models: '监测模型',
   chat: '聊天模型',
   image: '生图模型',
-  enabled: '定时监测已开启，每 {minutes} 分钟一轮',
+  enabled: '检测周期：每 {minutes} 分钟',
   disabled: '定时监测已关闭',
-  running: '正在检测，结果将自动更新',
+  running: '正在检测',
+  waitingRound: '等待下一轮',
+  collectionFailed: '采集异常',
+  scheduleHints: {
+    running: '后台正在采集，本轮完成后自动更新结果。',
+    waitingRound: '等待服务器定时触发。页面每分钟刷新，离开页面也会继续采集。',
+    collectionFailed: '模型发现失败或超过 {minutes} 分钟未开始新一轮，请检查采集端。',
+    disabled: '定时采集已关闭，当前展示已保存的检测记录。',
+  },
   lastRound: '上次成功发现模型：',
   collectionError: '采集异常：',
   freshnessHint: '过期结果归入待更新，不计入当前成功或失败数量。',

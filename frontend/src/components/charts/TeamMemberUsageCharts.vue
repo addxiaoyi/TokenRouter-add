@@ -52,6 +52,7 @@ import ChartSkeleton from '@/components/common/ChartSkeleton.vue'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import {
   useChartTheme,
+  CHART_PALETTE,
   CHART_TICK_FONT_SIZE,
   CHART_LEGEND_FONT_SIZE,
 } from '@/composables/useChartTheme'
@@ -92,20 +93,9 @@ const props = defineProps<{
 const { t } = useI18n()
 const { formatBalanceAmount } = useBalanceDisplay()
 
-// palette assigns matching colors by filtered member position in both charts; membership
-// or ordering changes can reassign a member's color.
-const palette = [
-  '#2563eb',
-  '#059669',
-  '#d97706',
-  '#dc2626',
-  '#7c3aed',
-  '#0891b2',
-  '#db2777',
-  '#4d7c0f',
-  '#475569',
-  '#ea580c',
-]
+// palette reuses the shared editorial chart palette so team member series harmonize
+// with the warm gallery stone and obsidian surfaces across all themes.
+const palette = CHART_PALETTE
 // Theme text and grid colors update both chart presentations when the application theme
 // changes, independently of the member palette.
 const { colors: themeColors } = useChartTheme()

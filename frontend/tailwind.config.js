@@ -149,6 +149,10 @@ export default {
         mono: ['var(--font-mono)'],
         serif: ['var(--font-serif)'],
       },
+      fontSize: {
+        // Label matches the 13px editorial metadata role documented in designed.md.
+        label: ['0.8125rem', { lineHeight: '1.4', letterSpacing: '0.01em' }],
+      },
       boxShadow: {
         // Refined ambient shadows supporting translucent Liquid Glass panels without heavy blur clutter.
         DEFAULT: '0 1px 2px rgb(24 23 21 / 0.04), 0 4px 12px -4px rgb(24 23 21 / 0.05)',

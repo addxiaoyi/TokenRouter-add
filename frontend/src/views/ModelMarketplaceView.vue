@@ -8,6 +8,7 @@ import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
 import GroupMonitorCard from '@/components/common/GroupMonitorCard.vue'
+import SplitFlapText from '@/components/common/SplitFlapText.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ModelMarketplaceSkeleton from '@/components/marketplace/ModelMarketplaceSkeleton.vue'
 import ModelCapabilityTags from '@/components/marketplace/ModelCapabilityTags.vue'
@@ -166,8 +167,9 @@ const detailMessage = computed(() => {
       return detailStats.value ? '' : t('monitoring.noSamples')
   }
 })
-const countDigits = computed(() =>
-  catalog.loading.value ? ['—'] : String(catalog.allModels.value.length).split(''),
+// catalogCountText formats the header departure board while catalog data loads or updates.
+const catalogCountText = computed(() =>
+  catalog.loading.value ? '---' : String(catalog.allModels.value.length),
 )
 
 // goBack returns to a previous application route or a stable account entrypoint.
@@ -250,12 +252,26 @@ watch(
         >
         <h1>{{ t('marketplace.referenceEnabledModels') }}</h1>
         <output
-          class="reference-model-count"
+          class="reference-model-count editorial-hero-band"
           :aria-label="`${catalog.allModels.value.length} ${t('marketplace.catalogModels')}`"
-          ><span v-for="(digit, index) in countDigits" :key="index" aria-hidden="true">{{
-            digit
-          }}</span></output
         >
+          <SplitFlapText
+            :text="catalogCountText"
+            charset="numeric"
+            :flip-duration="0.1"
+            :stagger="0.05"
+            :flips-per-char="6"
+            align="right"
+            tile-color="#1b1a18"
+            text-color="#faf9f5"
+            :tile-radius="6"
+            :gap="4"
+            :font-size="28"
+            :pad-to="Math.max(3, catalogCountText.length)"
+            :glare="0.3"
+            :depth="0.7"
+          />
+        </output>
       </header>
       <Disclosure class="reference-billing" summary-class="reference-billing-summary">
         <template #summary
@@ -751,10 +767,10 @@ watch(
   @apply text-[clamp(2rem,3.6vw,3.15rem)] font-light leading-[1.06] tracking-[-0.04em];
 }
 .reference-model-count {
-  @apply ml-auto inline-flex items-baseline font-serif font-light tabular-nums tracking-[-0.05em];
-  font-size: clamp(2.15rem, 3.8vw, 3.3rem);
-  line-height: 0.92;
-  color: var(--tr-color-brand);
+  @apply ml-auto inline-flex items-baseline px-4 py-2 font-serif font-light tabular-nums tracking-[-0.05em];
+  font-size: clamp(1.85rem, 3.2vw, 2.75rem);
+  line-height: 0.96;
+  color: #faf9f5;
 }
 .reference-model-count span {
   @apply inline-block;

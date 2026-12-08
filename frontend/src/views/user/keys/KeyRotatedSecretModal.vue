@@ -15,6 +15,14 @@
     </div>
     <template #footer>
       <div class="flex justify-end gap-3">
+        <button
+          type="button"
+          class="btn btn-secondary"
+          :disabled="rotatedKey === null"
+          @click="downloadSecret"
+        >
+          {{ t('keys.downloadRotatedKey') }}
+        </button>
         <button type="button" class="btn btn-secondary" @click="emit('close')">
           {{ t('common.close') }}
         </button>
@@ -32,15 +40,18 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { saveAs } from 'file-saver'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import type { ApiKey } from '@/api/keys.types'
 
 /**
- * KeyRotatedSecretModal.vue displays the newly issued secret after API-key
- * rotation so the user can copy it before dismissing the confirmation dialog.
+ * KeyRotatedSecretModal.vue shows a newly rotated API-key credential and offers copy or download.
+ * Rotation invalidates the previous credential, so users need a clear way to save the replacement
+ * before closing this dialog. The parent owns clipboard feedback while this component saves the
+ * visible credential as a plain-text file under a filename that identifies the key record.
  */
 
-defineProps<{
+const props = defineProps<{
   rotatedKey: ApiKey | null // Newly rotated API key record or null when hidden.
 }>()
 
@@ -50,4 +61,11 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+// downloadSecret saves the currently displayed rotated credential as a text file.
+function downloadSecret(): void {
+  const key = props.rotatedKey
+  if (!key) return
+  saveAs(new Blob([key.key], { type: 'text/plain;charset=utf-8' }), `api-key-${key.id}.txt`)
+}
 </script>

@@ -114,19 +114,29 @@
           >
             <Icon name="undo" size="sm" class="h-4 w-4" />
           </button>
-          <div class="flex flex-none items-center gap-1.5 px-1">
-            <input
-              v-model.number="brushSize"
-              type="range"
-              min="8"
-              max="96"
-              step="1"
-              class="brush-size h-8 w-16 cursor-pointer sm:w-24"
-              :title="t('creative.canvas.brushSize')"
+          <div class="flex flex-none items-center gap-2 px-1">
+            <div class="w-16 sm:w-24">
+              <WakeSlider
+                v-model="brushSize"
+                :min="8"
+                :max="96"
+                :step="1"
+                :bars="16"
+                :height="28"
+                :rest-height="8"
+                :gap="2"
+                :aria-label="t('creative.canvas.brushSize')"
+              />
+            </div>
+            <ScrubField
+              v-model="brushSize"
+              label="px"
+              :min="8"
+              :max="96"
+              :step="1"
+              size="sm"
+              :show-delta="false"
             />
-            <span class="w-6 text-center text-xs tabular-nums text-gray-500 dark:text-dark-400">{{
-              brushSize
-            }}</span>
           </div>
           <button
             type="button"
@@ -173,6 +183,8 @@
 
 <script setup lang="ts">
 import MotionTransition from '@/components/common/MotionTransition.vue'
+import ScrubField from '@/components/common/ScrubField.vue'
+import WakeSlider from '@/components/common/WakeSlider.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { saveAs } from 'file-saver'

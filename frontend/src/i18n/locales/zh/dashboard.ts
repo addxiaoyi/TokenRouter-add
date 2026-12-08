@@ -101,7 +101,8 @@ export default {
     rotateConfirmMessage:
       "确定要轮换 '{name}' 的 API Key 凭据吗？旧凭据将失效，使用它的客户端需要更新。Key 的 ID、配置和用量记录保持不变。",
     keyRotatedSuccess: 'API Key 凭据已轮换',
-    rotatedKeyHint: '请复制新凭据并更新客户端配置。旧凭据已失效。',
+    rotatedKeyHint: '请复制或下载新凭据并更新客户端配置。旧凭据已失效。',
+    downloadRotatedKey: '下载新凭据',
     failedToRotate: '轮换 API Key 凭据失败',
     deleteConfirmMessage: "确定要删除 '{name}' 吗？此操作无法撤销。",
     id: 'ID',

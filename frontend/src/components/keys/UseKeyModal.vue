@@ -134,6 +134,42 @@
           ><code>{{ file.content }}</code></pre>
         </div>
       </template>
+
+      <div
+        v-if="endpointOptions.length > 0"
+        class="rounded-control border border-gray-200 bg-gray-50/70 p-3 dark:border-dark-600 dark:bg-dark-800/60"
+      >
+        <p class="mb-2 text-xs font-medium text-gray-600 dark:text-dark-300">
+          {{ t('keys.endpoints.title') }}
+        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <div v-if="endpointOptions.length > 1" class="min-w-0 flex-1">
+            <Select v-model="selectedEndpoint" :options="endpointOptions" />
+          </div>
+          <code
+            v-else
+            class="min-w-0 flex-1 truncate rounded-control border border-gray-200 bg-white px-2.5 py-1.5 font-mono text-xs text-gray-700 dark:border-dark-600 dark:bg-dark-900 dark:text-dark-200"
+          >
+            {{ activeBaseUrl }}
+          </code>
+          <button
+            type="button"
+            data-testid="copy-endpoint-btn"
+            class="btn btn-secondary btn-sm shrink-0"
+            @click="copyActiveEndpoint"
+          >
+            <Icon
+              v-if="copiedEndpoint"
+              name="check"
+              size="xs"
+              :stroke-width="2"
+              :animate-on-hover="false"
+            />
+            <Icon v-else name="copy" size="xs" />
+            {{ copiedEndpoint ? t('keys.endpoints.copied') : t('keys.endpoints.clickToCopy') }}
+          </button>
+        </div>
+      </div>
     </div>
   </BaseDialog>
 </template>
@@ -143,6 +179,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ApiKeyCompositeGroup } from '@/api/keys.types'
 import type { Group } from '@/api/groups.types'
+import type { CustomEndpoint } from '@/api/settings.types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Toggle from '@/components/common/Toggle.vue'
@@ -177,6 +214,7 @@ const props = defineProps<{
   show: boolean // Setup modal visibility.
   apiKey: string // Selected API-key secret.
   baseUrl: string // Configured API base URL.
+  customEndpoints?: CustomEndpoint[] // Configured alternate endpoint records.
   group?: Group | null // Selected group capability record.
   compositeGroups?: ApiKeyCompositeGroup[] // Composite key group bindings.
 }>()
@@ -195,7 +233,42 @@ const shell = ref<ConfigShell>('unix')
 const directAuth = ref(false)
 const websocket = ref(false)
 const copiedIndex = ref<number | null>(null)
+const copiedEndpoint = ref(false)
+const selectedEndpoint = ref('')
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
+let copiedEndpointTimer: ReturnType<typeof setTimeout> | undefined
+// endpointOptions pairs the default gateway URL with admin-configured custom endpoints.
+const endpointOptions = computed(() => {
+  const options: Array<{
+    value: string // Copyable gateway URL.
+    label: string // Endpoint name and URL shown in the selector.
+  }> = []
+  const primary =
+    props.baseUrl?.trim() || (typeof window !== 'undefined' ? window.location.origin : '')
+  if (primary) {
+    options.push({
+      value: primary,
+      label: `${t('keys.endpoints.default')} — ${primary}`,
+    })
+  }
+  for (const ep of props.customEndpoints || []) {
+    const url = ep.endpoint?.trim()
+    if (!url || options.some((item) => item.value === url)) continue
+    options.push({
+      value: url,
+      label: ep.name ? `${ep.name} — ${url}` : url,
+    })
+  }
+  return options
+})
+// activeBaseUrl returns the user-selected gateway URL for both clipboard copy and generated snippets.
+const activeBaseUrl = computed(
+  () =>
+    selectedEndpoint.value ||
+    endpointOptions.value[0]?.value ||
+    props.baseUrl ||
+    (typeof window !== 'undefined' ? window.location.origin : ''),
+)
 // shellOptions offers the supported command syntaxes used by clientConfig when generating
 // setup instructions for the selected client.
 const shellOptions = [
@@ -232,7 +305,7 @@ const files = computed(() =>
         client: activeClient.value,
         protocol: protocol.value,
         model: selectedModel.value,
-        baseUrl: props.baseUrl || window.location.origin,
+        baseUrl: activeBaseUrl.value,
         apiKey: props.apiKey,
         shell: shell.value,
         attributes: props.group?.model_attributes?.[selectedModel.value],
@@ -260,15 +333,36 @@ watch(
   { immediate: true },
 )
 watch(
+  endpointOptions,
+  (options) => {
+    if (!options.some((option) => option.value === selectedEndpoint.value)) {
+      selectedEndpoint.value = options[0]?.value ?? ''
+    }
+  },
+  { immediate: true },
+)
+watch(
   () => props.show,
   (show) => {
     if (show) {
       shell.value = 'unix'
       directAuth.value = false
       websocket.value = false
+      selectedEndpoint.value = endpointOptions.value[0]?.value ?? ''
+      copiedEndpoint.value = false
     }
   },
 )
+// copyActiveEndpoint copies the currently selected API base URL and shows brief confirmation.
+async function copyActiveEndpoint() {
+  if (!activeBaseUrl.value) return
+  if (!(await copyToClipboard(activeBaseUrl.value, t('keys.endpoints.copied')))) return
+  copiedEndpoint.value = true
+  clearTimeout(copiedEndpointTimer)
+  copiedEndpointTimer = setTimeout(() => {
+    copiedEndpoint.value = false
+  }, COPY_FEEDBACK_MS)
+}
 // copyContent copies one generated file and marks its index after clipboard success. It
 // replaces the previous feedback timeout, and component disposal clears the handle already
 // registered. A clipboard completion after disposal can still update the marker and create
@@ -283,5 +377,8 @@ async function copyContent(content: string, index: number) {
 }
 // Clear the feedback timeout currently registered when the modal unmounts. A pending
 // clipboard continuation can still update the marker and create another timeout afterward.
-onBeforeUnmount(() => clearTimeout(copiedTimer))
+onBeforeUnmount(() => {
+  clearTimeout(copiedTimer)
+  clearTimeout(copiedEndpointTimer)
+})
 </script>

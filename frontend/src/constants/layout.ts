@@ -8,11 +8,13 @@
 export const BREAKPOINT_SM = 640
 export const BREAKPOINT_MD = 768
 export const BREAKPOINT_LG = 1024
+export const BREAKPOINT_XL = 1280
 
 // Media-query strings share the numeric thresholds; maximum queries end one pixel before
 // the corresponding minimum to keep adjacent ranges exclusive.
 export const MEDIA_MIN_MD = `(min-width: ${BREAKPOINT_MD}px)`
 export const MEDIA_MIN_LG = `(min-width: ${BREAKPOINT_LG}px)`
+export const MEDIA_MIN_XL = `(min-width: ${BREAKPOINT_XL}px)`
 export const MEDIA_MAX_SM = `(max-width: ${BREAKPOINT_SM - 1}px)`
 export const MEDIA_MAX_MD = `(max-width: ${BREAKPOINT_MD - 1}px)`
 

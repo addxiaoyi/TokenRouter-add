@@ -4,7 +4,7 @@
     <div class="space-y-10 pb-6">
       <section
         data-testid="redeem-panel"
-        class="mx-auto w-full max-w-3xl border-y border-black/[0.10] bg-[color:color-mix(in_srgb,var(--tr-color-surface)_55%,transparent)] px-5 py-8 backdrop-blur-md dark:border-white/[0.10] sm:px-10 sm:py-10"
+        class="mx-auto w-full max-w-3xl border-y border-black/[0.10] py-7 dark:border-white/[0.10] sm:py-9"
       >
         <div class="flex flex-col">
           <RedeemCelebration
@@ -12,29 +12,23 @@
             :title="celebration?.title ?? ''"
             :detail="celebration?.detail ?? ''"
           >
-            <dl
-              class="grid grid-cols-2 divide-x divide-black/[0.08] text-center dark:divide-white/[0.09]"
-            >
-              <div class="px-3">
-                <dt
-                  class="text-[13px] font-medium tracking-[0.02em] text-gray-500 dark:text-dark-400"
-                >
+            <dl class="grid grid-cols-2 divide-x divide-black/[0.08] dark:divide-white/[0.09]">
+              <div class="pr-6">
+                <dt class="text-xs text-gray-500 dark:text-dark-400">
                   {{ t('redeem.currentBalance') }}
                 </dt>
                 <dd
-                  class="mt-2 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)] sm:text-4xl"
+                  class="mt-1.5 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)] sm:text-4xl"
                 >
                   {{ formatBalanceAmount(user?.balance, { fractionDigits: 2 }) }}
                 </dd>
               </div>
-              <div class="px-3">
-                <dt
-                  class="text-[13px] font-medium tracking-[0.02em] text-gray-500 dark:text-dark-400"
-                >
+              <div class="pl-6">
+                <dt class="text-xs text-gray-500 dark:text-dark-400">
                   {{ t('redeem.concurrency') }}
                 </dt>
                 <dd
-                  class="mt-2 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)] sm:text-4xl"
+                  class="mt-1.5 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)] sm:text-4xl"
                 >
                   {{ user?.concurrency || 0 }}
                   <span class="font-sans text-sm font-normal text-gray-500 dark:text-dark-400">{{
@@ -69,20 +63,17 @@
                 class="input input-has-icon h-12 font-mono text-base tracking-[0.04em]"
               />
             </div>
-            <button
-              type="submit"
+            <SlideCommit
+              :label="submitting ? t('redeem.redeeming') : t('redeem.redeemButton')"
+              :done-label="t('redeem.redeemButton')"
+              :error-label="t('common.error')"
               :disabled="!redeemCode || submitting"
-              class="btn btn-primary btn-lg w-full rounded-full sm:w-auto sm:px-8"
-            >
-              <Icon
-                v-if="submitting"
-                name="loader"
-                size="sm"
-                :animate-on-hover="false"
-                class="animate-spin"
-              />
-              {{ submitting ? t('redeem.redeeming') : t('redeem.redeemButton') }}
-            </button>
+              :on-confirm="handleSlideRedeem"
+              :width="220"
+              :height="48"
+              :radius="24"
+              class-name="shrink-0 self-stretch sm:self-auto"
+            />
           </form>
         </div>
       </section>
@@ -96,7 +87,7 @@
           class="flex min-w-0 flex-col border-t border-black/[0.10] pt-5 dark:border-white/[0.10]"
         >
           <div class="pb-4">
-            <h2 class="text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300">
+            <h2 class="text-label font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300">
               {{ t('redeem.recentActivity') }}
             </h2>
           </div>
@@ -206,7 +197,7 @@
           <div
             class="flex items-center justify-between gap-4 border-b border-black/[0.07] px-5 py-4 dark:border-white/[0.08]"
           >
-            <h2 class="text-[13px] font-medium tracking-[0.02em] text-gray-700 dark:text-dark-200">
+            <h2 class="text-label font-medium tracking-[0.02em] text-gray-700 dark:text-dark-200">
               {{ t('subscriptionProgress.title') }}
             </h2>
             <router-link to="/subscriptions" class="shrink-0 text-sm text-link">
@@ -243,6 +234,7 @@ import { extractApiErrorMessage } from '@/utils/apiError'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BalanceIcon from '@/components/common/BalanceIcon.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import SlideCommit from '@/components/common/SlideCommit.vue'
 import SubscriptionUsageList from '@/components/common/SubscriptionUsageList.vue'
 import Icon from '@/components/icons/Icon.vue'
 import RedeemCelebration from '@/components/user/RedeemCelebration.vue'
@@ -458,11 +450,11 @@ const getCelebrationDetail = (result: RedeemHistoryItem) => {
 // settle independently. Refresh failures produce a warning while retaining redemption
 // success. Disposal suppresses page notifications and feedback, and focus returns only if
 // the form previously owned focus and disabled controls left it on the document body.
-const handleRedeem = async () => {
-  if (submitting.value) return
+const handleRedeem = async (): Promise<boolean> => {
+  if (submitting.value) return false
   if (!redeemCode.value.trim()) {
     appStore.showError(t('redeem.pleaseEnterCode'))
-    return
+    return false
   }
 
   const restoreInputFocus = redeemForm.value?.contains(document.activeElement) ?? false
@@ -479,9 +471,9 @@ const handleRedeem = async () => {
           extractApiErrorMessage(error, t('redeem.failedToRedeem'), redeemErrorMap.value),
         )
       }
-      return
+      return false
     }
-    if (disposed) return
+    if (disposed) return false
 
     redeemCode.value = ''
     celebration.value = {
@@ -507,6 +499,7 @@ const handleRedeem = async () => {
     if (!disposed && refreshFailed) {
       appStore.showWarning(t('redeem.dataRefreshFailed'))
     }
+    return true
   } finally {
     // Release submission after request work settles; celebration visibility belongs
     // to its separate component timer and animation events rather than this guard.
@@ -518,6 +511,12 @@ const handleRedeem = async () => {
       codeInput.value?.focus({ preventScroll: true })
     }
   }
+}
+
+// handleSlideRedeem rejects when redemption fails so SlideCommit enters its error state.
+const handleSlideRedeem = async () => {
+  const ok = await handleRedeem()
+  if (!ok) throw new Error('redeem_failed')
 }
 
 // Mark the page disposed and invalidate history ownership before late responses arrive so

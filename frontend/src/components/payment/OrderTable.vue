@@ -9,7 +9,7 @@
       <span class="font-mono text-sm">#{{ value }}</span>
     </template>
     <template #cell-out_trade_no="{ value }">
-      <span class="font-mono text-[13px] tracking-[-0.01em] text-[color:var(--tr-color-text)]">{{
+      <span class="font-mono text-label tracking-[-0.01em] text-[color:var(--tr-color-text)]">{{
         value
       }}</span>
     </template>

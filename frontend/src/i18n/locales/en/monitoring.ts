@@ -24,6 +24,7 @@ export default {
   hours1: '1h',
   sortLabel: 'Sort groups',
   sort: {
+    status: 'Issues first',
     requests: 'Requests',
     availability: 'Availability',
     latency: 'Latency',
@@ -45,6 +46,7 @@ export default {
   hours168: '7d',
   search: 'Search groups',
   all: 'All statuses',
+  issuesOnly: 'Issues only',
   healthy: 'Healthy',
   degraded: 'Mixed results',
   incident: 'All sampled requests failed',

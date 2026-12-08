@@ -1,26 +1,25 @@
 <template>
   <AppLayout>
-    <!-- Classical serif key count sculpture floating beneath the monumental page title. -->
     <template #page-heading-meta>
-      <div class="flex flex-wrap items-baseline gap-x-8 gap-y-2">
-        <div class="flex items-baseline gap-2.5">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <div class="flex items-baseline gap-2">
           <span
-            class="font-serif text-3xl font-light leading-none tracking-[-0.045em] tabular-nums text-gray-950 dark:text-white"
+            class="font-serif text-2xl font-normal leading-none tabular-nums text-gray-950 dark:text-white"
           >
             {{ pagination.total || apiKeys.length }}
           </span>
-          <span class="text-[13px] text-gray-500 dark:text-dark-400">
+          <span class="text-xs text-gray-500 dark:text-dark-400">
             {{ t('common.total') }}
           </span>
         </div>
-        <span class="h-4 w-px bg-black/[0.10] dark:bg-white/[0.12]" aria-hidden="true" />
-        <div class="flex items-baseline gap-2.5">
+        <div class="flex items-baseline gap-2 border-l-2 border-primary-500 pl-3">
+          <StatusMark status="done" :size="13" class="self-center" />
           <span
-            class="font-serif text-3xl font-light leading-none tracking-[-0.045em] tabular-nums text-primary-600 dark:text-primary-400"
+            class="font-serif text-2xl font-normal leading-none tabular-nums text-primary-600 dark:text-primary-400"
           >
             {{ activeKeyCount }}
           </span>
-          <span class="text-[13px] text-gray-500 dark:text-dark-400">
+          <span class="text-xs text-gray-500 dark:text-dark-400">
             {{ t('common.active') }}
           </span>
         </div>
@@ -120,11 +119,9 @@
           </div>
           <!-- The endpoint strip belongs to the toolbar; its negative margin reduces the default table gap to match the strip's other spacing. -->
           <EndpointPopover
-            v-if="
-              publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0
-            "
+            v-if="availableEndpoints.length > 0"
             class="-mb-2"
-            :api-base-url="publicSettings?.api_base_url || ''"
+            :api-base-url="resolvedApiBaseUrl"
             :custom-endpoints="publicSettings?.custom_endpoints || []"
           />
         </div>
@@ -169,6 +166,68 @@
                 />
                 <Icon v-else name="clipboard" size="sm" />
               </button>
+              <div v-if="availableEndpoints.length > 0" class="relative" data-endpoint-menu>
+                <button
+                  type="button"
+                  class="rounded-control p-1 transition-colors hover:bg-gray-100 dark:hover:bg-dark-700"
+                  :class="
+                    copiedEndpointKeyId === row.id
+                      ? 'text-green-500'
+                      : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'
+                  "
+                  :title="
+                    copiedEndpointKeyId === row.id
+                      ? t('keys.endpoints.copiedHint')
+                      : availableEndpoints.length > 1
+                        ? t('keys.endpoints.title')
+                        : `${t('keys.endpoints.clickToCopy')}: ${availableEndpoints[0].endpoint}`
+                  "
+                  :aria-label="t('keys.endpoints.title')"
+                  @click.stop="onRowEndpointClick(row.id)"
+                >
+                  <Icon
+                    v-if="copiedEndpointKeyId === row.id"
+                    name="check"
+                    size="sm"
+                    :stroke-width="2"
+                    :animate-on-hover="false"
+                  />
+                  <Icon v-else name="link" size="sm" />
+                </button>
+                <MotionTransition name="dropdown-fade">
+                  <div
+                    v-if="endpointMenuKeyId === row.id && availableEndpoints.length > 1"
+                    class="dropdown left-0 top-full z-50 mt-1.5 w-72 p-1.5"
+                    @click.stop
+                  >
+                    <p class="px-2.5 py-1 text-xs font-medium text-gray-500 dark:text-dark-400">
+                      {{ t('keys.endpoints.title') }}
+                    </p>
+                    <button
+                      v-for="(item, idx) in availableEndpoints"
+                      :key="`${item.endpoint}-${idx}`"
+                      type="button"
+                      class="dropdown-item-sm flex w-full flex-col items-start gap-0.5 rounded-control text-left"
+                      @click="copyEndpointForRow(item.endpoint, row.id)"
+                    >
+                      <span class="flex w-full items-center gap-1.5 text-xs font-medium">
+                        <span class="truncate">{{ item.name }}</span>
+                        <span
+                          v-if="item.isDefault"
+                          class="rounded-compact bg-primary-50 px-1 py-px text-xs font-medium text-primary-600 dark:bg-primary-900/30 dark:text-primary-400"
+                        >
+                          {{ t('keys.endpoints.default') }}
+                        </span>
+                      </span>
+                      <code
+                        class="w-full truncate font-mono text-xs text-gray-500 dark:text-dark-400"
+                      >
+                        {{ item.endpoint }}
+                      </code>
+                    </button>
+                  </div>
+                </MotionTransition>
+              </div>
             </div>
           </template>
 
@@ -527,6 +586,20 @@
               ]"
             >
               <Icon v-if="row.team_owner_disabled" name="lock" size="xs" />
+              <StatusMark
+                v-else
+                :status="
+                  value === 'active'
+                    ? 'done'
+                    : value === 'expired' || value === 'quota_exhausted'
+                      ? 'failed'
+                      : 'cancelled'
+                "
+                :size="12"
+                color="currentColor"
+                done-color="currentColor"
+                error-color="currentColor"
+              />
               <!-- Baseline alignment keeps status text level with the mobile field label when a lock icon precedes it. -->
               <span class="self-baseline">{{
                 row.team_owner_disabled
@@ -1396,6 +1469,7 @@
       :message="t('keys.rotateConfirmMessage', { name: rotationKey?.name })"
       :confirm-text="t('keys.confirmRotate')"
       :danger="true"
+      :hold-to-confirm="true"
       :loading="rotatingKey"
       @confirm="handleRotate"
       @cancel="cancelRotate"
@@ -1415,6 +1489,7 @@
       :confirm-text="t('common.delete')"
       :cancel-text="t('common.cancel')"
       :danger="true"
+      :hold-to-confirm="true"
       @confirm="handleDelete"
       @cancel="showDeleteDialog = false"
     />
@@ -1452,7 +1527,8 @@
     <UseKeyModal
       :show="showUseKeyModal"
       :api-key="selectedKey?.key || ''"
-      :base-url="publicSettings?.api_base_url || ''"
+      :base-url="resolvedApiBaseUrl"
+      :custom-endpoints="publicSettings?.custom_endpoints || []"
       :group="selectedKeyGroup"
       :composite-groups="selectedCompositeGroups"
       @close="closeUseKeyModal"
@@ -1520,6 +1596,7 @@ import DataTable from '@/components/common/table/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import StatusMark from '@/components/common/StatusMark.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
 import FilterDropdown from '@/components/common/FilterDropdown.vue'
@@ -1784,6 +1861,8 @@ const actionMenuPosition = ref<{
   left: number // Viewport menu left pixels.
 } | null>(null)
 const copiedKeyId = ref<number | null>(null)
+const copiedEndpointKeyId = ref<number | null>(null)
+const endpointMenuKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
 // Load observations once per open selection scope; group authorization still comes
 // from the existing form catalog and cache rates retain their private account owner.
@@ -1795,6 +1874,40 @@ const groupMonitoring = useGroupMonitoring(groupMonitoringEnabled)
 // panels and per-key group-button positioning.
 const publicSettings = ref<PublicSettings | null>(null)
 const teamFeatureEnabled = computed(() => publicSettings.value?.team_enabled !== false)
+// resolvedApiBaseUrl falls back to the current site origin when no explicit API base is configured.
+const resolvedApiBaseUrl = computed(
+  () =>
+    publicSettings.value?.api_base_url?.trim() ||
+    (typeof window !== 'undefined' ? window.location.origin : ''),
+)
+// availableEndpoints combines the default base URL with admin-configured custom endpoints.
+const availableEndpoints = computed(() => {
+  const items: Array<{
+    name: string // Displayed endpoint label.
+    endpoint: string // Copyable gateway URL.
+    description: string // Optional configured description.
+    isDefault: boolean // Default API endpoint marker.
+  }> = []
+  if (resolvedApiBaseUrl.value) {
+    items.push({
+      name: t('keys.endpoints.title'),
+      endpoint: resolvedApiBaseUrl.value,
+      description: '',
+      isDefault: true,
+    })
+  }
+  for (const ep of publicSettings.value?.custom_endpoints || []) {
+    const url = ep.endpoint?.trim()
+    if (!url) continue
+    items.push({
+      name: ep.name || url,
+      endpoint: url,
+      description: ep.description || '',
+      isDefault: false,
+    })
+  }
+  return items
+})
 const groupSelectorDropdownRef = ref<InstanceType<typeof KeyGroupSelectorDropdown> | null>(null)
 const columnDropdownRef = ref<HTMLElement | null>(null)
 const dropdownPosition = ref<{
@@ -2236,6 +2349,30 @@ const copyToClipboard = async (text: string, keyId: number) => {
       copiedKeyId.value = null
     }, COPY_FEEDBACK_MS)
   }
+}
+
+// copyEndpointForRow copies one gateway URL for a key row and displays short check feedback.
+const copyEndpointForRow = async (endpoint: string, keyId: number) => {
+  const success = await clipboardCopy(endpoint, t('keys.endpoints.copied'))
+  endpointMenuKeyId.value = null
+  if (success) {
+    copiedEndpointKeyId.value = keyId
+    setTimeout(() => {
+      if (copiedEndpointKeyId.value === keyId) {
+        copiedEndpointKeyId.value = null
+      }
+    }, COPY_FEEDBACK_MS)
+  }
+}
+
+// onRowEndpointClick copies the sole endpoint directly or toggles the multi-endpoint menu.
+const onRowEndpointClick = (keyId: number) => {
+  if (availableEndpoints.value.length <= 1) {
+    const only = availableEndpoints.value[0]
+    if (only) void copyEndpointForRow(only.endpoint, keyId)
+    return
+  }
+  endpointMenuKeyId.value = endpointMenuKeyId.value === keyId ? null : keyId
 }
 
 // isAbortError recognizes browser aborts and Axios cancellation codes among request errors.
@@ -2709,6 +2846,9 @@ const closeGroupSelector = (event: MouseEvent) => {
   }
   if (columnDropdownRef.value && !columnDropdownRef.value.contains(target)) {
     showColumnDropdown.value = false
+  }
+  if (!target.closest('[data-endpoint-menu]')) {
+    endpointMenuKeyId.value = null
   }
 }
 

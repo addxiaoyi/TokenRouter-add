@@ -13,7 +13,7 @@
       <div class="min-w-0 space-y-14 lg:space-y-16 xl:col-span-8">
         <div
           ref="chartCardRef"
-          class="relative flex min-w-0 flex-col"
+          class="card relative flex min-w-0 flex-col border-t-2 border-t-primary-500/75 p-5 sm:p-7"
           data-testid="usage-chart-card"
           @mousemove="onStagePointerMove"
           @mouseleave="onStagePointerLeave"

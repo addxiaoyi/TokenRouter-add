@@ -29,7 +29,7 @@
         </template>
       </HelpTooltip>
       <div class="min-w-0 flex-1">
-        <p class="text-[13px] leading-5 text-gray-600 dark:text-dark-300">
+        <p class="text-label leading-5 text-gray-600 dark:text-dark-300">
           <label
             for="login-agreement-consent"
             class="cursor-pointer text-gray-700 dark:text-dark-200"

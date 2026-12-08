@@ -7,23 +7,17 @@
   >
     {{ t('usage.summaryUnavailable') }}
   </div>
-  <div
-    v-else
-    class="grid grid-cols-2 items-start gap-x-8 gap-y-8 lg:grid-cols-12 lg:gap-x-10"
-    :aria-busy="!stats"
-  >
+  <div v-else class="grid grid-cols-2 items-stretch gap-4 lg:grid-cols-12" :aria-busy="!stats">
     <span v-if="!stats" class="sr-only" role="status">{{ t('common.loading') }}</span>
 
-    <div
-      class="col-span-2 min-w-0 border-t border-primary-500/75 pt-4 lg:col-span-4 dark:border-primary-400/75"
-    >
-      <p class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+    <div class="editorial-hero-band col-span-2 min-w-0 p-5 sm:p-6 lg:col-span-4">
+      <p class="text-label tracking-[0.01em] text-white/70">
         {{ t('usage.totalTokens') }}
       </p>
       <Skeleton v-if="!stats" :width="140" :height="44" class="my-2" />
       <p
         v-else
-        class="mt-2 whitespace-nowrap font-serif text-4xl font-light leading-none tracking-[-0.045em] tabular-nums text-gray-950 lg:text-5xl dark:text-dark-50"
+        class="mt-2 whitespace-nowrap font-serif text-4xl font-light leading-none tracking-[-0.045em] tabular-nums text-[#faf9f5] lg:text-5xl"
       >
         {{ formatTokens(stats?.total_tokens || 0) }}
       </p>
@@ -31,10 +25,7 @@
       <div v-if="!stats" class="mt-2 flex flex-wrap gap-x-1 gap-y-2" aria-hidden="true">
         <Skeleton v-for="detail in 3" :key="detail" :width="47" :height="12" class="shrink-0" />
       </div>
-      <p
-        v-else
-        class="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-xs text-gray-500 dark:text-dark-400"
-      >
+      <p v-else class="mt-3 flex flex-wrap items-center gap-x-1.5 text-xs text-white/65">
         <span class="whitespace-nowrap"
           >{{ t('usage.in') }}: {{ formatTokens(stats?.total_input_tokens || 0) }}</span
         >
@@ -72,8 +63,8 @@
       </p>
     </div>
 
-    <div class="min-w-0 border-t border-black/[0.1] pt-4 lg:col-span-3 dark:border-white/[0.12]">
-      <p class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+    <div class="card min-w-0 p-5 lg:col-span-3">
+      <p class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
         {{ t('usage.totalRequests') }}
       </p>
       <Skeleton v-if="!stats" :width="92" :height="32" class="my-2" />
@@ -86,8 +77,8 @@
       <p class="mt-2 text-xs text-gray-400 dark:text-dark-400">{{ t('usage.inSelectedRange') }}</p>
     </div>
 
-    <div class="min-w-0 border-t border-black/[0.1] pt-4 lg:col-span-3 dark:border-white/[0.12]">
-      <p class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+    <div class="card min-w-0 p-5 lg:col-span-3">
+      <p class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
         {{ t('usage.totalCost') }}
       </p>
       <Skeleton v-if="!stats" :width="104" :height="32" class="my-2" />
@@ -130,8 +121,8 @@
       </p>
     </div>
 
-    <div class="min-w-0 border-t border-black/[0.1] pt-4 lg:col-span-2 dark:border-white/[0.12]">
-      <p class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+    <div class="card min-w-0 p-5 lg:col-span-2">
+      <p class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
         {{ t('usage.avgDuration') }}
       </p>
       <Skeleton v-if="!stats" :width="68" :height="32" class="my-2" />

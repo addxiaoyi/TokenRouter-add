@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import RequestTimeline from '@/components/requests/RequestTimeline.vue'
+import StatusMark, { type StatusMarkState } from '@/components/common/StatusMark.vue'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import PlatformBadge from '@/components/common/PlatformBadge.vue'
 import RequestIdLink from '@/components/common/RequestIdLink.vue'
@@ -69,6 +70,16 @@ const stateStyle = (state?: string) =>
 // stateLabel translates a recorded state and uses its raw value when translation is
 // unavailable. An absent state renders a dash for requests that lack this observation.
 const stateLabel = (state?: string) => (state ? t(`requests.states.${state}`, state) : '-')
+
+// requestMarkStatus maps request lifecycle states to StatusMark glyphs so running requests
+// spin while finished, failed, and canceled ones settle into their final mark.
+function requestMarkStatus(state?: string): StatusMarkState {
+  if (state === 'completed' || state === 'usage_recorded') return 'done'
+  if (state === 'running') return 'running'
+  if (state === 'failed') return 'failed'
+  if (state === 'canceled') return 'cancelled'
+  return 'pending'
+}
 
 // statusClass colors HTTP failures by server and client status families. Missing or zero
 // codes use gray, codes below 400 use green, and 400 or higher use warning or error colors.
@@ -230,8 +241,14 @@ const attemptHasDetails = (attempt: Attempt) =>
     <header class="space-y-4 border-b border-gray-100 px-6 py-4 dark:border-dark-700">
       <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
-          <span class="badge" :class="stateStyle(item.state).badge">
-            <Icon :name="stateStyle(item.state).icon" size="xs" :animate-on-hover="false" />
+          <span class="badge gap-1" :class="stateStyle(item.state).badge">
+            <StatusMark
+              :status="requestMarkStatus(item.state)"
+              :size="12"
+              color="currentColor"
+              done-color="currentColor"
+              error-color="currentColor"
+            />
             {{ stateLabel(item.state) }}
           </span>
           <span

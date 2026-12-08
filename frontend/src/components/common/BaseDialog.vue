@@ -32,7 +32,7 @@
                 </h3>
                 <p
                   v-if="subtitle"
-                  class="mt-0.5 truncate text-[13px] text-gray-600 dark:text-dark-300"
+                  class="mt-0.5 truncate text-label text-gray-600 dark:text-dark-300"
                 >
                   {{ subtitle }}
                 </p>

@@ -25,7 +25,7 @@
           >
             <div class="flex items-center justify-between gap-3">
               <div
-                class="flex items-center gap-2 text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300"
+                class="flex items-center gap-2 text-label tracking-[0.01em] text-gray-600 dark:text-dark-300"
               >
                 <span class="h-1.5 w-1.5 bg-primary-500 dark:bg-primary-400" aria-hidden="true" />
                 <p>{{ t('admin.dashboard.todayTokens') }}</p>
@@ -97,7 +97,7 @@
             class="flex flex-col justify-between gap-6 border-t border-black/[0.1] pt-5 lg:col-span-4 dark:border-white/[0.12]"
           >
             <div>
-              <span class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+              <span class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
                 {{ t('admin.dashboard.performance') }}
               </span>
               <div class="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1">
@@ -122,7 +122,7 @@
 
             <div class="border-t border-black/[0.08] pt-4 dark:border-white/[0.1]">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+                <span class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
                   {{ t('admin.dashboard.avgResponse') }}
                 </span>
                 <span class="text-xs tabular-nums text-gray-500 dark:text-dark-400">
@@ -141,7 +141,7 @@
           <div
             class="flex flex-col justify-between border-t border-black/[0.1] pt-5 lg:col-span-3 dark:border-white/[0.12]"
           >
-            <span class="text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300">
+            <span class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
               {{ t('admin.dashboard.totalTokens') }}
             </span>
 
@@ -504,15 +504,9 @@ const granularityOptions = computed(() => [
   { value: 'hour', label: t('admin.dashboard.hour') },
 ])
 
-// Theme state feeds computed chart colors so changing the application theme updates
-// tick and grid colors reactively.
-const { isDark } = useChartTheme()
-// chartColors supplies the dashboard palette used by chart legends, axis ticks, and
-// grid lines in either theme.
-const chartColors = computed(() => ({
-  text: isDark.value ? '#D4D4D8' : '#2D4F68',
-  grid: isDark.value ? '#27272A' : '#DDF4FC',
-}))
+// Theme state supplies harmonized warm-stone and obsidian axis, legend, and grid colors
+// from the shared chart theme so palette and dark-mode switches stay consistent.
+const { colors: chartColors } = useChartTheme()
 
 // User-trend chart options use the external tooltip renderer and sort tooltip items by
 // descending token values.

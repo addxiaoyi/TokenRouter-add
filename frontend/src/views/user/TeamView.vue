@@ -534,24 +534,32 @@
                   </p>
                 </div>
               </div>
-              <button
+              <HoldButton
                 v-if="isOwner"
-                type="button"
-                class="btn btn-danger w-full shrink-0 justify-center sm:w-auto sm:min-w-[9rem]"
-                @click="askDissolve"
+                :label="t('team.dissolve')"
+                :done-label="t('team.dissolve')"
+                fill-color="#b53333"
+                size="md"
+                :hold-time="1400"
+                class-name="w-full shrink-0 sm:w-auto sm:min-w-[9rem]"
+                @hold="askDissolve"
               >
-                <Icon name="trash" size="sm" />
-                {{ t('team.dissolve') }}
-              </button>
-              <button
+                <template #icon><Icon name="trash" size="sm" :animate-on-hover="false" /></template>
+              </HoldButton>
+              <HoldButton
                 v-else
-                type="button"
-                class="btn btn-danger w-full shrink-0 justify-center sm:w-auto sm:min-w-[9rem]"
-                @click="askLeave"
+                :label="t('team.leave')"
+                :done-label="t('team.leave')"
+                fill-color="#b53333"
+                size="md"
+                :hold-time="1400"
+                class-name="w-full shrink-0 sm:w-auto sm:min-w-[9rem]"
+                @hold="askLeave"
               >
-                <Icon name="arrowRight" size="sm" />
-                {{ t('team.leave') }}
-              </button>
+                <template #icon
+                  ><Icon name="arrowRight" size="sm" :animate-on-hover="false"
+                /></template>
+              </HoldButton>
             </div>
           </div>
         </section>
@@ -623,6 +631,7 @@
 
 <script setup lang="ts">
 import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
+import HoldButton from '@/components/common/HoldButton.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
 import { vContentReveal } from '@/directives/contentReveal'
 

@@ -4,11 +4,13 @@
     data-testid="live-stats"
     :aria-busy="!loaded"
   >
-    <!-- Single restrained liveness pulse indicates active five-minute telemetry polling. -->
-    <span
-      class="h-1.5 w-1.5 shrink-0 rounded-full bg-primary-500/90 motion-safe:animate-pulse dark:bg-primary-400"
-      aria-hidden="true"
-    ></span>
+    <!-- Morphing status mark indicates active five-minute telemetry polling. -->
+    <StatusMark
+      :status="loaded ? 'running' : 'pending'"
+      :size="14"
+      color="rgb(var(--color-primary-500))"
+      :spin-duration="2200"
+    />
     <span
       v-for="item in items"
       :key="item.key"
@@ -36,6 +38,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Skeleton from '@/components/common/Skeleton.vue'
+import StatusMark from '@/components/common/StatusMark.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { IconName } from '@/components/icons/registry'
 import { usageAPI, type UserDashboardStats } from '@/api/usage'

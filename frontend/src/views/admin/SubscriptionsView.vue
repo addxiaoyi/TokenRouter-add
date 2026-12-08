@@ -345,6 +345,21 @@
                         : 'badge-gray',
               ]"
             >
+              <StatusMark
+                :status="
+                  value === 'active'
+                    ? 'done'
+                    : value === 'pending'
+                      ? 'running'
+                      : value === 'suspended'
+                        ? 'failed'
+                        : 'cancelled'
+                "
+                :size="12"
+                color="currentColor"
+                done-color="currentColor"
+                error-color="currentColor"
+              />
               {{ t(`admin.subscriptions.status.${value}`) }}
             </span>
           </template>
@@ -760,6 +775,7 @@ import DataTable from '@/components/common/table/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import StatusMark from '@/components/common/StatusMark.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import Select from '@/components/common/Select.vue'

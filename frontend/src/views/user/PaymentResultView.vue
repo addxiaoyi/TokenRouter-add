@@ -1,5 +1,5 @@
 <template>
-  <div class="flex min-h-screen items-center justify-center bg-gray-50 px-4 dark:bg-dark-900">
+  <div class="flex min-h-screen items-center justify-center bg-[var(--page-bg)] px-4 py-12">
     <div v-content-reveal="route.path" class="w-full max-w-md space-y-6">
       <!-- Loading -->
       <div
@@ -17,41 +17,49 @@
         <ContentSkeleton variant="detail" :rows="6" class="card p-6" />
       </div>
       <template v-else>
-        <!-- Status Icon -->
+        <!-- Status Icon: restrained vermilion hanko seal on success, clean architectural rings otherwise. -->
         <div class="text-center">
           <div
             v-if="isSuccess"
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30"
+            class="hanko-seal mx-auto flex h-20 w-20 items-center justify-center rounded-full border-2 border-primary-600/75 bg-primary-500/[0.08] text-primary-600 dark:border-primary-400/75 dark:bg-primary-400/[0.10] dark:text-primary-400"
           >
-            <Icon
-              name="check"
-              size="md"
-              :animate-on-hover="false"
-              class="h-10 w-10 text-green-500"
-            />
+            <div
+              class="flex h-16 w-16 items-center justify-center rounded-full border border-primary-600/35 dark:border-primary-400/35"
+            >
+              <Icon
+                name="check"
+                size="md"
+                :animate-on-hover="false"
+                class="h-8 w-8"
+                :stroke-width="2.25"
+              />
+            </div>
           </div>
           <div
             v-else-if="isPending"
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-yellow-100 dark:bg-yellow-900/30"
+            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-amber-600/30 bg-amber-500/[0.08] dark:border-amber-400/30 dark:bg-amber-400/[0.08]"
           >
-            <div class="spinner h-10 w-10 text-yellow-500"></div>
+            <div class="spinner h-9 w-9 text-amber-600 dark:text-amber-400"></div>
           </div>
           <div
             v-else
-            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30"
+            class="mx-auto flex h-20 w-20 items-center justify-center rounded-full border border-red-600/30 bg-red-500/[0.08] dark:border-red-400/30 dark:bg-red-400/[0.08]"
           >
-            <Icon name="x" size="md" class="h-10 w-10 text-red-500" />
+            <Icon name="x" size="md" class="h-9 w-9 text-red-600 dark:text-red-400" />
           </div>
-          <h2 class="mt-4 text-2xl font-bold text-gray-900 dark:text-white">
+          <h1 class="mt-5 text-2xl font-medium tracking-[-0.025em] text-gray-950 dark:text-white">
             {{ statusTitle }}
-          </h2>
-          <p v-if="isPending" class="mt-2 text-sm text-gray-500 dark:text-gray-400">
+          </h1>
+          <p v-if="isPending" class="mt-2 text-sm text-gray-500 dark:text-dark-400">
             {{ t('payment.result.processingHint') }}
           </p>
         </div>
-        <!-- Order Info -->
-        <div v-if="order" class="rounded-surface bg-white p-5 shadow-sm dark:bg-dark-900">
-          <div class="space-y-3 text-sm">
+        <!-- Order Info: architectural washi receipt with hairline dividers and serif total. -->
+        <div
+          v-if="order"
+          class="card border-t border-black/[0.12] bg-[color:var(--tr-color-surface)]/80 p-6 dark:border-white/[0.12]"
+        >
+          <div class="space-y-3 text-sm tabular-nums">
             <div v-if="hasOrderId(order)" class="flex justify-between">
               <span class="text-gray-500 dark:text-gray-400">{{
                 t('payment.orders.orderId')
@@ -97,13 +105,17 @@
                 formatGatewayAmount(feeAmount)
               }}</span>
             </div>
-            <div v-if="hasAmountFields(order)" class="flex justify-between">
-              <span class="text-gray-500 dark:text-gray-400">{{
+            <div
+              v-if="hasAmountFields(order)"
+              class="flex items-baseline justify-between border-t border-dashed border-black/[0.12] pt-3 dark:border-white/[0.12]"
+            >
+              <span class="text-gray-500 dark:text-dark-400">{{
                 t('payment.orders.payAmount')
               }}</span>
-              <span class="font-bold text-primary-600 dark:text-primary-400">{{
-                formatGatewayAmount(order.pay_amount)
-              }}</span>
+              <span
+                class="font-serif text-xl font-normal tracking-[-0.02em] text-primary-600 dark:text-primary-400"
+                >{{ formatGatewayAmount(order.pay_amount) }}</span
+              >
             </div>
             <div
               v-if="

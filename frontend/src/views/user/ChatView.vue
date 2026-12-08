@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useMediaQuery } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
 import Select from '@/components/common/Select.vue'
+import ThoughtLine from '@/components/common/ThoughtLine.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ChatMcpPanel from '@/components/chat/ChatMcpPanel.vue'
 import { useChatWorkspace } from '@/composables/useChatWorkspace'
 import { useAuthStore } from '@/stores'
+import { MEDIA_MIN_XL } from '@/constants/layout'
 
 // ChatView.vue presents a conversation workspace with a compact local history
 // rail and a persistent composer. Controls use the existing surface and brand
@@ -49,9 +52,15 @@ const {
 const historyOpen = ref(route.path === '/chat-history')
 const search = ref('')
 const title = ref('')
+// mobileSettingsOpen keeps routing choices available until a key and model exist.
+const mobileSettingsOpen = ref(true)
+// isWide keeps selectors expanded once the desktop workspace reaches two columns.
+const isWide = useMediaQuery(MEDIA_MIN_XL)
 const renameOpen = ref(false)
 const removeID = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
+// promptInput targets the composer that receives selected sample text.
+const promptInput = ref<HTMLTextAreaElement | null>(null)
 const notice = ref('')
 const visible = computed(() =>
   sessions.value.filter((session) =>
@@ -67,9 +76,39 @@ const keyOptions = computed(() =>
   })),
 )
 const modelOptions = computed(() => models.value.map((value) => ({ value, label: value })))
+// promptExamples follows the active locale while keeping each example editable before sending.
+const promptExamples = computed(() => [
+  { label: t('chat.examples.summaryLabel'), prompt: t('chat.examples.summaryPrompt') },
+  { label: t('chat.examples.codeLabel'), prompt: t('chat.examples.codePrompt') },
+  { label: t('chat.examples.emailLabel'), prompt: t('chat.examples.emailPrompt') },
+])
+// settingsSummary lets a collapsed phone toolbar show the current routing choices.
+const settingsSummary = computed(() => {
+  const keyName = keyOptions.value.find((option) => option.value === keyID.value)?.label
+  return [keyName || t('chat.selectKey'), model.value || t('chat.selectModel')].join(' · ')
+})
 const messages = computed(
   () => active.value?.messages.filter((message) => message.role !== 'system') ?? [],
 )
+
+// fillPrompt adds an editable example and focuses the composer without sending a request.
+function fillPrompt(example: string): void {
+  prompt.value = example
+  void nextTick(() => promptInput.value?.focus())
+}
+
+// setMobileSettingsOpen records whether the phone routing controls are expanded.
+function setMobileSettingsOpen(open: boolean): void {
+  mobileSettingsOpen.value = open
+}
+
+// closeMobileSettingsWhenReady frees phone space after both routing choices are selected.
+function closeMobileSettingsWhenReady(): void {
+  if (keyID.value && model.value) mobileSettingsOpen.value = false
+}
+
+// Keep the mobile setup open for first-time users until both request-routing choices exist.
+watch([keyID, model], closeMobileSettingsWhenReady)
 
 // chooseConversation opens an existing local record and preserves its route identity.
 function chooseConversation(id: string) {
@@ -269,23 +308,38 @@ watch(activeID, (id) => {
               t('chat.clients')
             }}</RouterLink></div
           >
-          <div class="grid grid-cols-1 gap-3 xl:grid-cols-2"
-            ><label class="min-w-0 space-y-2 text-sm"
-              ><span>{{ t('chat.key') }}</span
-              ><Select
-                v-model="keyID"
-                :options="keyOptions"
-                :disabled="sending || loading"
-                :placeholder="t('chat.selectKey')" /></label
-            ><label class="min-w-0 space-y-2 text-sm"
-              ><span>{{ t('chat.model') }}</span
-              ><Select
-                v-model="model"
-                :options="modelOptions"
-                searchable
-                :disabled="sending || loading"
-                :placeholder="t('chat.selectModel')" /></label
-          ></div>
+          <Disclosure
+            :open="isWide || mobileSettingsOpen"
+            summary-class="flex w-full min-w-0 items-center gap-2 text-left text-sm text-gray-700 dark:text-dark-200 xl:hidden"
+            @update:open="setMobileSettingsOpen"
+          >
+            <template #summary
+              ><span class="font-medium">{{ t('chat.settings') }}</span
+              ><span
+                class="ml-auto min-w-0 truncate text-right text-xs text-gray-500 dark:text-dark-400"
+                >{{ settingsSummary }}</span
+              ></template
+            >
+            <div class="grid grid-cols-1 gap-3 pt-3 xl:grid-cols-2">
+              <label class="min-w-0 space-y-2 text-sm"
+                ><span>{{ t('chat.key') }}</span
+                ><Select
+                  v-model="keyID"
+                  :options="keyOptions"
+                  :disabled="sending || loading"
+                  :placeholder="t('chat.selectKey')"
+              /></label>
+              <label class="min-w-0 space-y-2 text-sm"
+                ><span>{{ t('chat.model') }}</span
+                ><Select
+                  v-model="model"
+                  :options="modelOptions"
+                  searchable
+                  :disabled="sending || loading"
+                  :placeholder="t('chat.selectModel')"
+              /></label>
+            </div>
+          </Disclosure>
           <p v-if="loading" role="status" class="text-sm text-gray-500 dark:text-dark-300">{{
             t('common.loading')
           }}</p>
@@ -333,6 +387,19 @@ watch(activeID, (id) => {
               >{{ t('chat.start') }}</h2
             ><p class="mt-3 text-sm leading-6 text-gray-500 dark:text-dark-300">{{
               t('chat.startHint')
+            }}</p
+            ><div class="mt-4 flex flex-wrap justify-center gap-2"
+              ><button
+                v-for="example in promptExamples"
+                :key="example.label"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="sending"
+                @click="fillPrompt(example.prompt)"
+                >{{ example.label }}</button
+              ></div
+            ><p class="mt-3 text-xs text-gray-500 dark:text-dark-400">{{
+              t('chat.examplesHint')
             }}</p></div
           >
           <ol v-else class="space-y-8"
@@ -354,13 +421,27 @@ watch(activeID, (id) => {
                 class="mb-3 rounded-surface bg-gray-50 p-3 dark:bg-dark-800"
                 summary-class="flex w-full items-center gap-2 text-left text-sm text-gray-500 dark:text-dark-300"
               >
-                <template #summary>{{ t('chat.reasoning') }}</template>
+                <template #summary>
+                  <ThoughtLine
+                    :working="sending && index === messages.length - 1 && !message.content"
+                    :label="t('chat.reasoning')"
+                    :done-label="t('chat.reasoning')"
+                    :collapsible="false"
+                    :show-timer="sending && index === messages.length - 1"
+                    :font-size="14"
+                  />
+                </template>
                 <p class="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{{
                   message.reasoning
                 }}</p></Disclosure
-              ><p class="whitespace-pre-wrap break-words text-sm leading-7">{{
-                message.content ||
-                (sending && index === messages.length - 1 ? t('chat.waiting') : t('chat.noOutput'))
+              ><ThoughtLine
+                v-if="!message.content && sending && index === messages.length - 1"
+                :working="true"
+                :label="t('chat.waiting')"
+                :collapsible="false"
+                :font-size="14"
+              /><p v-else class="whitespace-pre-wrap break-words text-sm leading-7">{{
+                message.content || t('chat.noOutput')
               }}</p></li
             ></ol
           >
@@ -369,6 +450,7 @@ watch(activeID, (id) => {
           ><label class="block space-y-2"
             ><span class="text-sm font-medium">{{ t('chat.prompt') }}</span
             ><textarea
+              ref="promptInput"
               v-model="prompt"
               class="input min-h-28 w-full text-base"
               :disabled="sending"

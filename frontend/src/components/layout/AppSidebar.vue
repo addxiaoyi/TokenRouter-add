@@ -83,6 +83,15 @@
       </button>
     </header>
 
+    <div
+      v-if="!isDesktop"
+      class="flex min-h-10 shrink-0 items-center border-b border-black/[0.07] px-4 text-sm font-medium text-gray-700 dark:border-white/[0.08] dark:text-dark-200 lg:hidden"
+    >
+      <span class="truncate">
+        {{ pageTitle || (route.meta.titleKey ? t(route.meta.titleKey) : siteName) }}
+      </span>
+    </div>
+
     <!-- Scrollable Navigation -->
     <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
       <!-- Admin View: Semantic Codex groups followed by personal account destinations -->
@@ -440,6 +449,7 @@ import { useAdminSettingsStore, useAppStore, useAuthStore, useOnboardingStore } 
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
+import { usePageMeta } from '@/composables/usePageMeta'
 import { useTheme, type ThemePalette } from '@/composables/useTheme'
 import { useNavigationItems, type NavItem } from '@/components/layout/navigationItems'
 import { MEDIA_MIN_LG } from '@/constants/layout'
@@ -463,6 +473,8 @@ const authStore = useAuthStore()
 const onboardingStore = useOnboardingStore()
 const adminSettingsStore = useAdminSettingsStore()
 const { accountNavItems, adminNavItems } = useNavigationItems()
+// pageTitle uses the same localized route metadata that labels the page heading.
+const { pageTitle } = usePageMeta()
 const { formatBalanceAmount, balanceUnitSymbol } = useBalanceDisplay()
 const { isDark, themePalette, setThemePalette, toggleTheme } = useTheme()
 

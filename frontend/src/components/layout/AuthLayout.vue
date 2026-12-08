@@ -1,7 +1,9 @@
 <template>
   <div class="ba-theme-shell relative min-h-dvh text-gray-900 dark:text-dark-50">
-    <!-- Non-home architectural topography backdrop with slow ambient motion and a soft glow. -->
-    <LazyVisual class="pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]">
+    <!-- Non-home architectural topography backdrop masked to the lower viewport so auth forms stay crisp. -->
+    <LazyVisual
+      class="auth-backdrop pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]"
+    >
       <Topography
         :color="topographyColor"
         :line-count="18"
@@ -84,7 +86,7 @@
     <div v-content-reveal="motionRoute?.path" class="relative z-10 grid min-h-dvh lg:grid-cols-12">
       <!-- Left 7 columns: edge-to-edge orbital monolith and planetary horizon artwork. -->
       <section
-        class="relative hidden flex-col justify-end overflow-hidden bg-[#141413] p-12 lg:col-span-7 lg:flex xl:p-16"
+        class="relative hidden flex-col justify-end overflow-hidden bg-gray-950 p-12 lg:col-span-7 lg:flex xl:p-16"
       >
         <img
           :src="heroDitherArt"
@@ -118,6 +120,21 @@
       <section
         class="flex flex-col justify-between px-6 pb-10 pt-[calc(var(--header-h)+1.5rem)] sm:px-10 lg:col-span-5 lg:px-14 lg:pb-12"
       >
+        <!-- Compact mobile orbital horizon band preserves the day-night threshold without pushing the form offscreen. -->
+        <div
+          aria-hidden="true"
+          class="relative -mx-6 -mt-6 mb-7 h-28 overflow-hidden bg-gray-950 sm:-mx-10 lg:hidden"
+        >
+          <img
+            :src="heroDitherArt"
+            alt=""
+            decoding="async"
+            class="h-full w-full object-cover object-center opacity-85"
+          />
+          <div
+            class="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-[var(--page-bg)]"
+          />
+        </div>
         <div class="mx-auto my-auto w-full max-w-[420px]">
           <slot />
 
@@ -125,7 +142,7 @@
             <div class="text-left text-sm">
               <slot name="footer" />
             </div>
-            <div class="text-left text-[13px] text-gray-900/60 dark:text-dark-50/60">
+            <div class="text-left text-label text-gray-900/60 dark:text-dark-50/60">
               &copy; {{ currentYear }} {{ siteName }}. {{ t('common.rightsReserved') }}
             </div>
           </div>
@@ -213,3 +230,14 @@ onMounted(() => {
   appStore.fetchPublicSettings()
 })
 </script>
+
+<style scoped>
+/*
+ * Mask the topography backdrop to the lower viewport so authentication inputs and
+ * headings sit on clean parchment without contour lines crossing form labels.
+ */
+.auth-backdrop {
+  -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.5) 22%, transparent 56%);
+  mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.5) 22%, transparent 56%);
+}
+</style>

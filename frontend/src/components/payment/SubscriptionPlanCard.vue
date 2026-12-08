@@ -1,7 +1,10 @@
 <template>
   <article
     class="card card-hover subscription-plan-card"
-    :class="{ 'subscription-plan-current': isRenewal }"
+    :class="{
+      'subscription-plan-current border-t-2 border-t-primary-500': isRenewal,
+      'border-t-2 border-t-primary-500/70': !isRenewal && (featured || Boolean(discountText)),
+    }"
   >
     <div class="subscription-plan-heading">
       <h3 :title="plan.name" class="subscription-plan-title">{{ plan.name }}</h3>
@@ -13,7 +16,17 @@
         v-else-if="discountText"
         class="badge-success shrink-0 rounded-compact px-2 py-1 text-xs font-semibold"
       >
-        {{ discountText }}
+        <ShinyText
+          :text="discountText"
+          color="currentColor"
+          shine-color="#ffffff"
+          :speed="2.0"
+          :delay="3.0"
+          :shine-width="48"
+          :softness="0.75"
+          direction="right"
+          pause-on-hover
+        />
       </span>
     </div>
 
@@ -114,6 +127,7 @@
 
 <script setup lang="ts">
 import Icon from '@/components/icons/Icon.vue'
+import ShinyText from '@/components/common/ShinyText.vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubscriptionPlan } from '@/api/payment.types'
@@ -132,6 +146,7 @@ import { planValiditySuffix } from '@/utils/payment/validity'
 const props = defineProps<{
   plan: SubscriptionPlan // displayed subscription plan
   activeSubscriptions?: UserSubscription[] // current user subscription records
+  featured?: boolean // elevates the card subtly inside PricingPlans scale layout
 }>()
 const emit = defineEmits<{
   select: [plan: SubscriptionPlan] // requested subscription plan selection

@@ -10,7 +10,7 @@
     <div class="divide-y divide-black/[0.06] dark:divide-white/[0.07]">
       <button
         @click="router.push('/keys')"
-        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
+        class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-control bg-transparent px-2 py-3 text-left transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="key"
@@ -35,7 +35,7 @@
 
       <button
         @click="router.push('/usage')"
-        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
+        class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-control bg-transparent px-2 py-3 text-left transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="chart"
@@ -62,7 +62,7 @@
         v-if="paymentEnabled"
         data-testid="purchase-quick-action"
         @click="router.push('/purchase')"
-        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
+        class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-control bg-transparent px-2 py-3 text-left transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="creditCard"
@@ -87,7 +87,7 @@
 
       <button
         @click="router.push('/redeem')"
-        class="group flex w-full items-center gap-3.5 bg-transparent px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
+        class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-control bg-transparent px-2 py-3 text-left transition-colors duration-fast hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
       >
         <Icon
           name="gift"

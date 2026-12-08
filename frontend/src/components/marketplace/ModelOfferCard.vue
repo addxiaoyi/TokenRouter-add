@@ -1,27 +1,30 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import ModelIcon from '@/components/common/ModelIcon.vue'
+import Disclosure from '@/components/common/Disclosure.vue'
 import Icon from '@/components/icons/Icon.vue'
+import ModelIcon from '@/components/common/ModelIcon.vue'
 import ModelPriceSummary from './ModelPriceSummary.vue'
 import type { ModelSearchEntry } from '@/utils/marketplaceCatalog'
 import type { CatalogQuote } from '@/utils/catalogQuote'
 import type { MonitoringModelStats } from '@/api/monitoring'
 import { monitoringBuckets, monitoringRateStatus } from '@/utils/monitoring'
 
-// ModelOfferCard.vue presents an indexed model with a coherent original quote.
-// Compact input, output, and cache prices share that offer's routing identity.
-// Capability text is derived only from declared attributes. The page displays
-// shared group descriptions once above the catalog and in the selected offer's
-// details, keeping group-wide notes outside each model's capability summary.
+// ModelOfferCard.vue presents an indexed model with its quoted price and observed
+// request success in the first scan. Compact input, output, and cache prices share
+// that offer's routing identity, while capability and secondary performance
+// details stay in one disclosure. The page displays shared group descriptions
+// once above the catalog and in the selected offer's details, keeping group-wide
+// notes outside each model's capability summary.
 //
-// Footer latency and status describe this exact model inside its quoted group.
-// Missing observations remain empty, and cache hits use the same
-// input-token denominator as service monitoring. Keeping the group name
-// beside these measurements prevents a merged model row from implying universal
-// performance across its independently priced and authorized routing offers.
-// Summary rates and interval history share the server's complete observation window;
-// observed request counts distinguish sparse measurements from busy routes.
+// The footer keeps request success beside the exact quoted group, while latency,
+// cache share, and interval history stay in a disclosure to reduce card scanning
+// load. Missing observations remain empty, and cache hits use the same input-token
+// denominator as service monitoring. Keeping group identity beside each measure
+// prevents a merged model row from implying universal performance across its
+// independently priced and authorized routing offers. Summary rates and interval
+// history share the server's complete observation window; observed request counts
+// distinguish sparse measurements from busy routes.
 
 // Props supplies immutable catalog and observation values; actions remain owned
 // by the page so this card cannot alter routing or fetch additional private groups.
@@ -138,80 +141,80 @@ function copyID(): void {
           ><Icon name="copy" size="sm" /></button
       ></div>
     </div>
-    <ModelPriceSummary
-      :price="entry.price"
-      :token-unit="tokenUnit"
-      :cache-read="cacheRead"
-      inline
-    />
-    <div v-if="facts.length" class="offer-description">
-      <p>{{ facts.join(' · ') }}</p>
+    <div class="offer-pricing">
+      <span class="offer-price-kind">
+        <strong>{{
+          t(
+            entry.price.kind !== 'unpriced' && entry.price.varies
+              ? 'marketplace.catalogStartingPrice'
+              : 'marketplace.catalogPrice',
+          )
+        }}</strong>
+        <span>· {{ t(`marketplace.referenceBilling.${entry.price.kind}`) }}</span>
+      </span>
+      <ModelPriceSummary
+        :price="entry.price"
+        :token-unit="tokenUnit"
+        :cache-read="cacheRead"
+        inline
+      />
     </div>
     <div class="offer-footer">
-      <div class="offer-metadata">
-        <span class="offer-price-kind">
-          <strong>{{
-            t(
-              entry.price.kind !== 'unpriced' && entry.price.varies
-                ? 'marketplace.catalogStartingPrice'
-                : 'marketplace.catalogPrice',
-            )
-          }}</strong>
-          <span>· {{ t(`marketplace.referenceBilling.${entry.price.kind}`) }}</span>
-        </span>
-        <p class="offer-route">
-          <span>{{ entry.brands.join(' · ') }}</span>
-          <span v-if="quote"> · {{ quote.group.name }}</span>
-          <span> · {{ t('marketplace.catalogOffers', { count: entry.groupCount }) }}</span>
-        </p>
+      <p class="offer-route">
+        <span>{{ entry.brands.join(' · ') }}</span>
+        <span v-if="quote"> · {{ quote.group.name }}</span>
+        <span> · {{ t('marketplace.catalogOffers', { count: entry.groupCount }) }}</span>
+      </p>
+      <div class="offer-primary-health">
+        <span>{{ t('monitoring.modelSuccessRate') }}</span>
+        <strong :title="t('monitoring.statusHint')">{{ rateLabel }}</strong>
+        <span v-if="requests">{{
+          t('monitoring.successfulRequests', { success: stats?.success ?? 0, total: requests })
+        }}</span>
       </div>
-      <dl class="offer-performance">
-        <div>
-          <dt>{{ t('marketplace.referenceModelLatency') }}</dt>
-          <dd>{{ latency }}</dd>
+      <Disclosure class="offer-observation-details" summary-class="offer-observation-summary">
+        <template #summary>{{ t('marketplace.detailsAndPerformance') }}</template>
+        <p v-if="facts.length" class="offer-description">{{ facts.join(' · ') }}</p>
+        <dl class="offer-performance">
+          <div>
+            <dt>{{ t('marketplace.referenceModelLatency') }}</dt>
+            <dd>{{ latency }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('monitoring.cacheHitRate') }}</dt>
+            <dd>{{ cacheHit }}</dd>
+          </div>
+          <div>
+            <dt>{{ t('monitoring.window') }}</dt>
+            <dd>{{ windowHours ? t('monitoring.windowHours', { count: windowHours }) : '—' }}</dd>
+          </div>
+        </dl>
+        <div v-if="buckets.length" class="offer-health-strip">
+          <div
+            class="offer-mini-bars"
+            role="img"
+            :aria-label="`${entry.id} · ${quote?.group.name ?? ''}: ${rateLabel}${windowHours ? ` · ${t('monitoring.windowHours', { count: windowHours })}` : ''}`"
+          >
+            <span
+              v-for="(bucket, index) in buckets"
+              :key="index"
+              :data-state="bucket.rate == null ? 'empty' : monitoringRateStatus(bucket.rate * 100)"
+              :title="bucketTitle(bucket.time, bucket.rate, bucket.requests)"
+            />
+          </div>
+          <div v-if="windowEnd" class="offer-sample-meta">
+            <span>{{ t('monitoring.windowHours', { count: windowHours }) }}</span>
+            <span :title="new Date(windowEnd).toLocaleString()">{{
+              t('monitoring.updated', { time: new Date(windowEnd).toLocaleTimeString() })
+            }}</span>
+          </div>
         </div>
-        <div>
-          <dt>{{ t('monitoring.cacheHitRate') }}</dt>
-          <dd>{{ cacheHit }}</dd>
-        </div>
-        <div>
-          <dt>{{ t('monitoring.modelSuccessRate') }}</dt>
-          <dd class="offer-success-rate" :title="t('monitoring.statusHint')">{{ rateLabel }}</dd>
-        </div>
-      </dl>
-      <div v-if="buckets.length || requests" class="offer-health-strip">
-        <div
-          v-if="buckets.length"
-          class="offer-mini-bars"
-          role="img"
-          :aria-label="`${entry.id} · ${quote?.group.name ?? ''}: ${rateLabel}${windowHours ? ` · ${t('monitoring.windowHours', { count: windowHours })}` : ''}`"
-        >
-          <span
-            v-for="(bucket, index) in buckets"
-            :key="index"
-            :data-state="bucket.rate == null ? 'empty' : monitoringRateStatus(bucket.rate * 100)"
-            :title="bucketTitle(bucket.time, bucket.rate, bucket.requests)"
-          />
-        </div>
-        <div v-if="requests || windowHours || windowEnd" class="offer-sample-meta">
-          <span v-if="requests">{{
-            t('monitoring.successfulRequests', { success: stats?.success ?? 0, total: requests })
-          }}</span>
-          <span v-if="windowHours">{{ t('monitoring.windowHours', { count: windowHours }) }}</span>
-          <span v-if="windowEnd" :title="new Date(windowEnd).toLocaleString()">{{
-            t('monitoring.updated', { time: new Date(windowEnd).toLocaleTimeString() })
-          }}</span>
-        </div>
-      </div>
+      </Disclosure>
     </div>
   </article>
 </template>
 
 <style scoped>
-.offer-success-rate {
-  @apply font-mono text-xs tabular-nums;
-}
-
 /*
  * Feathered gallery folio sheet inherits the shared `.card` / `.card-hover` mist wash
  * and dark-mode adaptation while keeping compact inline container queries intact.
@@ -223,6 +226,9 @@ function copyID(): void {
 .offer-heading {
   @apply mb-3.5 grid min-w-0 items-center gap-2.5;
   grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+}
+.offer-pricing {
+  @apply space-y-1;
 }
 .offer-icon {
   @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-white/75 dark:bg-white/[0.06];
@@ -241,7 +247,7 @@ function copyID(): void {
   @apply min-w-8 justify-center px-1;
 }
 .offer-description {
-  @apply my-3 line-clamp-2 text-[13px] leading-5 text-gray-600 dark:text-dark-300;
+  @apply mb-3 text-[13px] leading-5 text-gray-600 dark:text-dark-300;
 }
 .offer-footer {
   @apply mt-auto space-y-3 border-t border-black/[0.07] pt-3.5 dark:border-white/[0.08];
@@ -263,6 +269,21 @@ function copyID(): void {
 }
 .offer-performance dd {
   @apply mt-0.5 font-mono text-[13px] tabular-nums text-gray-900 dark:text-dark-100;
+}
+.offer-primary-health {
+  @apply flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-gray-500 dark:text-dark-400;
+}
+.offer-primary-health strong {
+  @apply font-mono text-sm tabular-nums text-gray-900 dark:text-dark-100;
+}
+.offer-observation-details {
+  @apply border-t border-black/[0.07] pt-1 dark:border-white/[0.08];
+}
+.offer-observation-summary {
+  @apply inline-flex min-h-9 items-center gap-1 text-xs font-medium text-gray-600 hover:text-gray-900 dark:text-dark-300 dark:hover:text-white;
+}
+.offer-observation-details .offer-performance {
+  @apply pb-2;
 }
 .offer-health-strip {
   @apply space-y-1.5 pt-0.5;

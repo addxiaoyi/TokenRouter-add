@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Disclosure from '@/components/common/Disclosure.vue'
+import CallChip from '@/components/common/CallChip.vue'
 import type { useChatMcp } from '@/composables/useChatMcp'
 import { sanitizeUrl } from '@/utils/url'
 
@@ -24,6 +25,35 @@ const { t, te } = useI18n()
 const { catalog, catalogLoaded, connections, credentials, loading, connecting, error, activeCall } =
   props.mcp
 const open = ref(Boolean(props.expanded))
+// Keep the last MCP call visible briefly after completion so CallChip shows done/error state.
+const callNotice = ref<{ name: string; status: 'running' | 'done' | 'error' } | null>(null)
+let callNoticeTimer: ReturnType<typeof setTimeout> | null = null
+
+watch(
+  activeCall,
+  (nextName, prevName) => {
+    if (callNoticeTimer !== null) {
+      clearTimeout(callNoticeTimer)
+      callNoticeTimer = null
+    }
+    if (nextName) {
+      callNotice.value = { name: nextName, status: 'running' }
+      return
+    }
+    if (prevName) {
+      callNotice.value = { name: prevName, status: error.value ? 'error' : 'done' }
+      callNoticeTimer = setTimeout(() => {
+        callNotice.value = null
+        callNoticeTimer = null
+      }, 2600)
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  if (callNoticeTimer !== null) clearTimeout(callNoticeTimer)
+})
 
 // Deep links open the panel without forcing it closed when query parameters clear.
 watch(
@@ -169,11 +199,17 @@ function authSummary(auth: string): string {
       >
     </div>
   </Disclosure>
-  <p
-    v-if="activeCall"
-    role="status"
-    aria-live="polite"
-    class="text-sm text-gray-500 dark:text-dark-300"
-    >{{ t('chat.mcp.running', { name: activeCall }) }}</p
-  >
+  <div v-if="callNotice" class="pt-1">
+    <CallChip
+      icon="terminal"
+      :name="callNotice.name"
+      :argument="
+        callNotice.status === 'running'
+          ? t('chat.mcp.running', { name: callNotice.name })
+          : callNotice.name
+      "
+      :status="callNotice.status"
+      :size="32"
+    />
+  </div>
 </template>

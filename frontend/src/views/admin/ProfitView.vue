@@ -374,7 +374,7 @@ function safeSiteUrl(url: string): string {
   @apply min-w-0;
 }
 .profit-label {
-  @apply text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300;
+  @apply text-label tracking-[0.01em] text-gray-600 dark:text-dark-300;
 }
 .profit-number {
   @apply mt-2.5 break-all font-serif text-3xl font-light tabular-nums tracking-[-0.04em] text-gray-950 dark:text-white;

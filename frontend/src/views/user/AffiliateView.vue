@@ -48,13 +48,12 @@
       </div>
 
       <template v-else-if="detail">
-        <!-- Band 1: Invitation Broadsheet Hero (editorial rebate rate + rules on left, personal invite pass on right). -->
         <section
-          class="grid gap-8 border-y border-black/[0.10] py-8 dark:border-white/[0.10] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start lg:gap-12"
+          class="grid gap-8 border-y border-black/[0.10] py-7 dark:border-white/[0.10] lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-start lg:gap-12"
         >
           <div class="min-w-0">
             <p
-              class="inline-flex items-center gap-1.5 text-[13px] font-medium text-gray-600 dark:text-dark-300"
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-dark-400"
             >
               <Icon name="gift" size="sm" class="text-primary-500" />
               {{ t('affiliate.stats.rebateRate') }}
@@ -76,13 +75,11 @@
                 {{ t('affiliate.description') }}
               </p>
 
-              <p
-                class="mt-4 text-[13px] font-medium tracking-[0.01em] text-[color:var(--tr-color-text)]"
-              >
+              <p class="mt-4 text-xs font-medium text-[color:var(--tr-color-text)]">
                 {{ t('affiliate.tips.title') }}
               </p>
               <ul
-                class="mt-2 space-y-1.5 border-l-2 border-primary-500/40 pl-4 text-sm text-gray-600 dark:text-dark-300"
+                class="mt-2 space-y-1.5 border-l-2 border-primary-500/45 pl-4 text-sm text-gray-600 dark:text-dark-300"
               >
                 <li>1. {{ t('affiliate.tips.line1') }}</li>
                 <li>2. {{ t('affiliate.tips.line2', { rate: `${formattedRebateRate}%` }) }}</li>
@@ -95,7 +92,7 @@
           <!-- Personal Invite Pass folio on the right. -->
           <div class="washi-folio min-w-0 space-y-5 p-6">
             <div class="min-w-0 space-y-2">
-              <p class="text-[13px] font-medium text-gray-700 dark:text-dark-200">
+              <p class="text-label font-medium text-gray-700 dark:text-dark-200">
                 {{ t('affiliate.yourCode') }}
               </p>
               <div
@@ -119,7 +116,7 @@
             </div>
 
             <div class="min-w-0 space-y-2">
-              <p class="text-[13px] font-medium text-gray-700 dark:text-dark-200">
+              <p class="text-label font-medium text-gray-700 dark:text-dark-200">
                 {{ t('affiliate.inviteLink') }}
               </p>
               <div
@@ -150,7 +147,7 @@
             class="grid grid-cols-1 divide-y divide-black/[0.08] dark:divide-white/[0.08] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
           >
             <div class="py-3 sm:py-1 sm:pr-6">
-              <dt class="text-[13px] text-gray-500 dark:text-dark-400">
+              <dt class="text-label text-gray-500 dark:text-dark-400">
                 {{ t('affiliate.stats.invitedUsers') }}
               </dt>
               <dd
@@ -160,7 +157,7 @@
               </dd>
             </div>
             <div class="py-3 sm:px-6 sm:py-1">
-              <dt class="text-[13px] text-gray-500 dark:text-dark-400">
+              <dt class="text-label text-gray-500 dark:text-dark-400">
                 {{ t('affiliate.stats.availableQuota') }}
               </dt>
               <dd
@@ -170,7 +167,7 @@
               </dd>
             </div>
             <div class="py-3 sm:py-1 sm:pl-6">
-              <dt class="text-[13px] text-gray-500 dark:text-dark-400">
+              <dt class="text-label text-gray-500 dark:text-dark-400">
                 {{ t('affiliate.stats.totalQuota') }}
               </dt>
               <dd
@@ -227,7 +224,7 @@
 
         <!-- Band 3: Frameless invitees ledger sitting directly on the open canvas. -->
         <section class="space-y-4">
-          <h3 class="text-[13px] font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300">
+          <h3 class="text-label font-medium tracking-[0.02em] text-gray-600 dark:text-dark-300">
             {{ t('affiliate.invitees.title') }}
           </h3>
           <div

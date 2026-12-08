@@ -84,7 +84,20 @@
           </template>
 
           <template #cell-status="{ value, row }">
-            <span :class="['badge', getStatusClass(value, row)]">
+            <span :class="['badge gap-1', getStatusClass(value, row)]">
+              <StatusMark
+                :status="
+                  getStatusClass(value, row) === 'badge-success'
+                    ? 'done'
+                    : getStatusClass(value, row) === 'badge-danger'
+                      ? 'failed'
+                      : 'cancelled'
+                "
+                :size="12"
+                color="currentColor"
+                done-color="currentColor"
+                error-color="currentColor"
+              />
               {{ getStatusLabel(value, row) }}
             </span>
           </template>
@@ -388,6 +401,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
+import StatusMark from '@/components/common/StatusMark.vue'
 
 // PromoCodesView.vue manages registration promotion codes, their editable limits, and
 // paginated usage history. The main list has cancellable reloads that publish results

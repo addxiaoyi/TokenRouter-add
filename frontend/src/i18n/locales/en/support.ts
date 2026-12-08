@@ -12,6 +12,8 @@ export default {
   subjectPlaceholder: 'Briefly describe the issue',
   messagePlaceholder:
     'Describe what happened, when it happened, and how to reproduce it. Do not include passwords or full API keys.',
+  createHint:
+    'Include a request ID if available. This form accepts text only, without attachments.',
   submit: 'Submit ticket',
   submitting: 'Submitting…',
   saved: 'Ticket submitted',

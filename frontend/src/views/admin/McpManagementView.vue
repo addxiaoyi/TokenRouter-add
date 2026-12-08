@@ -47,8 +47,8 @@
                 class="btn btn-secondary btn-icon"
                 type="button"
                 :disabled="loading"
-                :title="t('admin.mcp.refresh')"
-                :aria-label="t('admin.mcp.refresh')"
+                :title="t('admin.mcp.refreshAll')"
+                :aria-label="t('admin.mcp.refreshAll')"
                 @click="load"
                 ><Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''"
               /></button>
@@ -85,6 +85,12 @@
             :custom-endpoints="[{ name: t('admin.mcp.endpoint'), endpoint, description: '' }]"
             :show-speed-test="false"
           />
+          <p class="text-xs text-gray-500 dark:text-dark-400" role="status">
+            {{ t('admin.mcp.refreshHint') }}
+            <span v-if="lastLoadedAt"
+              >· {{ t('admin.mcp.updated', { time: lastLoadedAt.toLocaleTimeString() }) }}</span
+            >
+          </p>
         </div>
       </template>
       <template #table>
@@ -684,6 +690,8 @@ const confirmationOpen = computed(
   () => typeof route.query.confirmation_id === 'string' && !!route.query.confirmation_id,
 )
 const loading = ref(false)
+// lastLoadedAt identifies the most recent complete token and OAuth snapshot refresh time.
+const lastLoadedAt = ref<Date | null>(null)
 const error = ref('')
 const search = ref('')
 const editorOpen = ref(false)
@@ -807,11 +815,13 @@ function runSensitive<T>(action: () => Promise<T>): Promise<T> {
 // load fetches the token list, operation catalogue, and optional browser review for the
 // current route. Starting another load aborts the preceding request group. Responses publish
 // only while their controller remains active, so a delayed confirmation read cannot
-// overwrite a newer link.
+// overwrite a newer link. A successful list read records when the token, grant, and
+// operation snapshot was refreshed, even if a separate routed confirmation later fails.
 //
 // Previously loaded rows remain available when refresh fails, accompanied by an error
 // message. Component disposal aborts the remaining reads, and only the current controller
-// can clear loading after its request group settles.
+// can clear loading after its request group settles. The timestamp stays at the last
+// successful snapshot when refresh fails, so it continues to identify visible list data.
 async function load() {
   if (disposed) return
   loadController?.abort()
@@ -833,6 +843,8 @@ async function load() {
     applications.value = grants
     oauthStatus.value = oauth
     operations.value = catalogue
+    // Timestamp the complete list snapshot before an optional confirmation read can fail.
+    lastLoadedAt.value = new Date()
     if (typeof route.query.confirmation_id === 'string') {
       const review = await api.getConfirmation(route.query.confirmation_id, controller.signal)
       if (!controller.signal.aborted) confirmation.value = review

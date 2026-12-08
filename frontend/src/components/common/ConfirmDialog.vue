@@ -17,7 +17,19 @@
         <button @click="handleCancel" type="button" :disabled="loading" class="btn btn-secondary">
           {{ cancelText }}
         </button>
+        <HoldButton
+          v-if="useHold"
+          :label="loading ? t('common.processing') : confirmText"
+          :done-label="confirmText"
+          :disabled="loading"
+          :fill-color="danger ? '#b53333' : 'rgb(var(--color-primary-500))'"
+          size="md"
+          :hold-time="1400"
+          :reset-after="0"
+          @hold="handleConfirm"
+        />
         <button
+          v-else
           @click="handleConfirm"
           type="button"
           :disabled="loading"
@@ -35,6 +47,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Z_INDEX } from '@/constants/overlay'
 import BaseDialog from './BaseDialog.vue'
+import HoldButton from './HoldButton.vue'
 
 // ConfirmDialog.vue presents confirmation and cancellation actions in a narrow
 // BaseDialog. Parent components own visibility and asynchronous work; loading disables
@@ -54,6 +67,9 @@ interface Props {
   confirmText?: string // Confirmation action label override.
   cancelText?: string // Cancellation action label override.
   danger?: boolean // Destructive confirmation color flag.
+  // Requires pressing and holding the confirmation button. When omitted, destructive
+  // (danger) confirmations hold by default so irreversible actions cannot fire on one click.
+  holdToConfirm?: boolean
 
   // Disables the footer buttons during parent work and displays the translated
   // processing label on confirmation.
@@ -76,10 +92,15 @@ interface Emits {
 // interaction handlers below.
 const props = withDefaults(defineProps<Props>(), {
   danger: false,
+  holdToConfirm: undefined,
   loading: false,
   zIndex: Z_INDEX.MODAL,
   trapFocus: false,
 })
+
+// useHold applies the explicit holdToConfirm choice, falling back to danger so every
+// destructive confirmation across the console uses the press-and-hold button.
+const useHold = computed(() => props.holdToConfirm ?? props.danger)
 
 // confirmText and cancelText resolve caller labels or translated defaults for the two
 // footer action buttons.

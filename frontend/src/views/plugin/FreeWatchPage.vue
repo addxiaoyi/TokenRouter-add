@@ -22,6 +22,8 @@ import { useHost } from '@/pluginHost/context'
 // arrivals, and upstream generation speed remains unavailable without its timing.
 // Hidden documents release the polling timer. Returning to a visible document
 // ages retained observations by actual elapsed time and requests a fresh overview.
+// Collection status distinguishes active rounds, scheduled waiting, and overdue
+// discovery; individual model failures remain separate from collector failures.
 
 /** Probe describes one recorded request, its start time, and outcome. */
 interface Probe {
@@ -74,14 +76,14 @@ let poll: ReturnType<typeof setInterval> | undefined
 let clockObservedAt = Date.now()
 const DAY_SECONDS = 86400
 const POLL_MS = 60000
+// Discovery and chat observations share three configured intervals of scheduling
+// tolerance, allowing completed results to remain current between ordinary rounds.
+const freshnessSeconds = computed(() => (overview.value?.interval_minutes ?? 10) * 60 * 3)
 const cards = computed(() =>
   (overview.value?.models ?? []).map((model) => {
     // Image probes run less often than chat probes. A full daily window allows
     // that separate cadence, while chat freshness allows three configured intervals.
-    const freshness = Math.max(
-      (overview.value?.interval_minutes ?? 10) * 60 * 3,
-      model.kind === 'image' ? DAY_SECONDS : 0,
-    )
+    const freshness = Math.max(freshnessSeconds.value, model.kind === 'image' ? DAY_SECONDS : 0)
     const state = !model.last_ts
       ? 'unknown'
       : now.value - model.last_ts > freshness
@@ -113,6 +115,22 @@ const counts = computed(() => ({
 const collectionError = computed(() => {
   const note = overview.value?.last_note ?? ''
   return /^\d+\/\d+ models up$/.test(note) ? '' : note
+})
+// collectionState describes collection activity independently of each model's
+// outcome. An active round takes precedence because its discovery result can
+// replace the previous failure note when it completes. Disabled scheduling keeps
+// saved observations visible without suggesting another round is expected. Once
+// idle, a discovery error or timestamp older than the freshness window identifies
+// a collector issue; individual model failures still leave collection waiting for
+// the next scheduled round.
+const collectionState = computed(() => {
+  if (overview.value?.running) return 'running'
+  if (!overview.value?.enabled) return 'disabled'
+  const lastRound = overview.value.last_round_ts
+  if (collectionError.value || (lastRound > 0 && now.value - lastRound > freshnessSeconds.value)) {
+    return 'collectionFailed'
+  }
+  return 'waitingRound'
 })
 
 /** date formats a probe timestamp using the site's selected calendar timezone. */
@@ -248,19 +266,22 @@ onBeforeUnmount(() => {
             ><dd>{{ cards.length }}</dd></div
           >
         </dl>
-        <div class="freewatch-schedule">
-          <span>{{
-            t(
-              overview.running
-                ? 'freewatch.running'
-                : overview.enabled
-                  ? 'freewatch.enabled'
-                  : 'freewatch.disabled',
-              { minutes: overview.interval_minutes },
-            )
+        <div class="freewatch-schedule" role="status" aria-live="polite">
+          <span
+            class="freewatch-badge"
+            :class="collectionState === 'collectionFailed' ? 'is-stale' : 'is-unknown'"
+            >{{ t(`freewatch.${collectionState}`) }}</span
+          >
+          <span v-if="overview.enabled">{{
+            t('freewatch.enabled', { minutes: overview.interval_minutes })
           }}</span>
           <span>{{ t('freewatch.lastRound') }} {{ date(overview.last_round_ts) }}</span>
         </div>
+        <p class="freewatch-schedule-hint freewatch-note">{{
+          t(`freewatch.scheduleHints.${collectionState}`, {
+            minutes: freshnessSeconds / 60,
+          })
+        }}</p>
       </div>
       <p v-if="collectionError" class="freewatch-alert" role="status">
         {{ t('freewatch.collectionError') }} {{ collectionError }}
@@ -429,12 +450,16 @@ onBeforeUnmount(() => {
 }
 .freewatch-schedule {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--tr-color-border);
   font-size: 0.75rem;
+}
+.freewatch-summary .freewatch-schedule-hint {
+  margin-top: 0.5rem;
 }
 .freewatch-grid {
   display: grid;

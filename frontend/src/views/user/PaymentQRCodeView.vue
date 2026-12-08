@@ -1,55 +1,103 @@
 <template>
   <AppLayout>
-    <div class="mx-auto flex max-w-md flex-col items-center space-y-6 py-8">
-      <h2 class="text-xl font-semibold text-gray-900 dark:text-white">
-        {{ qrUrl ? scanTitle : t('payment.qr.payInNewWindow') }}
-      </h2>
-      <div v-if="qrUrl" class="rounded-surface bg-white p-6 shadow-lg dark:bg-dark-900">
-        <canvas ref="qrCanvas" class="mx-auto"></canvas>
-      </div>
-      <!-- Scan prompt for QR code -->
-      <p
-        v-if="qrUrl && !expired && scanHint"
-        class="text-center text-sm text-gray-500 dark:text-gray-400"
-      >
-        {{ scanHint }}
-      </p>
-      <div v-if="expired" class="text-center">
-        <p class="text-lg font-medium text-red-500">{{ t('payment.qr.expired') }}</p>
-        <button type="button" class="btn btn-primary mt-4" @click="router.push('/purchase')">
-          {{ t('payment.result.backToRecharge') }}
-        </button>
-      </div>
-      <div v-else class="text-center">
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-          {{ qrUrl ? t('payment.qr.expiresIn') : t('payment.qr.payInNewWindowHint') }}
+    <div class="mx-auto flex max-w-md flex-col items-center space-y-6 py-10">
+      <div class="card w-full p-7 text-center">
+        <p class="type-datum-label mx-auto">
+          {{ qrUrl ? scanTitle : t('payment.qr.payInNewWindow') }}
         </p>
-        <p class="mt-1 text-2xl font-bold tabular-nums text-gray-900 dark:text-white">
-          {{ countdownDisplay }}
+
+        <!-- Architectural corner viewfinders frame the scannable QR canvas cleanly on white ink stock. -->
+        <div
+          v-if="qrUrl"
+          class="relative mx-auto mt-6 inline-block rounded-surface border border-black/[0.08] bg-white p-5 dark:border-white/[0.12]"
+        >
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute -left-1.5 -top-1.5 h-3.5 w-3.5 border-l-2 border-t-2 border-primary-600/70 dark:border-primary-400/70"
+          />
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute -right-1.5 -top-1.5 h-3.5 w-3.5 border-r-2 border-t-2 border-primary-600/70 dark:border-primary-400/70"
+          />
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute -bottom-1.5 -left-1.5 h-3.5 w-3.5 border-b-2 border-l-2 border-primary-600/70 dark:border-primary-400/70"
+          />
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 border-b-2 border-r-2 border-primary-600/70 dark:border-primary-400/70"
+          />
+          <canvas ref="qrCanvas" class="mx-auto block"></canvas>
+        </div>
+
+        <!-- Scan prompt for QR code -->
+        <p
+          v-if="qrUrl && !expired && scanHint"
+          class="mt-5 text-center text-sm text-gray-600 dark:text-dark-300"
+        >
+          {{ scanHint }}
         </p>
-        <p class="mt-2 text-sm text-gray-400 dark:text-gray-500">
-          {{ t('payment.qr.waitingPayment') }}
-        </p>
+
+        <div
+          v-if="expired"
+          class="mt-6 border-t border-dashed border-black/[0.10] pt-5 text-center dark:border-white/[0.10]"
+        >
+          <p class="text-base font-medium text-red-600 dark:text-red-400">{{
+            t('payment.qr.expired')
+          }}</p>
+          <button type="button" class="btn btn-primary mt-4" @click="router.push('/purchase')">
+            {{ t('payment.result.backToRecharge') }}
+          </button>
+        </div>
+        <div
+          v-else
+          class="mt-6 border-t border-dashed border-black/[0.10] pt-5 text-center dark:border-white/[0.10]"
+        >
+          <p class="text-label text-gray-500 dark:text-dark-400">
+            {{ qrUrl ? t('payment.qr.expiresIn') : t('payment.qr.payInNewWindowHint') }}
+          </p>
+          <p
+            class="mt-1.5 font-serif text-3xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-white"
+          >
+            {{ countdownDisplay }}
+          </p>
+          <p
+            class="mt-2.5 inline-flex items-center justify-center gap-2 text-label text-gray-500 dark:text-dark-400"
+          >
+            <span
+              aria-hidden="true"
+              class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary-600 dark:bg-primary-400"
+            />
+            <span>{{ t('payment.qr.waitingPayment') }}</span>
+          </p>
+        </div>
+
+        <div class="mt-6 space-y-2.5">
+          <a
+            v-if="payUrl && !qrUrl && !expired"
+            :href="payUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-primary w-full py-0"
+          >
+            {{ t('payment.qr.openPayWindow') }}
+          </a>
+          <!-- Cancel order uses a timed outline fuse with Undo so buyers do not abort checkout by mistake. -->
+          <FuseButton
+            v-if="!expired && orderId"
+            :label="cancelling ? t('common.processing') : t('payment.qr.cancelOrder')"
+            :undo-label="t('common.cancel')"
+            :done-label="t('payment.qr.cancelOrder')"
+            :disabled="cancelling"
+            :undo-window="3000"
+            commit-on="fuseEnd"
+            fuse="outline"
+            size="md"
+            class-name="w-full border border-black/[0.10] dark:border-white/[0.12]"
+            @commit="handleCancel"
+          />
+        </div>
       </div>
-      <a
-        v-if="payUrl && !qrUrl && !expired"
-        :href="payUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="btn btn-primary w-full py-0"
-      >
-        {{ t('payment.qr.openPayWindow') }}
-      </a>
-      <!-- Cancel button -->
-      <button
-        v-if="!expired && orderId"
-        type="button"
-        class="btn btn-secondary w-full"
-        :disabled="cancelling"
-        @click="handleCancel"
-      >
-        {{ cancelling ? t('common.processing') : t('payment.qr.cancelOrder') }}
-      </button>
     </div>
   </AppLayout>
 </template>
@@ -59,6 +107,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import FuseButton from '@/components/common/FuseButton.vue'
 import { usePaymentStore } from '@/stores/payment'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'

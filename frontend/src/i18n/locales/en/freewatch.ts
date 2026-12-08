@@ -1,7 +1,8 @@
 // freewatch.ts supplies English labels for timed Free-group observations and
 // their collection status. Daily availability uses the plugin's complete counters,
 // while recent probe labels explain the response's shorter history and distinguish
-// expired observations from currently successful or failed requests.
+// expired observations from currently successful or failed requests. Collection
+// labels separate an active round from scheduled waiting and discovery failures.
 
 export default {
   title: 'Free group watch',
@@ -15,9 +16,19 @@ export default {
   models: 'Models watched',
   chat: 'Chat model',
   image: 'Image model',
-  enabled: 'Scheduled monitoring on, every {minutes} minutes',
+  enabled: 'Probe interval: every {minutes} minutes',
   disabled: 'Scheduled monitoring off',
-  running: 'Probing now. Results update automatically.',
+  running: 'Probing now',
+  waitingRound: 'Waiting for the next round',
+  collectionFailed: 'Collection issue',
+  scheduleHints: {
+    running: 'The collector is running. Results update automatically when the round completes.',
+    waitingRound:
+      'Waiting for the server schedule. This page refreshes every minute; collection continues after you leave.',
+    collectionFailed:
+      'Model discovery failed or no new round has started for over {minutes} minutes. Check the collector.',
+    disabled: 'Scheduled collection is off. Saved probe results remain visible.',
+  },
   lastRound: 'Last successful model discovery:',
   collectionError: 'Collection error:',
   freshnessHint:

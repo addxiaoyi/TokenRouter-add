@@ -6,13 +6,13 @@
         <div
           class="flex flex-wrap items-end justify-between gap-4 border-b border-black/[0.08] pb-4 dark:border-white/[0.08]"
         >
-          <div class="flex items-baseline gap-2.5">
+          <div class="flex items-baseline gap-2">
             <span
-              class="font-serif text-3xl font-light leading-none tracking-[-0.03em] tabular-nums text-[color:var(--tr-color-text)]"
+              class="font-serif text-2xl font-normal leading-none tabular-nums text-[color:var(--tr-color-text)]"
             >
               {{ pagination.total }}
             </span>
-            <span class="text-[13px] text-gray-500 dark:text-dark-400">
+            <span class="text-xs text-gray-500 dark:text-dark-400">
               {{ t('common.total') }}
             </span>
           </div>

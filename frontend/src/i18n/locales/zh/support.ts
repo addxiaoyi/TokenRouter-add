@@ -11,6 +11,7 @@ export default {
   message: '问题描述',
   subjectPlaceholder: '简要说明遇到的问题',
   messagePlaceholder: '描述发生了什么、发生时间和复现步骤。请勿填写密码或完整 API 密钥。',
+  createHint: '如有请求 ID，请一并提供。工单仅支持文字，不支持附件。',
   submit: '提交工单',
   submitting: '提交中…',
   saved: '工单已提交',

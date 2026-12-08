@@ -348,6 +348,13 @@
                       : 'badge-danger',
                 ]"
               >
+                <StatusMark
+                  :status="value === 'active' ? 'done' : 'failed'"
+                  :size="12"
+                  color="currentColor"
+                  done-color="currentColor"
+                  error-color="currentColor"
+                />
                 {{ t('admin.providers.status.' + value) }}
               </span>
             </template>
@@ -884,6 +891,7 @@ import DataTable from '@/components/common/table/DataTable.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import StatusMark from '@/components/common/StatusMark.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ImportDataModal from '@/components/admin/proxy/ImportDataModal.vue'
 import Select from '@/components/common/Select.vue'

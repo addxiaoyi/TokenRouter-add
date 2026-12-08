@@ -44,7 +44,7 @@
         <nav
           v-if="consoleMode"
           aria-label="Breadcrumb"
-          class="flex min-w-0 items-center gap-2 text-[13px] tracking-[0.01em]"
+          class="flex min-w-0 items-center gap-2 text-label tracking-[0.01em]"
         >
           <span class="hidden text-gray-500 sm:inline dark:text-dark-400">
             {{ consoleSectionLabel }}

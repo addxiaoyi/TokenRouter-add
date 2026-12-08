@@ -745,7 +745,7 @@ onMounted(() => {
   }
 
   .settings-tab {
-    @apply min-w-0 flex-1 basis-0 overflow-hidden px-2 text-[13px];
+    @apply min-w-0 flex-1 basis-0 overflow-hidden px-2 text-label;
   }
 
   .settings-tab-icon {

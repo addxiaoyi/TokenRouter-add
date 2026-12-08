@@ -4,7 +4,7 @@
     <div class="flex items-center justify-between gap-3">
       <label
         for="payment-custom-amount"
-        class="inline-flex items-center gap-2.5 text-[13px] font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
+        class="inline-flex items-center gap-2.5 text-label font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
       >
         <span aria-hidden="true" class="h-[1.5px] w-3.5 bg-primary-600 dark:bg-primary-400" />
         <span>{{ label || t('payment.customAmount') }}</span>

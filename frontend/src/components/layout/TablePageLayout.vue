@@ -130,7 +130,7 @@ onUnmounted(() => {
    * Sentence-case table headings keep column metadata calm and immediately scannable
    * over the open ledger without wide-tracked all-caps noise.
    */
-  @apply border-b border-black/[0.08] px-4 py-3 text-left font-sans text-[13px] font-medium tracking-[0.01em] text-gray-600 dark:border-white/[0.08] dark:text-dark-300;
+  @apply border-b border-black/[0.08] px-4 py-3 text-left font-sans text-label font-medium tracking-[0.01em] text-gray-600 dark:border-white/[0.08] dark:text-dark-300;
 }
 
 .table-scroll-container :deep(td) {

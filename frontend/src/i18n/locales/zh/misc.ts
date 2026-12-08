@@ -51,6 +51,8 @@ export default {
     catalogModel: '模型',
     catalogStartingPrice: '参考起价',
     catalogPrice: '参考价格',
+    performanceDetails: '性能详情',
+    detailsAndPerformance: '模型与性能详情',
     catalogUnit: { image: '/ 张', video: '/ 秒', per_request: '/ 次' },
     exclusive: '专属',
     title: '模型广场',

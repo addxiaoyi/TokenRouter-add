@@ -26,7 +26,8 @@ const auth = useAuthStore()
 const hours = ref(24)
 const search = ref('')
 const status = ref('all')
-const sort = ref('requests')
+// The initial sort setting surfaces incidents before mixed, healthy, and unsampled groups.
+const sort = ref('status')
 const cacheHelp = ref(false)
 const snapshot = ref<MonitoringSnapshot | null>(null)
 const loading = ref(false)
@@ -38,10 +39,24 @@ const windows = computed(() =>
   [1, 24, 168].map((value) => ({ value, label: t(`monitoring.hours${value}`) })),
 )
 const states: MonitoringStatus[] = ['healthy', 'degraded', 'incident', 'idle']
+// severityOrder ranks observed failure, mixed, healthy, and unsampled group states for monitoring lists.
+const severityOrder: Record<MonitoringStatus, number> = {
+  incident: 0,
+  degraded: 1,
+  healthy: 2,
+  idle: 3,
+}
+// statusOptions supplies each status plus a combined choice for groups with degraded or failed traffic.
 const statusOptions = computed(() => [
   { value: 'all', label: t('monitoring.all') },
+  { value: 'issues', label: t('monitoring.issuesOnly') },
   ...states.map((value) => ({ value, label: t(`monitoring.${value}`) })),
 ])
+// groups turns the authorized snapshot into the page's visible result list. Text filtering uses group
+// names and descriptions, while the status control can include one state or combine degraded and
+// incident traffic. Status sorting orders incidents before degraded traffic, then healthy and
+// unsampled groups; metric sorting leaves missing values last. This keeps high-risk groups visible
+// first without changing the snapshot counts or selected time range.
 const groups = computed(() =>
   (snapshot.value?.groups ?? [])
     .filter(
@@ -49,9 +64,19 @@ const groups = computed(() =>
         `${group.name} ${group.description ?? ''}`
           .toLocaleLowerCase()
           .includes(search.value.toLocaleLowerCase()) &&
-        (status.value === 'all' || monitoringStatus(group) === status.value),
+        (status.value === 'all' ||
+          (status.value === 'issues'
+            ? ['degraded', 'incident'].includes(monitoringStatus(group))
+            : monitoringStatus(group) === status.value)),
     )
     .sort((left, right) => {
+      if (sort.value === 'status') {
+        // Severity-first ordering surfaces failed and mixed groups before healthy traffic.
+        return (
+          severityOrder[monitoringStatus(left)] - severityOrder[monitoringStatus(right)] ||
+          left.id - right.id
+        )
+      }
       // metric chooses one comparable observation; unavailable values remain last
       // so a group without traffic never outranks a measured zero latency or rate.
       const metric = (group: typeof left) =>
@@ -92,8 +117,9 @@ const counts = computed(() =>
     ]),
   ),
 )
+// sortOptions exposes severity-first ordering alongside the comparable monitoring metrics.
 const sortOptions = computed(() =>
-  ['requests', 'availability', 'latency', 'cache'].map((value) => ({
+  ['status', 'requests', 'availability', 'latency', 'cache'].map((value) => ({
     value,
     label: t('monitoring.sort.' + value),
   })),

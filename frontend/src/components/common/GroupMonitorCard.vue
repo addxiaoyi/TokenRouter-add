@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitoringGroup } from '@/api/monitoring'
+import StatusMark, { type StatusMarkState } from '@/components/common/StatusMark.vue'
 import { formatCompactNumber } from '@/utils/format'
 import { monitoringBuckets, monitoringRateStatus, monitoringStatus } from '@/utils/monitoring'
 
@@ -75,6 +76,14 @@ const windowHours = computed(() =>
 )
 const status = computed(() => (props.stats ? monitoringStatus(props.stats) : 'idle'))
 
+// markStatus maps group monitoring health onto the morphing StatusMark lifecycle glyph.
+const markStatus = computed<StatusMarkState>(() => {
+  if (status.value === 'healthy') return 'done'
+  if (status.value === 'degraded') return 'running'
+  if (status.value === 'incident') return 'failed'
+  return 'pending'
+})
+
 // percent formats observed fractional cache rates without inventing missing samples.
 // Missing or invalid values return an explicit no-sample label. Measured zero
 // remains zero percent so users can distinguish cache misses from absent input.
@@ -107,10 +116,14 @@ function bucketTitle(time: number, rate: number | null): string {
       <span v-if="multiplier != null" class="shrink-0 text-xs text-gray-500 dark:text-dark-300"
         >×{{ multiplier }}</span
       >
-      <span v-if="!compact" class="group-monitor-status" :data-status="status"
-        ><span class="group-monitor-dot" aria-hidden="true"></span
-        >{{ t(`monitoring.${status}`) }}</span
-      >
+      <span v-if="!compact" class="group-monitor-status" :data-status="status">
+        <StatusMark
+          :status="markStatus"
+          :label="t(`monitoring.${status}`)"
+          :size="14"
+          :font-size="12"
+        />
+      </span>
     </div>
     <p v-if="description && !compact" class="group-monitor-description" :title="description">{{
       description

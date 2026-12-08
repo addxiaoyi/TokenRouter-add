@@ -756,25 +756,16 @@
 
   .btn-primary,
   .theme-tour-popover .driver-popover-next-btn {
-    /*
-     * Primary actions use the active palette's brand ink (Near Black in light mode, Warm
-     * Ivory in dark mode) with a top specular edge; brand tokens follow pearl and indigo.
-     */
     @apply bg-[var(--tr-color-brand)] text-[color:var(--tr-color-brand-contrast)];
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.16),
-      0 6px 18px -8px rgb(20 20 19 / 0.42);
-    @apply hover:-translate-y-px hover:bg-[var(--tr-color-brand-hover)];
-    @apply dark:shadow-none;
+    @apply hover:bg-[var(--tr-color-brand-hover)];
   }
 
   .btn-secondary,
   .theme-tour-popover .driver-popover-prev-btn {
-    /* Secondary controls rest as quiet translucent washi paper without heavy borders. */
-    @apply bg-white/45 backdrop-blur-md dark:bg-white/[0.04];
+    @apply bg-white/90 dark:bg-white/[0.06];
     @apply text-[color:var(--tr-color-text-secondary)];
-    @apply border border-black/[0.09] dark:border-white/[0.1];
-    @apply hover:border-black/[0.18] hover:bg-white/80 hover:text-[color:var(--tr-color-text)] dark:hover:border-white/[0.2] dark:hover:bg-white/[0.08] dark:hover:text-white;
+    @apply border border-black/[0.11] dark:border-white/[0.12];
+    @apply hover:border-black/[0.22] hover:bg-white hover:text-[color:var(--tr-color-text)] dark:hover:border-white/[0.22] dark:hover:bg-white/[0.1] dark:hover:text-white;
     @apply focus-visible:border-primary-500/45 focus-visible:ring-2 focus-visible:ring-primary-500/15 dark:focus-visible:border-white/25 dark:focus-visible:ring-white/10;
   }
 
@@ -873,17 +864,13 @@
    */
   .input {
     @apply w-full rounded-control px-3.5 py-2 text-sm;
-    /*
-     * Single-line inputs share the button minimum height while textarea row sizing
-     * can still expand the control vertically.
-     */
     @apply min-h-9;
-    @apply bg-white/60 backdrop-blur-md dark:bg-white/[0.045];
-    @apply border border-black/[0.1] dark:border-white/[0.11];
+    @apply bg-white dark:bg-dark-900/90;
+    @apply border border-black/[0.12] dark:border-white/[0.12];
     @apply text-[color:var(--tr-color-text)];
     @apply placeholder:text-[#87867f] dark:placeholder:text-[#8a8f98];
-    @apply transition-[color,background-color,border-color,box-shadow] duration-fast;
-    @apply focus:border-primary-500/50 focus:bg-white/95 focus:outline-none focus:ring-2 focus:ring-primary-500/15 dark:focus:border-white/25 dark:focus:bg-white/[0.08] dark:focus:ring-white/10;
+    @apply transition-[border-color,background-color] duration-fast;
+    @apply focus:border-primary-500/55 focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500/15 dark:focus:border-white/25 dark:focus:bg-dark-900 dark:focus:ring-white/10;
     @apply disabled:cursor-not-allowed disabled:bg-[#f0eee6]/75 dark:disabled:bg-dark-900;
   }
 
@@ -1006,56 +993,25 @@
     font-family: var(--font-app);
   }
 
-  /*
-   * Kenya Hara gallery minimalism: surfaces shed four-sided rectangular box walls and
-   * drop shadows, leaving an airy feathered washi mist anchored by a single whisper-thin
-   * top ink thread that dissolves organically into the sunlit parchment canvas below.
-   */
-  .glass-card {
-    @apply rounded-surface;
-    border-top: 1px solid rgb(20 20 19 / 0.11);
-    background: linear-gradient(
-      180deg,
-      rgb(255 255 255 / 0.42) 0%,
-      rgb(255 255 255 / 0.14) 55%,
-      transparent 100%
-    );
-    backdrop-filter: blur(10px) saturate(135%);
-    -webkit-backdrop-filter: blur(10px) saturate(135%);
-    @apply transition-[border-color,background-color,transform] duration-fast ease-standard;
-  }
-
+  /* Flat paper surfaces with a crisp 1px border; no gradient fills or heavy drop shadows. */
+  .glass-card,
   .card {
     @apply rounded-surface;
-    contain: layout style;
-    border-top: 1px solid rgb(20 20 19 / 0.11);
-    background: linear-gradient(
-      180deg,
-      rgb(255 255 255 / 0.42) 0%,
-      rgb(255 255 255 / 0.14) 55%,
-      transparent 100%
-    );
-    backdrop-filter: blur(10px) saturate(135%);
-    -webkit-backdrop-filter: blur(10px) saturate(135%);
-    @apply transition-[border-color,background-color] duration-fast ease-standard;
+    contain: layout paint style;
+    border: 1px solid rgb(20 20 19 / 0.1);
+    background-color: var(--tr-color-surface);
+    @apply transition-[border-color] duration-fast ease-standard;
   }
 
   .card-hover {
-    @apply relative transition-[transform,border-color,background-color] duration-normal hover:-translate-y-0.5;
-    transition-timing-function: var(--motion-spring);
+    @apply relative transition-[border-color] duration-fast ease-standard;
     /* Pointer coordinates written by utils/pointerSheen.ts; defaults center the light. */
     --sheen-x: 50%;
     --sheen-y: 0%;
   }
 
   .card-hover:hover {
-    border-top-color: rgb(var(--color-primary-500) / 0.58);
-    background: linear-gradient(
-      180deg,
-      rgb(255 255 255 / 0.62) 0%,
-      rgb(255 255 255 / 0.22) 60%,
-      transparent 100%
-    );
+    border-color: rgb(20 20 19 / 0.24);
   }
 
   /*
@@ -1085,34 +1041,27 @@
 
   .card-glass {
     @apply rounded-surface;
-    border-top: 1px solid rgb(20 20 19 / 0.11);
-    background: linear-gradient(
-      180deg,
-      rgb(255 255 255 / 0.42) 0%,
-      rgb(255 255 255 / 0.14) 55%,
-      transparent 100%
-    );
-    backdrop-filter: blur(10px) saturate(135%);
-    -webkit-backdrop-filter: blur(10px) saturate(135%);
+    contain: layout paint style;
+    border: 1px solid rgb(20 20 19 / 0.085);
+    border-top-color: rgb(20 20 19 / 0.14);
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.92) 0%, rgb(255 255 255 / 0.82) 100%);
   }
 
   /*
    * Floating washi folio sheet used for overlapping right-rail curatorial modules.
-   * Deliberately omits heavy box borders in favor of a soft translucent paper wash and
-   * delicate vertical edge thread that lifts gently on hover.
+   * Uses a crisp translucent paper tint without backdrop-filter so sticky rails scroll smoothly.
    */
   .washi-folio {
     @apply rounded-surface;
+    contain: layout paint style;
     border-left: 1px solid rgb(20 20 19 / 0.1);
     background: linear-gradient(
       165deg,
-      rgb(255 255 255 / 0.48) 0%,
-      rgb(255 255 255 / 0.18) 65%,
-      rgb(255 255 255 / 0.06) 100%
+      rgb(255 255 255 / 0.88) 0%,
+      rgb(255 255 255 / 0.72) 65%,
+      rgb(255 255 255 / 0.56) 100%
     );
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    @apply transition-[background-color,border-color,transform] duration-normal ease-standard;
+    @apply transition-[border-color,transform] duration-fast ease-standard;
   }
 
   .dark .washi-folio {
@@ -2170,6 +2119,52 @@
     letter-spacing: -0.012em;
   }
 
+  /*
+   * Shared datum label pairs the 13px label token with a subtle 14px vermilion rule
+   * so section captions across commerce, settings, and studio rooms stay consistent.
+   */
+  .type-datum-label {
+    @apply inline-flex items-center gap-2.5 font-medium text-gray-700 dark:text-dark-200;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    letter-spacing: 0.03em;
+  }
+
+  .type-datum-label::before {
+    content: '';
+    display: inline-block;
+    width: 0.875rem;
+    height: 1.5px;
+    flex-shrink: 0;
+    background: rgb(var(--color-primary-600));
+  }
+
+  .dark .type-datum-label::before {
+    background: rgb(var(--color-primary-400));
+  }
+
+  /* Restrained vermilion hanko seal entrance used on payment and credential confirmation screens. */
+  @keyframes hanko-seal-settle {
+    from {
+      opacity: 0;
+      transform: scale(1.12) rotate(-4deg);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) rotate(0deg);
+    }
+  }
+
+  .hanko-seal {
+    animation: hanko-seal-settle var(--motion-layout) var(--motion-ease) both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hanko-seal {
+      animation: none;
+    }
+  }
+
   .page-horizon {
     height: 1px;
     width: 100%;
@@ -2450,30 +2445,29 @@
       var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow) !important;
   }
 
+  /* Solid dark contrast block for primary metrics or dark callouts. */
+  .editorial-hero-band {
+    @apply relative overflow-hidden rounded-control text-[#faf9f5];
+    background-color: #161614;
+    border: 1px solid rgb(255 255 255 / 0.1);
+  }
+
+  .dark .editorial-hero-band {
+    background-color: #1c1c1a;
+    border-color: rgb(255 255 255 / 0.12);
+  }
+
   .dark .card,
   .dark .glass-card,
   .dark .card-glass {
-    border: none !important;
-    border-top: 1px solid rgb(255 255 255 / 0.13) !important;
-    background: linear-gradient(
-      180deg,
-      rgb(255 255 255 / 0.05) 0%,
-      rgb(255 255 255 / 0.015) 55%,
-      transparent 100%
-    ) !important;
-    backdrop-filter: blur(12px) saturate(135%);
-    -webkit-backdrop-filter: blur(12px) saturate(135%);
+    border: 1px solid rgb(255 255 255 / 0.1) !important;
+    background: var(--tr-color-surface) !important;
     box-shadow: none !important;
   }
 
   .dark .card-hover:hover {
-    border-top-color: rgb(var(--color-primary-400) / 0.58) !important;
-    background: linear-gradient(
-      180deg,
-      rgb(255 255 255 / 0.085) 0%,
-      rgb(255 255 255 / 0.025) 60%,
-      transparent 100%
-    ) !important;
+    border-color: rgb(255 255 255 / 0.22) !important;
+    background: var(--tr-color-surface) !important;
     box-shadow: none !important;
   }
 

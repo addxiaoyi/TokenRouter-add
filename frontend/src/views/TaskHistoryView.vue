@@ -10,6 +10,7 @@ import {
 } from '@/api/taskHistory'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Select from '@/components/common/Select.vue'
+import StatusMark, { type StatusMarkState } from '@/components/common/StatusMark.vue'
 import Icon from '@/components/icons/Icon.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { useAuthStore } from '@/stores'
@@ -125,6 +126,23 @@ function previousPage() {
   void load({ ...query.value, cursors: query.value.cursors.slice(0, -1) })
 }
 
+// toStatusMark maps persisted task lifecycle stages to StatusMark glyph states.
+function toStatusMark(value: TaskStatus): StatusMarkState {
+  switch (value) {
+    case 'completed':
+      return 'done'
+    case 'failed':
+      return 'failed'
+    case 'cancelled':
+    case 'output_deleted':
+      return 'cancelled'
+    case 'running':
+      return 'running'
+    default:
+      return 'pending'
+  }
+}
+
 // statusTone adds a color cue while the text remains the status identifier.
 function statusTone(value: TaskStatus): string {
   switch (value) {
@@ -220,9 +238,13 @@ onBeforeUnmount(() => request?.abort())
                 item.id
               }}</p>
             </div>
-            <span :class="['text-sm font-medium', statusTone(item.status)]">
-              {{ t(`taskHistory.statuses.${item.status}`) }}
-            </span>
+            <StatusMark
+              :status="toStatusMark(item.status)"
+              :label="t(`taskHistory.statuses.${item.status}`)"
+              :size="18"
+              :font-size="13"
+              :class-name="['font-medium', statusTone(item.status)].join(' ')"
+            />
           </div>
           <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <div>

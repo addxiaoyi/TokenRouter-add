@@ -612,6 +612,9 @@ onBeforeUnmount(() => {
             required
             :placeholder="t('support.messagePlaceholder')"
           ></textarea>
+          <p class="mt-2 text-xs leading-5 text-gray-500 dark:text-dark-400">
+            {{ t('support.createHint') }}
+          </p>
         </div>
         <div class="flex justify-end gap-3"
           ><button class="btn btn-secondary" type="button" :disabled="busy" @click="closeCreate">{{
