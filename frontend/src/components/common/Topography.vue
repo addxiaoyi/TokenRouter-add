@@ -21,7 +21,9 @@ import { observeReducedMotion, observeVisualActivity } from '@/utils/visualActiv
 // Offscreen and background instances retain their buffers while scheduled work
 // is cancelled, and returning resets timing before simulation resumes. Live
 // reduced-motion preferences suppress travel, camera motion, and pointer effects
-// while preserving the resting contour image. Unmount disconnects observers and
+// while preserving the resting contour image. Firefox takes the same resting
+// path because its backdrop repaint cost makes an animated field impractical
+// behind the console's glass surfaces. Unmount disconnects observers and
 // listeners before freeing buffers; context release waits for a detached canvas
 // so route teardown does not disturb a still-connected visual surface.
 
@@ -80,6 +82,16 @@ const SCULPT_SIZE = 256
 const SCULPT_SPAN = 48
 const MAX_CELLS = 200000
 const SUN = [-0.81, 0.58, -0.02]
+
+// FIREFOX_ENGINE records whether the current engine is Firefox, detected with
+// the same supports query the stylesheet uses for its Firefox-only rules.
+// That engine repaints backdrop-filter surfaces on every frame, so the
+// renderer treats it like a reduced-motion preference and settles on one
+// resting frame instead of running the ambient animation loop.
+const FIREFOX_ENGINE =
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('-moz-appearance', 'none')
 
 interface Program {
   program: WebGLProgram
@@ -1092,7 +1104,11 @@ const start = (): (() => void) | undefined => {
   }
 
   let mediaReduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-  const isReduced = (s: TopographySettings) => mediaReduce && !s.ignoreReducedMotion
+  // isReduced reports whether this instance renders resting frames only. The
+  // system reduced-motion preference and the Firefox engine check both select
+  // that path; a caller-set ignore flag opts back into ambient motion.
+  const isReduced = (s: TopographySettings) =>
+    (mediaReduce || FIREFOX_ENGINE) && !s.ignoreReducedMotion
   const matrix = new Float32Array(16)
   const pulseData = new Float32Array(MAX_PULSES * 4)
   const glitchData = new Float32Array(12)

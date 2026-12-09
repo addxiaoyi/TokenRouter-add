@@ -2620,3 +2620,84 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/*
+ * Firefox repaints the sampled backdrop on every animation frame and scroll
+ * step, so live backdrop blur behind the animated console background makes
+ * scrolling and interaction stutter while other engines composite the same
+ * surfaces cheaply. This Firefox-only block mirrors the
+ * reduced-transparency fallbacks: shared glass surfaces drop the live blur
+ * and use the opaque surface color each palette already defines, keeping
+ * colors and layout unchanged while repainting becomes a plain fill.
+ * Engines that do not match the supports query keep the translucent glass
+ * treatment and never see these rules.
+ */
+@supports (-moz-appearance: none) {
+  .glass,
+  .glass-card,
+  .card,
+  .card-glass,
+  .table-container,
+  .table-ledger,
+  .site-header,
+  .sidebar,
+  .sidebar::before,
+  .site-header-console::before,
+  .dropdown,
+  .bento-hero-card,
+  .canvas-island,
+  .action-menu,
+  .modal-overlay,
+  .modal-content,
+  .backdrop-blur,
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .backdrop-blur-xl,
+  .backdrop-blur-2xl {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .glass,
+  .glass-card,
+  .card,
+  .card-glass,
+  .table-container,
+  .table-ledger,
+  .dropdown,
+  .canvas-island {
+    background: var(--tr-color-surface) !important;
+  }
+
+  .site-header {
+    background-color: color-mix(in srgb, var(--page-bg) 97%, transparent);
+  }
+
+  .bento-hero-card {
+    background: linear-gradient(150deg, rgb(20 20 19 / 0.96) 0%, rgb(20 20 19 / 0.96) 100%);
+  }
+
+  .dark .bento-hero-card {
+    background: linear-gradient(150deg, rgb(40 40 38 / 0.96) 0%, rgb(28 28 26 / 0.96) 100%);
+  }
+
+  .action-menu {
+    background-color: var(--tr-color-surface);
+  }
+
+  .modal-content {
+    background-color: var(--tr-color-surface);
+  }
+
+  /*
+   * Hover lift repaints the whole card surface on entry and exit. Firefox
+   * keeps the hover border and fill feedback but skips the translation, for
+   * both the shared card-hover recipe and the utility form used by
+   * marketplace and home cards.
+   */
+  .card-hover:hover,
+  .hover\:-translate-y-0\.5:hover {
+    transform: none;
+  }
+}
