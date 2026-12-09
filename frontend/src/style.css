@@ -2622,41 +2622,19 @@
 }
 
 /*
- * Firefox repaints the sampled backdrop on every animation frame and scroll
- * step, so live backdrop blur behind the animated console background makes
- * scrolling and interaction stutter while other engines composite the same
- * surfaces cheaply. This Firefox-only block mirrors the
- * reduced-transparency fallbacks: shared glass surfaces drop the live blur
- * and use the opaque surface color each palette already defines, keeping
- * colors and layout unchanged while repainting becomes a plain fill.
- * Engines that do not match the supports query keep the translucent glass
- * treatment and never see these rules.
+ * Firefox uses static artwork and unsampled surfaces to reduce decorative
+ * rendering work. The override also covers scoped component rules, responsive
+ * blur utilities, and navigation pseudo-elements; listing only utility classes
+ * would leave those backdrop sampling paths active. Surface fills retain their
+ * theme tokens, while other engines keep the existing glass treatment.
  */
 @supports (-moz-appearance: none) {
-  .glass,
-  .glass-card,
-  .card,
-  .card-glass,
-  .table-container,
-  .table-ledger,
-  .site-header,
-  .sidebar,
-  .sidebar::before,
-  .site-header-console::before,
-  .dropdown,
-  .bento-hero-card,
-  .canvas-island,
-  .action-menu,
-  .modal-overlay,
-  .modal-content,
-  .backdrop-blur,
-  .backdrop-blur-sm,
-  .backdrop-blur-md,
-  .backdrop-blur-lg,
-  .backdrop-blur-xl,
-  .backdrop-blur-2xl {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  *,
+  ::before,
+  ::after {
+    /* Keep the standard property last so production CSS processing preserves the declaration Firefox actually reads. */
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
 
   .glass,
@@ -2666,12 +2644,29 @@
   .table-container,
   .table-ledger,
   .dropdown,
-  .canvas-island {
+  .canvas-island,
+  .tabs,
+  .segmented {
     background: var(--tr-color-surface) !important;
   }
 
   .site-header {
-    background-color: color-mix(in srgb, var(--page-bg) 97%, transparent);
+    background-color: var(--page-bg);
+  }
+
+  /* Hero headers retain contrast over their dark artwork until scrolling begins. */
+  .site-header-hero:not(.site-header-scrolled) {
+    background-color: transparent;
+  }
+
+  .sidebar {
+    background-color: var(--tr-color-surface);
+  }
+
+  /* Opaque navigation needs no extended, masked mist layer behind its controls. */
+  .sidebar::before,
+  .site-header-console::before {
+    display: none;
   }
 
   .bento-hero-card {

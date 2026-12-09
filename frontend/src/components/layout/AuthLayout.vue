@@ -160,10 +160,9 @@ import { computed, defineAsyncComponent, onMounted } from 'vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
 import LazyVisual from '@/components/common/LazyVisual.vue'
+import StaticTopography from '@/components/common/StaticTopography.vue'
+import { FIREFOX_ENGINE } from '@/utils/visualActivity'
 import heroDitherArt from '@/assets/hero-dither-art.jpg'
-
-// Topography loads asynchronously so authentication forms paint immediately.
-const Topography = defineAsyncComponent(() => import('@/components/common/Topography.vue'))
 import { useTheme } from '@/composables/useTheme'
 import { useScrollAtmosphere } from '@/composables/useScrollAtmosphere'
 import { useAppStore } from '@/stores'
@@ -174,6 +173,12 @@ import { sanitizeUrl } from '@/utils/url'
 // logo. The localized heading keeps authentication copy concise, the supporting line
 // honors the admin site_subtitle override, and mounting
 // requests current branding so custom settings replace defaults when available.
+
+// Topography selects lightweight Firefox artwork before the async loader runs.
+// Other engines retain the existing deferred WebGL renderer and its interaction settings.
+const Topography = FIREFOX_ENGINE
+  ? StaticTopography
+  : defineAsyncComponent(() => import('@/components/common/Topography.vue'))
 
 // t supplies authentication layout translations using the installed application locale;
 // form content and footer links arrive through the component slots.

@@ -9,7 +9,7 @@
     </a>
 
     <!--
-      Non-home architectural topography backdrop with slow ambient motion. The
+      Non-home architectural topography backdrop, static on Firefox. The
       console-backdrop mask keeps the terrain to the lower viewport edge so headings,
       amounts, and tables read on a clean surface.
     -->
@@ -107,9 +107,8 @@ import { useOnboardingStore } from '@/stores/onboarding'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
 import LazyVisual from '@/components/common/LazyVisual.vue'
-
-// Topography loads asynchronously so console chrome paints immediately without waiting for WebGL shaders.
-const Topography = defineAsyncComponent(() => import('@/components/common/Topography.vue'))
+import StaticTopography from '@/components/common/StaticTopography.vue'
+import { FIREFOX_ENGINE } from '@/utils/visualActivity'
 
 // AppLayout.vue allocates space for the global header, optional sidebar, page heading,
 // and slotted content. Its viewport modes choose whether the shell follows document
@@ -123,6 +122,12 @@ const Topography = defineAsyncComponent(() => import('@/components/common/Topogr
 // while document locking runs at mount and cleanup runs at unmount.
 
 // @project-doc docs/architecture/frontend_ui_conventions.md#layout_spacing
+
+// Topography selects lightweight Firefox artwork before the async loader runs.
+// Other engines retain the existing deferred WebGL renderer and its interaction settings.
+const Topography = FIREFOX_ENGINE
+  ? StaticTopography
+  : defineAsyncComponent(() => import('@/components/common/Topography.vue'))
 
 // Props selects viewport sizing and the shared page heading visibility.
 interface Props {

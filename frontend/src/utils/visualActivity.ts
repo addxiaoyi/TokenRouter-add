@@ -8,6 +8,13 @@
 // notifications. Reduced-motion observation stays separate because a visible
 // renderer still needs one static frame when the preference changes.
 
+// FIREFOX_ENGINE selects static layout artwork before decorative WebGL modules
+// are imported, using the same engine feature query as the stylesheet overrides.
+export const FIREFOX_ENGINE =
+  typeof CSS !== 'undefined' &&
+  typeof CSS.supports === 'function' &&
+  CSS.supports('-moz-appearance', 'none')
+
 // observeVisualActivity publishes whether an element can perform visible work.
 // Callers cancel pending frames on false and release the returned observer cleanup
 // when their renderer is destroyed. The first publication is false while a
