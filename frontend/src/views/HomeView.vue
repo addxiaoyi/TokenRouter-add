@@ -931,7 +931,14 @@
                 {{ line }}
               </p>
             </div>
-            <div ref="homeFooterCredits" class="home-footer-credits flex shrink-0 items-center" />
+            <div ref="homeFooterCredits" class="home-footer-credits flex shrink-0 items-center">
+              <a href="https://lmspeed.net/provider/helstera" target="_blank" rel="noopener">
+                <img
+                  src="https://lmspeed.net/api/provider/claim-badge/2250?claim=2250-C0OGhsg0szRmwiQAkduJz0X0axLPbxmc"
+                  alt="Featured on LMSpeed.net"
+                />
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -1280,7 +1287,7 @@ const homeFooterCredits = ref<HTMLElement | null>(null) // Bottom-row badge dest
 let homeLmspeedBadge: HTMLAnchorElement | null = null // Original third-party credit element.
 let homeLmspeedBadgeObserver: MutationObserver | null = null // Late badge insertion observer.
 // LMSPEED_BADGE_SELECTOR locates only the provider credit whose position is controlled here.
-const LMSPEED_BADGE_SELECTOR = 'a[href^="https://lmspeed.net/provider/helstera"]'
+const LMSPEED_BADGE_SELECTOR = 'body > a[href^="https://lmspeed.net/provider/helstera"]'
 // Statistic values, started keys, and active frame handles coordinate one initial
 // count-up per key; teardown cancels frames still present in the handle map.
 const homeAnimatedStats = ref<Record<HomeStatsKey, number>>({

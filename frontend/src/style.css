@@ -2399,10 +2399,27 @@
     backdrop-filter: none;
   }
 
-  /* Keep the injected provider credit hidden in both its parked and footer locations. */
-  body > a[href^='https://lmspeed.net/provider/helstera'],
-  .home-footer-credits > a[href^='https://lmspeed.net/provider/helstera'] {
+  /* Keep the parked provider credit hidden outside the homepage; in the footer
+     it stays small and muted until hovered or focused. */
+  body > a[href^='https://lmspeed.net/provider/helstera'] {
     display: none !important;
+  }
+
+  .home-footer-credits > a[href^='https://lmspeed.net/provider/helstera'] {
+    display: inline-flex;
+    opacity: 0.65;
+    transition: opacity 0.2s ease;
+  }
+
+  .home-footer-credits > a[href^='https://lmspeed.net/provider/helstera']:hover,
+  .home-footer-credits > a[href^='https://lmspeed.net/provider/helstera']:focus-visible {
+    opacity: 1;
+  }
+
+  .home-footer-credits > a[href^='https://lmspeed.net/provider/helstera'] img {
+    display: block;
+    height: 20px;
+    width: auto;
   }
 
   .ba-theme-backdrop {
