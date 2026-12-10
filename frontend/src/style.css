@@ -2400,9 +2400,15 @@
   }
 
   /* Keep the parked provider credit hidden outside the homepage; in the footer
-     it stays small and muted until hovered or focused. */
-  body > a[href^='https://lmspeed.net/provider/helstera'] {
+     it stays small and muted until hovered or focused. The static badge in
+     index.html is excluded so crawlers and visitors always see that link. */
+  body > a[href^='https://lmspeed.net/provider/helstera']:not(.lmspeed-static-badge) {
     display: none !important;
+  }
+
+  .lmspeed-static-badge:hover,
+  .lmspeed-static-badge:focus-visible {
+    opacity: 1 !important;
   }
 
   .home-footer-credits > a[href^='https://lmspeed.net/provider/helstera'] {
