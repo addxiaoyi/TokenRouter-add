@@ -74,7 +74,7 @@
       <div
         v-for="(row, index) in sortedData"
         :key="resolveRowKey(row, index)"
-        class="card p-4"
+        class="table-mobile-row card p-4"
         :class="{
           'cursor-pointer': clickableRows,
           'ring-1 ring-primary-500/40 bg-primary-50/40 dark:ring-primary-400/40 dark:bg-primary-900/15':
@@ -142,7 +142,10 @@
     @dragenter="handleTableDragOver"
     @dragleave="handleTableDragLeave"
   >
-    <table class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700">
+    <table
+      class="w-full min-w-max divide-y divide-gray-200 dark:divide-dark-700"
+      :aria-rowcount="shouldVirtualize ? sortedData.length + 1 : undefined"
+    >
       <thead class="table-header bg-gray-50 dark:bg-dark-900">
         <tr>
           <th v-if="selectable" scope="col" class="sticky-header-cell table-selection-cell py-2">
@@ -306,6 +309,7 @@
             :key="resolveRowKey(item.row, item.index)"
             :data-row-id="resolveRowKey(item.row, item.index)"
             :data-index="item.index"
+            :aria-rowindex="shouldVirtualize ? item.index + 2 : undefined"
             :ref="item.measure ? measureElement : undefined"
             class="hover:bg-gray-50 dark:hover:bg-dark-800"
             :class="{
@@ -1442,23 +1446,29 @@ defineExpose({
 }
 
 /*
- * Keep sticky body cells transparent when no horizontal scroll is needed so the living
- * Topography canvas flows uninterrupted; only apply a frosted palette veil when columns
- * actually scroll beneath the pinned edges.
+ * Keep cells transparent until they overlap horizontally scrolling content.
+ * Pinned cells use the page surface instead of sampling every moving row behind them.
  */
 tbody .sticky-col {
   background-color: transparent;
 }
 
 .is-scrollable tbody .sticky-col {
-  background-color: color-mix(in srgb, var(--page-bg) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: var(--page-bg);
 }
 
 /* Sticky cells follow the containing row hover state when pinned over scrolled content. */
 .is-scrollable tbody tr:hover .sticky-col {
-  background-color: color-mix(in srgb, var(--tr-color-surface) 95%, transparent);
+  background-color: var(--tr-color-surface);
+}
+
+/* Mobile cards retain their content for selection and browser text search.
+   Supported engines skip offscreen layout until a card approaches the viewport. */
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 36rem) {
+  .table-mobile-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 36rem;
+  }
 }
 
 /* Thin separators mark the edges of sticky columns. */

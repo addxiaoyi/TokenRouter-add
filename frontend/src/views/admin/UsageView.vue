@@ -284,7 +284,7 @@
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import { vContentReveal } from '@/directives/contentReveal'
 
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
+import { ref, shallowRef, reactive, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'
@@ -355,7 +355,9 @@ const route = useRoute()
 const usageStats = ref<AdminUsageStatsResponse | null>(null)
 // The summary scope identifies the filters that own the displayed numeric totals.
 let usageStatsScope = ''
-const usageLogs = ref<AdminUsageLog[]>([])
+// Query results replace the whole row list; nested billing and diagnostics
+// remain read-only, keeping per-field reactive proxies out of table rendering.
+const usageLogs = shallowRef<AdminUsageLog[]>([])
 // Loading flags distinguish the records table and chart requests so each section can render
 // its own progress while showExportDialog coordinates background CSV export tasks.
 const loading = ref(false)

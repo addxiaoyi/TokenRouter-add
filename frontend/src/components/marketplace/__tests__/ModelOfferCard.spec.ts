@@ -83,7 +83,7 @@ describe('model offer observations', () => {
 
   // A snapshot ending exactly on an hour excludes that new hour's observations.
   // The final status bar represents the preceding bucket and cache zero remains measured.
-  it('anchors hourly status to the exclusive end and retains zero cache hits', () => {
+  it('anchors hourly status to the exclusive end and retains zero cache hits', async () => {
     const stats: MonitoringModelStats = {
       group_id: 1,
       model: 'shared',
@@ -97,6 +97,8 @@ describe('model offer observations', () => {
       trend: [{ time: '2026-11-23T11:00:00Z', success: 1, errors: 0 }],
     }
     const view = mountOffer({ pricing_mode: 'token', price_status: 'priced' }, stats)
+    expect(view.find('.offer-performance').exists()).toBe(false)
+    await view.get('.offer-observation-summary').trigger('click')
     expect(view.findAll('.offer-mini-bars span').at(-1)!.attributes('data-state')).toBe('healthy')
     expect(view.findAll('[data-state="empty"]')).toHaveLength(11)
     expect(view.get('.offer-performance').text()).toContain('0.0%')

@@ -79,7 +79,10 @@ describe('service monitoring', () => {
     await view.findAll('.monitoring-window button')[0]!.trigger('click')
     await flushPromises()
     expect(read).toHaveBeenLastCalledWith(1)
-    expect(view.findAll('.group-monitor-bars span')).toHaveLength(48)
+    expect(view.get('.group-monitor-bars svg').attributes('viewBox')).toBe('0 0 480 100')
+    expect(
+      view.get('.group-monitor-bars path[data-state="empty"]').attributes('d').match(/M/g),
+    ).toHaveLength(48)
     view.unmount()
   })
 

@@ -37,12 +37,31 @@ describe('monitored group cards', () => {
     const view = mount(GroupMonitorCard, {
       props: { name: 'Group', stats: observed(), windowEnd: '2026-11-23T12:30:00Z' },
     })
-    const bars = view.findAll('.group-monitor-bars span')
-    expect(bars).toHaveLength(24)
-    expect(bars.at(-1)!.attributes('data-state')).toBe('empty')
-    expect(bars.at(-3)!.attributes('data-state')).toBe('healthy')
+    expect(view.get('.group-monitor-bars svg').attributes('viewBox')).toBe('0 0 240 100')
+    expect(view.get('[data-state="empty"]').attributes('d')).toContain('M235 87V97')
+    expect(view.get('[data-state="healthy"]').attributes('d')).toBe('M215 3V97')
     expect(view.text()).toContain('0.00%')
     expect(view.text()).toContain('1.00s')
+  })
+
+  // Batched paths share one hit area across their gaps. Pointer inspection still
+  // identifies the last empty hour and the earlier successful interval exactly.
+  it('retains interval labels when bars share a path', async () => {
+    const view = mount(GroupMonitorCard, {
+      props: { name: 'Group', stats: observed(), windowEnd: '2026-11-23T12:30:00Z' },
+    })
+    const strip = view.get('.group-monitor-bars')
+    vi.spyOn(strip.element, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 240,
+    } as DOMRect)
+    await strip.trigger('mousemove', { clientX: 235 })
+    expect(strip.attributes('title')).toContain('monitoring.noSamples')
+    await strip.trigger('mousemove', { clientX: 215 })
+    expect(strip.attributes('title')).toContain('100.00%')
+    await strip.trigger('mouseleave')
+    expect(strip.attributes('title')).toBe('monitoring.trend')
+    view.unmount()
   })
 
   // Group metadata arrives without any measured requests or input-token totals.

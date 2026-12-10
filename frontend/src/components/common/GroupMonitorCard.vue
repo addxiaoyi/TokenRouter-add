@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MonitoringGroup } from '@/api/monitoring'
-import StatusMark, { type StatusMarkState } from '@/components/common/StatusMark.vue'
 import { formatCompactNumber } from '@/utils/format'
 import { monitoringBuckets, monitoringRateStatus, monitoringStatus } from '@/utils/monitoring'
 
@@ -20,7 +19,10 @@ import { monitoringBuckets, monitoringRateStatus, monitoringStatus } from '@/uti
 // compact variant keeps status and availability in group selectors without displacing
 // a single-column scan with detailed performance metrics. Compact rows retain the
 // group identity and show one responsive availability bar instead of a numeric rate
-// or the full interval trend.
+// or the full interval trend. Observed health labels use static dots because a
+// group with failed requests does not represent an operation in progress. The
+// time strip batches equal-status bars into SVG paths instead of creating a
+// layout box for every interval; pointer position still selects its exact label.
 
 // Props carries display metadata and nullable observations; the parent owns selection
 // and persistence, while this presentation preserves explicit no-sample states.
@@ -76,13 +78,49 @@ const windowHours = computed(() =>
 )
 const status = computed(() => (props.stats ? monitoringStatus(props.stats) : 'idle'))
 
-// markStatus maps group monitoring health onto the morphing StatusMark lifecycle glyph.
-const markStatus = computed<StatusMarkState>(() => {
-  if (status.value === 'healthy') return 'done'
-  if (status.value === 'degraded') return 'running'
-  if (status.value === 'incident') return 'failed'
-  return 'pending'
+// Strip geometry reserves a gap between interval strokes and fits their rounded
+// ends inside the viewport, preserving proportional heights across card widths.
+const BAR_STEP = 10
+const BAR_STROKE = 6
+const STRIP_HEIGHT = 100
+const EMPTY_HEIGHT = 16
+const MIN_SAMPLE_HEIGHT = 25
+const hoveredInterval = ref<number | null>(null)
+
+// historyPaths batches interval strokes by observed state without changing their
+// timeline positions. Empty intervals use a short neutral stroke; sampled bars
+// retain the same success-fraction height used by their individual labels.
+const historyPaths = computed(() => {
+  const paths: Record<string, string> = { healthy: '', degraded: '', incident: '', empty: '' }
+  history.value.forEach((bucket, index) => {
+    const state = bucket.rate == null ? 'empty' : monitoringRateStatus(bucket.rate * 100)
+    const height =
+      bucket.rate == null
+        ? EMPTY_HEIGHT
+        : MIN_SAMPLE_HEIGHT + bucket.rate * (STRIP_HEIGHT - MIN_SAMPLE_HEIGHT)
+    const x = index * BAR_STEP + BAR_STEP / 2
+    paths[state] +=
+      `M${x} ${STRIP_HEIGHT - height + BAR_STROKE / 2}V${STRIP_HEIGHT - BAR_STROKE / 2}`
+  })
+  return Object.entries(paths).filter(([, path]) => path)
 })
+
+// historyTitle preserves the exact time and success label for the pointed interval.
+const historyTitle = computed(() => {
+  const bucket = hoveredInterval.value == null ? null : history.value[hoveredInterval.value]
+  return bucket ? bucketTitle(bucket.time, bucket.rate) : t('monitoring.trend')
+})
+
+// inspectInterval selects the bucket beneath the pointer using the strip's
+// rendered width. SVG paths ignore pointer events so the same coordinate space
+// covers bars and gaps, including the first and last interval edges.
+function inspectInterval(event: MouseEvent): void {
+  const strip = event.currentTarget as HTMLElement
+  const bounds = strip.getBoundingClientRect()
+  if (!bounds.width || !history.value.length) return
+  const index = Math.floor(((event.clientX - bounds.left) / bounds.width) * history.value.length)
+  hoveredInterval.value = Math.max(0, Math.min(history.value.length - 1, index))
+}
 
 // percent formats observed fractional cache rates without inventing missing samples.
 // Missing or invalid values return an explicit no-sample label. Measured zero
@@ -117,12 +155,8 @@ function bucketTitle(time: number, rate: number | null): string {
         >×{{ multiplier }}</span
       >
       <span v-if="!compact" class="group-monitor-status" :data-status="status">
-        <StatusMark
-          :status="markStatus"
-          :label="t(`monitoring.${status}`)"
-          :size="14"
-          :font-size="12"
-        />
+        <span class="group-monitor-dot" aria-hidden="true"></span>
+        {{ t(`monitoring.${status}`) }}
       </span>
     </div>
     <p v-if="description && !compact" class="group-monitor-description" :title="description">{{
@@ -175,14 +209,30 @@ function bucketTitle(time: number, rate: number | null): string {
       </div>
     </div>
     <div v-else class="group-monitor-trend">
-      <div class="group-monitor-bars" role="img" :aria-label="`${name}: ${t('monitoring.trend')}`">
-        <span
-          v-for="(bucket, index) in history"
-          :key="index"
-          :data-state="bucket.rate == null ? 'empty' : monitoringRateStatus(bucket.rate * 100)"
-          :style="{ '--bar-height': `${bucket.rate == null ? 16 : 25 + bucket.rate * 75}%` }"
-          :title="bucketTitle(bucket.time, bucket.rate)"
-        />
+      <div
+        class="group-monitor-bars"
+        role="img"
+        :aria-label="`${name}: ${t('monitoring.trend')}`"
+        :title="historyTitle"
+        @mousemove="inspectInterval"
+        @mouseleave="hoveredInterval = null"
+      >
+        <svg
+          class="pointer-events-none h-full w-full"
+          :viewBox="`0 0 ${Math.max(1, history.length) * BAR_STEP} ${STRIP_HEIGHT}`"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path
+            v-for="[state, path] in historyPaths"
+            :key="state"
+            :data-state="state"
+            :d="path"
+            :stroke-width="BAR_STROKE"
+            stroke-linecap="round"
+            fill="none"
+          />
+        </svg>
       </div>
     </div>
     <div v-if="!compact" class="mt-1 flex justify-between text-xs text-gray-400 dark:text-dark-400"
@@ -290,7 +340,7 @@ dd {
   @apply font-mono text-3xl font-semibold tabular-nums;
 }
 .group-monitor-bars {
-  @apply mt-4 flex h-12 items-end gap-1;
+  @apply mt-4 h-12;
 }
 .group-monitor-trend {
   @apply min-w-0;
@@ -313,23 +363,17 @@ dd {
 .group-monitor-availability-fill[data-status='incident'] {
   @apply bg-red-400;
 }
-.group-monitor-bars > span {
-  @apply min-w-0 flex-1;
-  --radius-bar: 3px;
-  border-radius: var(--radius-bar);
-  height: var(--bar-height);
-}
 [data-state='healthy'] {
-  @apply bg-emerald-500;
+  @apply stroke-emerald-500;
 }
 [data-state='degraded'] {
-  @apply bg-amber-400;
+  @apply stroke-amber-400;
 }
 [data-state='incident'] {
-  @apply bg-red-400;
+  @apply stroke-red-400;
 }
 [data-state='empty'] {
-  @apply bg-gray-200 dark:bg-dark-500;
+  @apply stroke-gray-200 dark:stroke-dark-500;
 }
 .group-monitor-footer {
   @apply mt-5 grid grid-cols-3 gap-3 border-t border-gray-200 pt-4 dark:border-dark-600;
@@ -339,9 +383,6 @@ dd {
 }
 /* Short labels stay above their values when cards enter compact selection menus. */
 @container (max-width: 20rem) {
-  .group-monitor-bars {
-    @apply gap-0.5;
-  }
   .group-monitor-card dd {
     @apply text-sm;
   }

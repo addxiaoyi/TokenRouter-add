@@ -1,45 +1,19 @@
 <template>
-  <div class="ba-theme-shell relative min-h-dvh text-gray-900 dark:text-dark-50">
-    <!-- Non-home architectural topography backdrop masked to the lower viewport so auth forms stay crisp. -->
-    <LazyVisual
+  <div class="ba-theme-shell ba-theme-contours relative min-h-dvh text-gray-900 dark:text-dark-50">
+    <!-- Keep the contours below the form heading without running a background renderer. -->
+    <div
       class="auth-backdrop pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]"
     >
-      <Topography
+      <StaticTopography
         :color="topographyColor"
-        :line-count="18"
-        :line-width="1.05"
-        :major-lines="true"
-        :elevation="0.85"
-        :foreground="0.18"
-        :scale="1.15"
-        :detail="0.3"
-        :tilt="34"
-        :speed="0.25"
-        direction="forward"
-        :morph="0.2"
-        :glow="0.6"
-        :depth-of-field="0.4"
-        :fog="0.4"
-        :brightness="isDark ? 0.85 : 0.95"
         :opacity="isDark ? 0.36 : 0.32"
-        :mouse-interaction="true"
-        hover-effect="lift"
-        :mouse-radius="1.2"
-        :mouse-strength="0.85"
-        :trail="0.45"
-        :parallax="0.65"
-        click-effect="pulse"
-        :intro="false"
-        :light-mode="!isDark"
-        :dpr="1"
-        :max-fps="30"
-        :max-cells="42000"
+        :fade-opacity="0.5"
       />
-    </LazyVisual>
+    </div>
 
     <!--
       Borderless floating header over the architectural stage. Once the page scrolls (the
-      stacked mobile form), the scrolled state restores a frosted surface so controls stay legible.
+      stacked mobile form), the scrolled state uses a solid surface so controls stay legible.
     -->
     <header
       class="site-header site-header-hero fixed inset-x-0 top-0 z-header"
@@ -156,12 +130,10 @@
 import { useI18n } from 'vue-i18n'
 import { vContentReveal } from '@/directives/contentReveal'
 import { useRoute as useMotionRoute } from 'vue-router'
-import { computed, defineAsyncComponent, onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
-import LazyVisual from '@/components/common/LazyVisual.vue'
 import StaticTopography from '@/components/common/StaticTopography.vue'
-import { FIREFOX_ENGINE } from '@/utils/visualActivity'
 import heroDitherArt from '@/assets/hero-dither-art.jpg'
 import { useTheme } from '@/composables/useTheme'
 import { useScrollAtmosphere } from '@/composables/useScrollAtmosphere'
@@ -173,12 +145,6 @@ import { sanitizeUrl } from '@/utils/url'
 // logo. The localized heading keeps authentication copy concise, the supporting line
 // honors the admin site_subtitle override, and mounting
 // requests current branding so custom settings replace defaults when available.
-
-// Topography selects lightweight Firefox artwork before the async loader runs.
-// Other engines retain the existing deferred WebGL renderer and its interaction settings.
-const Topography = FIREFOX_ENGINE
-  ? StaticTopography
-  : defineAsyncComponent(() => import('@/components/common/Topography.vue'))
 
 // t supplies authentication layout translations using the installed application locale;
 // form content and footer links arrive through the component slots.
@@ -235,14 +201,3 @@ onMounted(() => {
   appStore.fetchPublicSettings()
 })
 </script>
-
-<style scoped>
-/*
- * Mask the topography backdrop to the lower viewport so authentication inputs and
- * headings sit on clean parchment without contour lines crossing form labels.
- */
-.auth-backdrop {
-  -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.5) 22%, transparent 56%);
-  mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.5) 22%, transparent 56%);
-}
-</style>

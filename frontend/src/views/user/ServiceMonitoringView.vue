@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
@@ -29,7 +29,9 @@ const status = ref('all')
 // The initial sort setting surfaces incidents before mixed, healthy, and unsampled groups.
 const sort = ref('status')
 const cacheHelp = ref(false)
-const snapshot = ref<MonitoringSnapshot | null>(null)
+// Each response replaces the complete observation window, so cards can consume
+// its group and bucket records without tracking mutations inside the payload.
+const snapshot = shallowRef<MonitoringSnapshot | null>(null)
 const loading = ref(false)
 const failed = ref(false)
 const selectedID = ref<number | null>(null)
@@ -473,6 +475,15 @@ onBeforeUnmount(() => {
 }
 .monitoring-groups article {
   @apply min-w-0;
+}
+/* Preserve grid slots and native find-in-page while the browser skips offscreen
+   card layout and painting. Reserve one card's approximate height until the
+   browser measures it, then reuse the measured height when it leaves view. */
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 30rem) {
+  .monitoring-groups article {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 30rem;
+  }
 }
 .monitoring-placeholder {
   @apply border border-gray-200 p-5 dark:border-dark-600;

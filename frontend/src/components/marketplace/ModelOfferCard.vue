@@ -13,7 +13,7 @@ import { monitoringBuckets, monitoringRateStatus } from '@/utils/monitoring'
 // ModelOfferCard.vue presents an indexed model with its quoted price and observed
 // request success in the first scan. Compact input, output, and cache prices share
 // that offer's routing identity, while capability and secondary performance
-// details stay in one disclosure. The page displays shared group descriptions
+// details mount when the disclosure opens. The page displays shared group descriptions
 // once above the catalog and in the selected offer's details, keeping group-wide
 // notes outside each model's capability summary.
 //
@@ -172,7 +172,11 @@ function copyID(): void {
           t('monitoring.successfulRequests', { success: stats?.success ?? 0, total: requests })
         }}</span>
       </div>
-      <Disclosure class="offer-observation-details" summary-class="offer-observation-summary">
+      <Disclosure
+        class="offer-observation-details"
+        summary-class="offer-observation-summary"
+        unmount-on-hide
+      >
         <template #summary>{{ t('marketplace.detailsAndPerformance') }}</template>
         <p v-if="facts.length" class="offer-description">{{ facts.join(' · ') }}</p>
         <dl class="offer-performance">

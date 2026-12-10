@@ -1740,15 +1740,12 @@
       transform 460ms var(--motion-spring) var(--reveal-delay, 0ms);
   }
 
-  /*
-   * Translucent navigation surfaces pair public glass headers with an atmospheric mist
-   * transition in console mode: the sidebar and console header dissolve softly into the
-   * full-bleed Topography canvas instead of cutting the viewport with hard borders.
-   */
+  /* Fixed navigation uses theme surfaces so scrolling does not resample the
+     page through a large blur layer. Hero headers remain clear at the top. */
   .site-header {
-    background-color: color-mix(in srgb, var(--page-bg) 76%, transparent);
-    backdrop-filter: blur(20px) saturate(170%);
-    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    background-color: var(--page-bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.45);
     transition:
       left var(--motion-layout) var(--motion-ease),
@@ -1758,7 +1755,7 @@
   }
 
   .site-header-scrolled {
-    background-color: color-mix(in srgb, var(--tr-color-surface) 86%, transparent);
+    background-color: var(--tr-color-surface);
     box-shadow:
       inset 0 -1px 0 rgb(255 255 255 / 0.65),
       0 1px 0 rgb(20 20 19 / 0.05),
@@ -1778,72 +1775,33 @@
   }
 
   .site-header-hero.site-header-scrolled {
-    background-color: color-mix(in srgb, var(--tr-color-surface) 88%, transparent);
-    backdrop-filter: blur(20px) saturate(165%);
-    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    background-color: var(--tr-color-surface);
     box-shadow:
       inset 0 -1px 0 rgb(255 255 255 / 0.55),
       0 1px 0 rgb(20 20 19 / 0.06);
   }
 
-  /*
-   * Console mode replaces the hard horizontal header bar with a permanent downward
-   * mist veil that cushions top controls while fading cleanly into the scrolling canvas.
-   */
+  /* Console headings retain a solid reading surface above the scrolling content. */
   .site-header-console {
-    background-color: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+    background-color: var(--page-bg);
     box-shadow: none;
     border-bottom-color: transparent;
   }
 
-  .site-header-console::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 -1.25rem 0;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--page-bg) 88%, transparent) 0%,
-      color-mix(in srgb, var(--page-bg) 58%, transparent) 58%,
-      transparent 100%
-    );
-    backdrop-filter: blur(14px) saturate(145%);
-    -webkit-backdrop-filter: blur(14px) saturate(145%);
-    mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, transparent 100%);
-    transition:
-      background var(--motion-normal) var(--motion-ease),
-      backdrop-filter var(--motion-normal) var(--motion-ease);
-  }
-
   .site-header-console.site-header-scrolled {
-    background-color: transparent;
+    background-color: var(--page-bg);
     box-shadow: none;
   }
 
-  .site-header-console.site-header-scrolled::before {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--page-bg) 95%, transparent) 0%,
-      color-mix(in srgb, var(--page-bg) 76%, transparent) 66%,
-      transparent 100%
-    );
-    backdrop-filter: blur(22px) saturate(165%);
-    -webkit-backdrop-filter: blur(22px) saturate(165%);
-  }
-
-  /* Dark navigation shares the same frosted editorial canvas and feathered mist depth. */
+  /* Dark navigation resolves the same surface tokens as the rest of the page. */
   .dark .site-header {
     @apply border-white/[0.08];
-    background-color: color-mix(in srgb, var(--page-bg) 78%, transparent);
+    background-color: var(--page-bg);
     box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.05);
   }
 
   .dark .site-header-scrolled {
-    background-color: color-mix(in srgb, var(--tr-color-surface) 88%, transparent);
+    background-color: var(--tr-color-surface);
     box-shadow:
       inset 0 -1px 0 rgb(255 255 255 / 0.08),
       0 12px 32px -16px rgb(0 0 0 / 0.65);
@@ -1856,7 +1814,7 @@
   }
 
   .dark .site-header-hero.site-header-scrolled {
-    background-color: color-mix(in srgb, var(--tr-color-surface) 88%, transparent);
+    background-color: var(--tr-color-surface);
     box-shadow:
       inset 0 -1px 0 rgb(255 255 255 / 0.08),
       0 12px 32px -16px rgb(0 0 0 / 0.65);
@@ -1865,124 +1823,35 @@
   .dark .site-header-console,
   .dark .site-header-console.site-header-scrolled {
     border-color: transparent;
-    background-color: transparent;
+    background-color: var(--page-bg);
     box-shadow: none;
   }
 
-  .dark .site-header-console::before {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--page-bg) 90%, #000000) 0%,
-      color-mix(in srgb, var(--page-bg) 60%, transparent) 58%,
-      transparent 100%
-    );
-  }
-
-  .dark .site-header-console.site-header-scrolled::before {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--page-bg) 96%, #000000) 0%,
-      color-mix(in srgb, var(--page-bg) 78%, transparent) 66%,
-      transparent 100%
-    );
-  }
-
-  /*
-   * On desktop the sidebar sheds hard vertical framing and projects a feathered mist
-   * backdrop slightly beyond its right edge so navigation dissolves smoothly into the
-   * shared Topography canvas.
-   */
+  /* The sidebar shares its surface across desktop, hover expansion, and mobile. */
   .sidebar {
     @apply fixed bottom-0 left-0 top-0 z-sidebar;
     width: var(--sidebar-w);
-    background-color: transparent;
+    background-color: var(--tr-color-surface);
     @apply flex flex-col;
     @apply transition-transform duration-layout;
     transition-property: width, transform;
   }
 
-  .sidebar::before {
-    content: '';
-    position: absolute;
-    inset: 0 -2.75rem 0 0;
-    z-index: -1;
-    pointer-events: none;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--tr-color-surface-muted) 84%, transparent) 0%,
-      color-mix(in srgb, var(--tr-color-surface-muted) 56%, transparent) 58%,
-      color-mix(in srgb, var(--page-bg) 16%, transparent) 84%,
-      transparent 100%
-    );
-    backdrop-filter: blur(20px) saturate(155%);
-    -webkit-backdrop-filter: blur(20px) saturate(155%);
-    mask-image: linear-gradient(90deg, #000 0%, #000 62%, rgb(0 0 0 / 0.42) 82%, transparent 100%);
-    -webkit-mask-image: linear-gradient(
-      90deg,
-      #000 0%,
-      #000 62%,
-      rgb(0 0 0 / 0.42) 82%,
-      transparent 100%
-    );
-  }
-
-  .dark .sidebar::before {
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--page-bg) 88%, #000000) 0%,
-      color-mix(in srgb, var(--page-bg) 62%, #000000) 58%,
-      color-mix(in srgb, var(--page-bg) 16%, transparent) 84%,
-      transparent 100%
-    );
-  }
-
-  /*
-   * Hover-expanded ghost rail floats seamlessly over the left margin with an extended
-   * washi-mist feather so pointer exploration never reflows page content.
-   */
+  /* Hover expansion overlays the page without reflowing its content. */
   .sidebar-hover-expanded {
     z-index: var(--z-header);
-  }
-
-  .sidebar-hover-expanded::before {
-    inset: 0 -4.5rem 0 0;
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--page-bg) 94%, transparent) 0%,
-      color-mix(in srgb, var(--page-bg) 82%, transparent) 66%,
-      color-mix(in srgb, var(--page-bg) 28%, transparent) 86%,
-      transparent 100%
-    );
-    backdrop-filter: blur(26px) saturate(150%);
-    -webkit-backdrop-filter: blur(26px) saturate(150%);
-  }
-
-  .dark .sidebar-hover-expanded::before {
-    background: linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--page-bg) 95%, #000000) 0%,
-      color-mix(in srgb, var(--page-bg) 82%, #000000) 66%,
-      color-mix(in srgb, var(--page-bg) 24%, transparent) 86%,
-      transparent 100%
-    );
   }
 
   @media (max-width: 1023px) {
     .sidebar {
       z-index: var(--z-modal);
-      background-color: color-mix(in srgb, var(--page-bg) 97%, transparent);
-      backdrop-filter: blur(20px) saturate(160%);
-      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      background-color: var(--page-bg);
       @apply border-r border-black/[0.08] dark:border-white/[0.08];
       box-shadow: 12px 0 36px -12px rgb(15 23 42 / 0.14);
     }
 
-    .sidebar::before {
-      display: none;
-    }
-
     .dark .sidebar {
-      background-color: color-mix(in srgb, var(--page-bg) 98%, transparent);
+      background-color: var(--page-bg);
       box-shadow: 12px 0 36px -12px rgb(0 0 0 / 0.45);
     }
 
@@ -2489,10 +2358,7 @@
       0 12px 32px rgba(0, 0, 0, 0.5) !important;
   }
 
-  /*
-   * Seamless editorial canvas shell with sculptural palette-reactive ambient light pools
-   * and archival cotton-paper micro-grain so every page feels tactile and sunlit.
-   */
+  /* The shell keeps theme-colored ambient light on a separately composited fixed surface. */
   .ba-theme-shell {
     position: relative;
     width: 100%;
@@ -2507,25 +2373,30 @@
     position: fixed;
     inset: 0;
     pointer-events: none;
+    transform: translateZ(0);
     background:
       radial-gradient(52% 40% at 88% 8%, var(--glass-orb-1), transparent 70%),
       radial-gradient(48% 42% at 16% 86%, var(--glass-orb-2), transparent 72%),
       radial-gradient(42% 34% at 54% 48%, var(--glass-orb-3), transparent 78%);
   }
 
-  .ba-theme-shell::after {
-    content: '';
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.03;
-    mix-blend-mode: multiply;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  /* Contour layouts cover ambient light with an opaque page surface, so retain only their visible background. */
+  .ba-theme-contours::before {
+    content: none;
   }
 
-  .dark .ba-theme-shell::after {
-    opacity: 0.045;
-    mix-blend-mode: soft-light;
+  /* Isolate the fixed decoration from scrolling content while keeping its image, fade, and theme colors together. */
+  .console-backdrop,
+  .auth-backdrop {
+    contain: strict;
+    transform: translateZ(0);
+  }
+
+  /* Console filters retain their theme fill over the decoded contour image.
+     Avoid repeatedly sampling that fixed decoration beneath scrolling controls. */
+  .ba-theme-contours :is(.filter-panel, .segmented) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   /* Keep the injected provider credit hidden in both its parked and footer locations. */

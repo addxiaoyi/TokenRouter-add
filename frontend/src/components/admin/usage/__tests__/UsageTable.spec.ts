@@ -29,7 +29,7 @@ vi.mock('@/composables/useBalanceDisplay', () => ({
 
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { markRaw, nextTick } from 'vue'
 
 import UsageTable from '../UsageTable.vue'
 
@@ -43,6 +43,7 @@ import UsageTable from '../UsageTable.vue'
 const messages: Record<string, string> = {
   'admin.usage.userDeletedBadge': 'Deleted',
   'usage.costDetails': 'Cost Breakdown',
+  'usage.tokenDetails': 'Token Breakdown',
   'admin.usage.inputCost': 'Input Cost',
   'admin.usage.outputCost': 'Output Cost',
   'admin.usage.cacheCreationCost': 'Cache Creation Cost',
@@ -261,6 +262,8 @@ describe('admin UsageTable request ID column', () => {
     wrapper.unmount()
   })
 
+  // Billing details and request actions share the same row. Copied feedback must
+  // update the clicked identifier button while other buttons retain their labels.
   it('renders and copies the complete request ID', async () => {
     const wrapper = mount(UsageTable, {
       props: {
@@ -274,13 +277,14 @@ describe('admin UsageTable request ID column', () => {
     })
 
     expect(wrapper.text()).toContain('req-admin-visible-id')
-    await wrapper.get('button[title="Copy request ID"]').trigger('click')
+    const copyButton = wrapper.get('button[title="Copy request ID"]')
+    await copyButton.trigger('click')
 
     expect(clipboardMocks.copyToClipboard).toHaveBeenCalledWith(
       'req-admin-visible-id',
       'Request ID copied',
     )
-    expect(wrapper.get('button').attributes('title')).toBe('Copied')
+    expect(copyButton.attributes('title')).toBe('Copied')
   })
 })
 
@@ -437,6 +441,28 @@ describe('admin UsageTable tooltip', () => {
       height: 20,
       toJSON: () => ({}),
     } as DOMRect)
+  })
+
+  // Shallow page results expose raw rows through diagnostic buttons. Keyboard focus
+  // must open the corresponding panel and blur must dismiss its mounted content.
+  it.each([
+    ['Token Breakdown', 'token-detail-tooltip'],
+    ['Cost Breakdown', 'cost-detail-tooltip'],
+  ])('opens %s from keyboard focus', async (label, panel) => {
+    const wrapper = mount(UsageTable, {
+      props: { data: markRaw([{ ...baseImageRow, image_count: 0 }]), columns: [] },
+      global: {
+        stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true },
+      },
+    })
+    const trigger = wrapper.get(`button[aria-label="${label}"]`)
+    await trigger.trigger('focus')
+    await nextTick()
+    expect(wrapper.get(`[data-testid="${panel}"]`).classes()).not.toContain('invisible')
+    await trigger.trigger('blur')
+    await nextMotionFrame()
+    expect(wrapper.find(`[data-testid="${panel}"]`).exists()).toBe(false)
+    wrapper.unmount()
   })
 
   // Only one fixture row reports that long-context billing was applied. The test protects

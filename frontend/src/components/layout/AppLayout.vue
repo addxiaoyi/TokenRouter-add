@@ -1,5 +1,5 @@
 <template>
-  <div class="ba-theme-shell" :class="shellClass">
+  <div class="ba-theme-shell ba-theme-contours" :class="shellClass">
     <!-- Skip link lets keyboard users jump directly past fixed header and sidebar chrome. -->
     <a
       href="#main-content"
@@ -8,40 +8,12 @@
       {{ t('common.skipToContent') }}
     </a>
 
-    <!--
-      Non-home architectural topography backdrop, static on Firefox. The
-      console-backdrop mask keeps the terrain to the lower viewport edge so headings,
-      amounts, and tables read on a clean surface.
-    -->
-    <LazyVisual
+    <!-- The decoded contour image includes its fade so scrolling avoids a viewport-sized mask layer. -->
+    <div
       class="console-backdrop pointer-events-none fixed inset-0 overflow-hidden bg-[var(--page-bg)]"
     >
-      <Topography
-        :color="topographyColor"
-        :line-count="12"
-        :line-width="1.15"
-        :major-lines="true"
-        :elevation="0.88"
-        :foreground="0.2"
-        :scale="1.15"
-        :detail="0.25"
-        :tilt="34"
-        :speed="0.2"
-        direction="forward"
-        :morph="0.16"
-        :glow="0.55"
-        :depth-of-field="0.3"
-        :fog="0.35"
-        :brightness="isDarkTheme ? 0.9 : 0.96"
-        :opacity="isDarkTheme ? 0.34 : 0.28"
-        :mouse-interaction="false"
-        :intro="false"
-        :light-mode="!isDarkTheme"
-        :dpr="1"
-        :max-fps="15"
-        :max-cells="10000"
-      />
-    </LazyVisual>
+      <StaticTopography :color="topographyColor" :opacity="isDarkTheme ? 0.34 : 0.28" />
+    </div>
 
     <!--
       In console mode the contextual header spans the main column while the full-height
@@ -95,7 +67,7 @@
 import { vContentReveal } from '@/directives/contentReveal'
 
 import '@/styles/onboarding.css'
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores'
@@ -106,9 +78,7 @@ import { useTheme } from '@/composables/useTheme'
 import { useOnboardingStore } from '@/stores/onboarding'
 import AppSidebar from './AppSidebar.vue'
 import AppHeader from './AppHeader.vue'
-import LazyVisual from '@/components/common/LazyVisual.vue'
 import StaticTopography from '@/components/common/StaticTopography.vue'
-import { FIREFOX_ENGINE } from '@/utils/visualActivity'
 
 // AppLayout.vue allocates space for the global header, optional sidebar, page heading,
 // and slotted content. Its viewport modes choose whether the shell follows document
@@ -122,12 +92,6 @@ import { FIREFOX_ENGINE } from '@/utils/visualActivity'
 // while document locking runs at mount and cleanup runs at unmount.
 
 // @project-doc docs/architecture/frontend_ui_conventions.md#layout_spacing
-
-// Topography selects lightweight Firefox artwork before the async loader runs.
-// Other engines retain the existing deferred WebGL renderer and its interaction settings.
-const Topography = FIREFOX_ENGINE
-  ? StaticTopography
-  : defineAsyncComponent(() => import('@/components/common/Topography.vue'))
 
 // Props selects viewport sizing and the shared page heading visibility.
 interface Props {
@@ -283,16 +247,5 @@ defineExpose({ replayTour })
 
 .app-main-fit {
   padding-top: calc(var(--header-h) + 0.875rem);
-}
-
-/*
- * The topography canvas spans the whole viewport, so without a mask its contour lines
- * run behind page titles and large serif amounts and lower their legibility. The mask
- * fades the terrain out above the lower third; body keeps the same --page-bg color, so
- * the transparent upper region shows no seam.
- */
-.console-backdrop {
-  -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.55) 22%, transparent 56%);
-  mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.55) 22%, transparent 56%);
 }
 </style>

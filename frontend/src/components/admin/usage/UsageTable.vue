@@ -16,11 +16,17 @@
         {{ ipGeoBatchLoading ? t('usage.ipGeo.batchFetching') : t('usage.ipGeo.batchFetch') }}
       </button>
     </div>
-    <div class="overflow-auto">
+    <div
+      class="overflow-auto"
+      :class="{ 'usage-table-windowed': data.length > USAGE_TABLE_VIRTUALIZE_THRESHOLD }"
+    >
       <DataTable
         :column-order-storage-key="columnOrderStorageKey"
         :columns="columns"
         :data="data"
+        row-key="id"
+        :expandable-actions="false"
+        :virtualize-threshold="USAGE_TABLE_VIRTUALIZE_THRESHOLD"
         :loading="loading"
         :server-side-sort="serverSideSort"
         :default-sort-key="defaultSortKey"
@@ -212,23 +218,34 @@
           <div v-else class="flex items-center gap-1.5">
             <div class="space-y-1 text-sm">
               <div class="flex items-center gap-2">
-                <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-emerald-500" />
-                  <!-- The input token count provides the mobile card label's text baseline. -->
-                  <span class="self-baseline font-medium text-gray-900 dark:text-white">{{
-                    row.input_tokens?.toLocaleString() || 0
-                  }}</span>
-                </div>
-                <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowUp" size="sm" class="h-3.5 w-3.5 text-violet-500" />
-                  <span class="font-medium text-gray-900 dark:text-white">{{
-                    row.output_tokens?.toLocaleString() || 0
-                  }}</span>
-                </div>
+                <Icon
+                  name="arrowDown"
+                  size="sm"
+                  :animate-on-hover="false"
+                  class="h-3.5 w-3.5 text-emerald-500"
+                />
+                <!-- The input token count provides the mobile card label's text baseline. -->
+                <span class="self-baseline font-medium text-gray-900 dark:text-white">{{
+                  row.input_tokens?.toLocaleString() || 0
+                }}</span>
+                <Icon
+                  name="arrowUp"
+                  size="sm"
+                  :animate-on-hover="false"
+                  class="h-3.5 w-3.5 text-violet-500"
+                />
+                <span class="font-medium text-gray-900 dark:text-white">{{
+                  row.output_tokens?.toLocaleString() || 0
+                }}</span>
               </div>
               <div v-if="hasImageInputTokens(row)" class="flex items-center gap-2">
                 <div class="inline-flex items-center gap-1">
-                  <Icon name="arrowDown" size="sm" class="h-3.5 w-3.5 text-fuchsia-500" />
+                  <Icon
+                    name="arrowDown"
+                    size="sm"
+                    :animate-on-hover="false"
+                    class="h-3.5 w-3.5 text-fuchsia-500"
+                  />
                   <span class="font-medium text-fuchsia-600 dark:text-fuchsia-400">{{
                     uncachedImageInputTokens(row).toLocaleString()
                   }}</span>
@@ -236,7 +253,12 @@
               </div>
               <div v-if="hasImageOutputTokens(row)" class="flex items-center gap-2">
                 <div class="inline-flex items-center gap-1">
-                  <Icon name="sparkles" size="sm" class="h-3.5 w-3.5 text-pink-500" />
+                  <Icon
+                    name="sparkles"
+                    size="sm"
+                    :animate-on-hover="false"
+                    class="h-3.5 w-3.5 text-pink-500"
+                  />
                   <span class="font-medium text-pink-600 dark:text-pink-400">{{
                     row.image_output_tokens.toLocaleString()
                   }}</span>
@@ -247,7 +269,12 @@
                 class="flex flex-wrap items-center gap-x-2 gap-y-1"
               >
                 <div v-if="row.cache_read_tokens > 0" class="inline-flex items-center gap-1">
-                  <Icon name="archive" size="xs" class="h-3.5 w-3.5 text-sky-500" />
+                  <Icon
+                    name="archive"
+                    size="xs"
+                    :animate-on-hover="false"
+                    class="h-3.5 w-3.5 text-sky-500"
+                  />
                   <span class="font-medium text-sky-600 dark:text-sky-400">{{
                     formatCacheTokens(row.cache_read_tokens)
                   }}</span>
@@ -256,7 +283,12 @@
                   v-if="row.cache_creation_tokens > 0"
                   class="inline-flex flex-wrap items-center gap-1"
                 >
-                  <Icon name="edit" size="xs" class="h-3.5 w-3.5 text-amber-500" />
+                  <Icon
+                    name="edit"
+                    size="xs"
+                    :animate-on-hover="false"
+                    class="h-3.5 w-3.5 text-amber-500"
+                  />
                   <span
                     v-for="bucket in cacheWriteBuckets(row)"
                     :key="bucket.ttl ?? 'unknown'"
@@ -283,21 +315,22 @@
               </div>
             </div>
             <!-- Token Detail Tooltip -->
-            <div
-              class="group relative"
+            <button
+              type="button"
+              class="group relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gray-100 transition-colors hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:bg-gray-700 dark:hover:bg-primary-500/8"
+              :aria-label="t('usage.tokenDetails')"
               @mouseenter="showTokenTooltip($event, row)"
               @mouseleave="hideTokenTooltip"
+              @focus="showTokenTooltip($event, row)"
+              @blur="hideTokenTooltip"
             >
-              <div
-                class="flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-gray-100 transition-colors group-hover:bg-primary-100 dark:bg-gray-700 dark:group-hover:bg-primary-500/8"
-              >
-                <Icon
-                  name="infoCircle"
-                  size="xs"
-                  class="text-gray-400 group-hover:text-primary-500 dark:text-gray-500 dark:group-hover:text-primary-500"
-                />
-              </div>
-            </div>
+              <Icon
+                name="infoCircle"
+                size="xs"
+                :animate-on-hover="false"
+                class="text-gray-400 group-hover:text-primary-500 group-focus:text-primary-500 dark:text-gray-500"
+              />
+            </button>
           </div>
         </template>
 
@@ -330,21 +363,22 @@
                 >L</span
               >
               <!-- Cost details -->
-              <div
-                class="group relative"
+              <button
+                type="button"
+                class="group relative flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gray-100 transition-colors hover:bg-primary-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:bg-gray-700 dark:hover:bg-primary-500/8"
+                :aria-label="t('usage.costDetails')"
                 @mouseenter="showTooltip($event, row)"
                 @mouseleave="hideTooltip"
+                @focus="showTooltip($event, row)"
+                @blur="hideTooltip"
               >
-                <div
-                  class="flex h-4 w-4 cursor-help items-center justify-center rounded-full bg-gray-100 transition-colors group-hover:bg-primary-100 dark:bg-gray-700 dark:group-hover:bg-primary-500/8"
-                >
-                  <Icon
-                    name="infoCircle"
-                    size="xs"
-                    class="text-gray-400 group-hover:text-primary-500 dark:text-gray-500 dark:group-hover:text-primary-500"
-                  />
-                </div>
-              </div>
+                <Icon
+                  name="infoCircle"
+                  size="xs"
+                  :animate-on-hover="false"
+                  class="text-gray-400 group-hover:text-primary-500 group-focus:text-primary-500 dark:text-gray-500"
+                />
+              </button>
             </div>
             <div
               v-if="row.system_usage?.cost_state === 'partial'"
@@ -1072,7 +1106,7 @@
 import RequestTimingDetails from '@/components/requests/RequestTimingDetails.vue'
 import RequestIdLink from '@/components/common/RequestIdLink.vue'
 import MotionTransition from '@/components/common/MotionTransition.vue'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { useClipboard } from '@/composables/useClipboard'
@@ -1128,13 +1162,19 @@ import type { Column } from '@/components/common/table/types'
 // UsageTable.vue renders usage rows with request identity, billing, tokens, and optional
 // diagnostics for administrator and user pages. Parent-selected columns and visibility
 // flags determine which details are exposed; user billing and provider charges use their
-// own amount formatters.
+// own amount formatters. Short pages retain native rows; longer desktop pages use
+// a bounded scrolling viewport so measured virtualization renders the visible window.
 //
 // Floating cost, token, and timing panels render outside table cells to escape
 // scrolling-container clipping. Their row identities are checked after Vue updates before
-// positioning, so a superseded opening cannot position another row's panel. Timing
-// additionally supports pinned inspection on touch screens. Viewport measurements choose a
+// positioning, so a superseded opening cannot position another row's panel. Shallow selections
+// preserve raw row identities from shallow page results. Timing additionally supports pinned
+// inspection on touch screens. Viewport measurements choose a
 // side placement when space permits and clamp overlays when neither side fits.
+
+// USAGE_TABLE_VIRTUALIZE_THRESHOLD preserves native rendering for standard fifty-row pages,
+// while larger page sizes use measured rows inside a bounded scrolling viewport.
+const USAGE_TABLE_VIRTUALIZE_THRESHOLD = 50
 
 // providerBilled multiplies the provider statistics cost by the provider rate. A missing
 // statistics cost uses total cost, a missing multiplier uses one, and NaN produces zero for
@@ -1329,7 +1369,7 @@ const tooltipVisible = ref(false)
 const tooltipReady = ref(false)
 const tooltipRef = ref<HTMLElement | null>(null)
 const tooltipPosition = ref<TooltipPosition>({ x: 0, y: 0, arrowY: 0, placement: 'overlay' })
-const tooltipData = ref<AdminUsageLog | null>(null)
+const tooltipData = shallowRef<AdminUsageLog | null>(null)
 
 // tokenTooltipVisible, tokenTooltipReady, tokenTooltipRef, tokenTooltipPosition, and
 // tokenTooltipData coordinate the token panel: selection and mounting precede measured
@@ -1338,7 +1378,7 @@ const tokenTooltipVisible = ref(false)
 const tokenTooltipReady = ref(false)
 const tokenTooltipRef = ref<HTMLElement | null>(null)
 const tokenTooltipPosition = ref<TooltipPosition>({ x: 0, y: 0, arrowY: 0, placement: 'overlay' })
-const tokenTooltipData = ref<AdminUsageLog | null>(null)
+const tokenTooltipData = shallowRef<AdminUsageLog | null>(null)
 
 // tokenTooltipCacheWrites uses the same recorded buckets as the usage cell.
 const tokenTooltipCacheWrites = computed(() =>
@@ -1381,7 +1421,7 @@ const timingTooltipVisible = ref(false)
 const timingTooltipReady = ref(false)
 const timingTooltipRef = ref<HTMLElement | null>(null)
 const timingTooltipPosition = ref<TooltipPosition>({ x: 0, y: 0, arrowY: 0, placement: 'overlay' })
-const timingTooltipData = ref<AdminUsageLog | null>(null)
+const timingTooltipData = shallowRef<AdminUsageLog | null>(null)
 // timingTooltipAnchor identifies the click target exempt from outside-click dismissal,
 // while timingTooltipPinned keeps inspection open after pointer exit.
 const timingTooltipAnchor = ref<HTMLElement | null>(null)
@@ -1534,7 +1574,7 @@ const formatDuration = (ms: number | null | undefined): string => {
 // a mounted element. These checks discard work from an opening superseded by another row or
 // a close action. Only a current panel receives its calculated position and becomes ready
 // for display.
-const showTooltip = async (event: MouseEvent, row: AdminUsageLog) => {
+const showTooltip = async (event: MouseEvent | FocusEvent, row: AdminUsageLog) => {
   // Capture the cost selection before rendering, then reject hidden or replaced
   // rows before publishing measured position and readiness.
   const target = event.currentTarget as HTMLElement
@@ -1563,7 +1603,7 @@ const hideTooltip = () => {
 // closed or replaced while rendering. The accepted opening computes its viewport position
 // before exposing the ready state, so another row's measurement cannot be published into
 // the current token panel.
-const showTokenTooltip = async (event: MouseEvent, row: AdminUsageLog) => {
+const showTokenTooltip = async (event: MouseEvent | FocusEvent, row: AdminUsageLog) => {
   // Capture the token selection before rendering, then reject hidden or replaced
   // rows before publishing measured position and readiness.
   const target = event.currentTarget as HTMLElement
@@ -1675,3 +1715,11 @@ onUnmounted(() => {
   document.removeEventListener('click', handleTimingTooltipDocumentClick)
 })
 </script>
+
+<style scoped>
+/* Large desktop pages give the virtualizer a bounded viewport instead of measuring every row at once. */
+.usage-table-windowed :deep(.table-wrapper) {
+  max-height: 70vh;
+  max-height: 70dvh;
+}
+</style>

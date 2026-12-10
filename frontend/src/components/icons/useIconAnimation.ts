@@ -12,7 +12,9 @@ import type { IconDefinition } from './types'
 // controller. Awaited animation steps check that generation before starting
 // their successor, preventing a cancelled sequence from resuming after playback
 // replacement, an artwork replacement, or unmount. Cleanup releases listeners,
-// watchers, and attribute observation owned by the mounted instance.
+// watchers, and attribute observation owned by the mounted instance. Icons with
+// both activation options disabled wait for an explicit activation request
+// before installing interaction resources, keeping dense read-only lists idle.
 
 // INTERACTIVE_SELECTOR identifies controls whose text and surrounding hit area
 // share the icon feedback trigger.
@@ -53,7 +55,10 @@ export function useIconAnimation(
   const controls = useAnimationControls()
   let cleanup: (() => void) | undefined
 
-  onMounted(() => {
+  // bindInteraction attaches playback resources to the mounted SVG. Its caller
+  // waits until hover or programmatic playback is enabled, and cleanup retains
+  // ownership of every subscription created for that first activation.
+  const bindInteraction = () => {
     const svg = svgRef.value
     if (!svg) return
 
@@ -243,6 +248,26 @@ export function useIconAnimation(
       media.removeEventListener('change', update)
     }
     if (animationActive()) update()
+  }
+
+  onMounted(() => {
+    if (enabled() || animationActive()) {
+      bindInteraction()
+      return
+    }
+
+    // Static counters need only one activation subscription; release it before
+    // binding listeners so later option changes use the normal playback lifecycle.
+    const stopActivation = watch(
+      () => enabled() || animationActive(),
+      (requested) => {
+        if (!requested) return
+        stopActivation()
+        bindInteraction()
+      },
+      { flush: 'post' },
+    )
+    cleanup = stopActivation
   })
 
   onBeforeUnmount(() => cleanup?.())

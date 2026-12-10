@@ -373,7 +373,7 @@ import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import { vContentReveal } from '@/directives/contentReveal'
 
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
@@ -457,7 +457,9 @@ type EndpointSource = 'inbound' | 'upstream' | 'path'
 const usageStats = ref<UsageStatsResponse | null>(null)
 // The summary scope identifies the filters that own the displayed numeric totals.
 let usageStatsScope = ''
-const usageLogs = ref<UsageLog[]>([])
+// Rows are replaced together after a query; their nested billing fields remain
+// immutable during presentation and do not need individual reactive proxies.
+const usageLogs = shallowRef<UsageLog[]>([])
 const trendData = ref<TrendDataPoint[]>([])
 const requestedModelStats = ref<ModelStat[]>([])
 const groupStats = ref<GroupStat[]>([])

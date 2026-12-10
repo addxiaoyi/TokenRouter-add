@@ -17,7 +17,12 @@
       />
       <slot name="summary" />
     </button>
-    <Collapse :id="`${id}-content`" :open="open" :aria-labelledby="`${id}-trigger`">
+    <Collapse
+      :id="`${id}-content`"
+      :open="open"
+      :unmount-on-hide="unmountOnHide"
+      :aria-labelledby="`${id}-trigger`"
+    >
       <slot />
     </Collapse>
   </div>
@@ -28,13 +33,16 @@ import { useId } from 'vue'
 import Collapse from './Collapse.vue'
 import Icon from '@/components/icons/Icon.vue'
 
-// Disclosure.vue pairs a native disclosure button with a retained Collapse region. The
-// component defaults to closed and optionally syncs open state through v-model:open,
-// while one generated identifier connects the expanded state, trigger, and content
-// for assistive technology.
+// Disclosure.vue connects a native disclosure button to a Collapse region with
+// a generated identifier. Closed regions retain their children by default, so
+// forms keep their state. Read-only details can opt out of retaining children
+// and still let Collapse finish the exit transition before releasing them.
 
 defineProps<{
   summaryClass?: string // Disclosure trigger class list.
+  // unmountOnHide creates children on opening and releases them after the
+  // closing transition. Leave it unset when closed content must retain state.
+  unmountOnHide?: boolean
 }>()
 // id links the button and content through ARIA attributes, while open tracks
 // local or parent-bound expanded state with a closed default.

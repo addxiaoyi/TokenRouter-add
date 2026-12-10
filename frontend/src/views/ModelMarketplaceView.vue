@@ -753,6 +753,11 @@ watch(
 .reference-shell {
   @apply min-h-dvh pt-[var(--header-h)] text-gray-950 dark:text-white;
 }
+/* The catalog uses the page palette directly, keeping its long grid separate
+   from the shared viewport-sized ambient gradients during scrolling. */
+.reference-shell::before {
+  content: none;
+}
 .reference-header :deep(a[href='/login']) {
   white-space: nowrap;
   flex-shrink: 0;

@@ -41,6 +41,7 @@ function host(
     marked?: boolean // use marked div
     disabled?: boolean // initial disabled state
     label?: boolean // wrap associated input
+    enabled?: boolean // initial hover activation
   } = {},
 ) {
   return mount(
@@ -83,7 +84,10 @@ function host(
         }
       },
     }),
-    { props: { disabled: options.disabled }, attachTo: document.body },
+    {
+      props: { disabled: options.disabled, enabled: options.enabled ?? true },
+      attachTo: document.body,
+    },
   )
 }
 
@@ -110,6 +114,22 @@ afterEach(() => {
 })
 
 describe('图标交互', () => {
+  // Read-only counters mount with both activation options disabled. They must
+  // defer DOM observations until enabled, then retain normal playback and cleanup.
+  it('defers interaction resources for static icons until activation', async () => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe')
+    wrapper = host({ enabled: false })
+    expect(window.matchMedia).not.toHaveBeenCalled()
+    expect(observe).not.toHaveBeenCalled()
+    await wrapper.setProps({ enabled: true })
+    expect(window.matchMedia).toHaveBeenCalledTimes(1)
+    expect(observe).toHaveBeenCalled()
+    await wrapper.trigger('pointerenter')
+    expect(controls.start).toHaveBeenCalledWith('first')
+    wrapper.unmount()
+    expect(media.removeEventListener).toHaveBeenCalledWith('change', expect.any(Function))
+  })
+
   // Programmatic activity is toggled while hover handling is disabled. It must
   // play one sequence per activation, ignore additional pointer entry, reset
   // when cleared, and allow a later replay.
