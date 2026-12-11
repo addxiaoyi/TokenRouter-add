@@ -591,7 +591,7 @@ func TestAuthPendingIdentityService_ConsumeBrowserSessionScrubsLegacyCompletionT
 func TestSocialIdentityPersistenceAndReplay(t *testing.T) {
 	svc, client := newAuthPendingIdentityServiceTestClient(t)
 	ctx := context.Background()
-	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord} {
+	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord, identity.SocialGitee} {
 		user, err := client.User.Create().SetEmail(provider + "@example.com").SetPasswordHash("hash").SetSignupSource(provider).Save(ctx)
 		require.NoError(t, err)
 		_, err = client.AuthIdentity.Create().SetUserID(user.ID).SetProviderType(provider).SetProviderKey(provider).SetProviderSubject("123456789").Save(ctx)

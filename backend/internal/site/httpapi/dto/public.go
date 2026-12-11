@@ -22,6 +22,7 @@ type (
 	PublicSettings struct {
 		TelegramOAuthEnabled                bool                         `json:"telegram_oauth_enabled"`                  // Telegram login availability
 		DiscordOAuthEnabled                 bool                         `json:"discord_oauth_enabled"`                   // Discord login availability
+		GiteeOAuthEnabled                   bool                         `json:"gitee_oauth_enabled"`                     // Gitee login availability
 		Locale                              string                       `json:"locale"`                                  // selected request language
 		SiteTextOverrides                   []string                     `json:"site_text_overrides"`                     // configured text override keys
 		TextLanguages                       map[string]locale.Resolution `json:"text_languages"`                          // per-field language resolution

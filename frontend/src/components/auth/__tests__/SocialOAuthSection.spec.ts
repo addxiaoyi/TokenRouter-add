@@ -15,15 +15,18 @@ vi.mock('vue-i18n', () => ({
 }))
 
 describe('SocialOAuthSection', () => {
-  // Both fixed social providers carry the return path and promotion through the
+  // All fixed social providers carry the return path and promotion through the
   // parent gate. Disabling the component suppresses further authorization requests.
-  it.each(['telegram', 'discord'] as const)(
+  it.each(['telegram', 'discord', 'gitee'] as const)(
     'emits %s through the parent admission gate',
     async (provider) => {
       const wrapper = mount(SocialOAuthSection, {
         props: { provider, promoCode: ' promo ' },
         global: { stubs: { AuthProviderIcon: true } },
       })
+      expect(wrapper.get('button').text()).toContain(
+        `Continue with ${provider === 'telegram' ? 'Telegram' : provider === 'discord' ? 'Discord' : 'Gitee'}`,
+      )
       await wrapper.get('button').trigger('click')
       expect(wrapper.emitted('start')).toEqual([
         [{ provider, params: { redirect: '/profile', promo_code: 'promo' } }],

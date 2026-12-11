@@ -470,6 +470,8 @@ export default {
         'Get the Client ID and Client Secret in BotFather Login Widget. Add the callback below to Redirect URIs and the site origin to Trusted Origins. Keep RS256 signing.',
       discordHint:
         'Create an application in Discord Developer Portal, obtain its OAuth2 client credentials, and add the callback below to Redirects. Only identify and email scopes are requested.',
+      giteeHint:
+        'Create an application under Gitee Settings, Third-party applications, obtain its Client ID and Client Secret, and add the callback below as the application callback URL. Only the user_info scope is needed.',
       secretSaved: 'Configured; leave blank to keep the secret',
       secretNeeded: 'Enter the platform Client Secret',
       secretHint: 'Secrets are stored on the server. This input clears after saving.',

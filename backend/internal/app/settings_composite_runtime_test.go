@@ -147,7 +147,7 @@ func TestSettingsResponsesWSInvalidPatchDoesNotWrite(t *testing.T) {
 // settings pipeline. It protects effective credential validation, response masking,
 // blank-secret preservation, and unrelated partial updates after enablement.
 func TestSocialSettingsRoundTrip(t *testing.T) {
-	for _, provider := range []string{"telegram", "discord"} {
+	for _, provider := range []string{"telegram", "discord", "gitee"} {
 		t.Run(provider, func(t *testing.T) {
 			prefix := provider + "_oauth_"
 			handler, repo := newStepUpSwitchTestHandler(t, map[string]string{
@@ -319,6 +319,8 @@ func assertSettingsResponseFields(t *testing.T, data map[string]json.RawMessage,
 			expected = snapshot.TelegramOAuthClientSecret != ""
 		case "DiscordOAuthClientSecretConfigured":
 			expected = snapshot.DiscordOAuthClientSecret != ""
+		case "GiteeOAuthClientSecretConfigured":
+			expected = snapshot.GiteeOAuthClientSecret != ""
 		case "OpsMonitoringEnabled":
 			expected = method == http.MethodPut
 		case "DefaultSubscriptions":
@@ -480,7 +482,7 @@ func newCompositeSettingsHTTPFixture(repo settingscore.Repository, cfg *config.C
 }
 
 // TestSettingsFieldOwnership enumerates static participants and the flattened
-// update request type. It checks unique ownership, all 308 request fields are
+// update request type. It checks unique ownership, all 312 request fields are
 // represented, and no participant declares an extra field outside that request.
 func TestSettingsFieldOwnership(t *testing.T) {
 	defaults := scheduler.DefaultAdminSettingsDefaults()
@@ -513,7 +515,7 @@ func TestSettingsFieldOwnership(t *testing.T) {
 		delete(owners, name)
 		count++
 	}
-	require.Equal(t, 308, count, "HTTP 字段变化需要同步字段登记")
+	require.Equal(t, 312, count, "HTTP 字段变化需要同步字段登记")
 	require.Empty(t, owners, "参与者不应声明不存在的输入字段")
 }
 

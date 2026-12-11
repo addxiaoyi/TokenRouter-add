@@ -382,9 +382,13 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   telegram_oauth_client_secret_configured: boolean // Saved credential presence.
   telegram_oauth_redirect_url: string // Optional explicit backend callback.
   discord_oauth_enabled: boolean // discord login availability.
+  gitee_oauth_enabled: boolean // gitee login availability.
   discord_oauth_client_id: string // Authorization client identifier.
+  gitee_oauth_client_id: string // Authorization client identifier.
   discord_oauth_client_secret_configured: boolean // Saved credential presence.
+  gitee_oauth_client_secret_configured: boolean // Saved credential presence.
   discord_oauth_redirect_url: string // Optional explicit backend callback.
+  gitee_oauth_redirect_url: string // Optional explicit backend callback.
   qq_connect_enabled: boolean // QQ connect enabled.
   qq_connect_client_id: string // QQ connect client ID.
   qq_connect_client_secret_configured: boolean // QQ connect client secret configured.
@@ -694,9 +698,13 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   telegram_oauth_client_secret?: string // Blank retains saved credential.
   telegram_oauth_redirect_url?: string // Blank selects current public origin.
   discord_oauth_enabled?: boolean // Submitted login switch.
+  gitee_oauth_enabled?: boolean // Submitted login switch.
   discord_oauth_client_id?: string // Authorization client identifier.
+  gitee_oauth_client_id?: string // Authorization client identifier.
   discord_oauth_client_secret?: string // Blank retains saved credential.
+  gitee_oauth_client_secret?: string // Blank retains saved credential.
   discord_oauth_redirect_url?: string // Blank selects current public origin.
+  gitee_oauth_redirect_url?: string // Blank selects current public origin.
   qq_connect_enabled?: boolean // QQ connect enabled.
   qq_connect_client_id?: string // QQ connect client ID.
   qq_connect_client_secret?: string // QQ connect client secret.

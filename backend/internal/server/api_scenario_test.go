@@ -293,6 +293,7 @@ func TestAPIContracts(t *testing.T) {
 					"phone_bound": false,
 					"telegram_bound": false,
 					"discord_bound": false,
+					"gitee_bound": false,
 					"identities": {
 						"email": {
 							"provider": "email",
@@ -353,6 +354,14 @@ func TestAPIContracts(t *testing.T) {
   "can_bind": true,
   "can_unbind": false,
   "bind_start_path": "/api/v1/auth/oauth/discord/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"gitee": {
+  "provider": "gitee",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/gitee/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 },
 "qq": {
 							"provider": "qq",
@@ -431,6 +440,14 @@ func TestAPIContracts(t *testing.T) {
   "can_unbind": false,
   "bind_start_path": "/api/v1/auth/oauth/discord/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 },
+"gitee": {
+  "provider": "gitee",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/gitee/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
 "qq": {
 							"provider": "qq",
 							"bound": false,
@@ -507,6 +524,14 @@ func TestAPIContracts(t *testing.T) {
   "can_bind": true,
   "can_unbind": false,
   "bind_start_path": "/api/v1/auth/oauth/discord/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"gitee": {
+  "provider": "gitee",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/gitee/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 },
 "qq": {
 							"provider": "qq",
@@ -727,7 +752,7 @@ func TestAPIContracts(t *testing.T) {
 						"is_exclusive": false,
 						"status": "active",
 						"claude_code_only": false,
-						"protocol_fallbacks": null, "responses_image_policy": "", "allowed_protocols": [
+						"protocol_fallbacks": null, "responses_image_policy": "", "routing_only": false, "allowed_protocols": [
 							"anthropic_messages",
 							"openai_responses",
 							"openai_chat_completions"
@@ -1419,6 +1444,10 @@ func TestAPIContracts(t *testing.T) {
 "discord_oauth_client_id": "",
 "discord_oauth_client_secret_configured": false,
 "discord_oauth_redirect_url": "",
+"gitee_oauth_enabled": false,
+"gitee_oauth_client_id": "",
+"gitee_oauth_client_secret_configured": false,
+"gitee_oauth_redirect_url": "",
 "qq_connect_enabled": false,
 					"qq_connect_client_id": "",
 					"qq_connect_client_secret_configured": false,
@@ -2057,6 +2086,10 @@ func TestAPIContracts(t *testing.T) {
 "discord_oauth_client_id": "",
 "discord_oauth_client_secret_configured": false,
 "discord_oauth_redirect_url": "",
+"gitee_oauth_enabled": false,
+"gitee_oauth_client_id": "",
+"gitee_oauth_client_secret_configured": false,
+"gitee_oauth_redirect_url": "",
 "qq_connect_enabled": false,
 					"qq_connect_client_id": "",
 					"qq_connect_client_secret_configured": false,

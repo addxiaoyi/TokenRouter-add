@@ -102,6 +102,7 @@ export function createSettingsHydration(
     form.qq_connect_client_secret = ''
     form.telegram_oauth_client_secret = ''
     form.discord_oauth_client_secret = ''
+    form.gitee_oauth_client_secret = ''
     form.sms_juhe_key = ''
     form.dingtalk_connect_client_secret = ''
     form.wechat_connect_app_secret = ''

@@ -143,6 +143,7 @@ export interface PublicSettings {
   qq_oauth_enabled?: boolean // QQ authentication availability.
   telegram_oauth_enabled?: boolean // Configured Telegram login availability.
   discord_oauth_enabled?: boolean // Configured Discord login availability.
+  gitee_oauth_enabled?: boolean // Configured Gitee login availability.
   sms_login_enabled?: boolean // SMS code login availability.
   dingtalk_oauth_enabled?: boolean // DingTalk authentication availability.
   wechat_oauth_enabled: boolean // WeChat authentication availability.

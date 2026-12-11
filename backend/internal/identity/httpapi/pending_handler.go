@@ -991,7 +991,7 @@ func (h *PendingHandler) CreatePendingAccountForProvider(c *gin.Context, provide
 // current active login target before binding.
 //
 // Invitation, email, binding-login, and required-adoption steps keep the
-// browser session available. Telegram and Discord logins also retain it while
+// browser session available. Telegram, Discord, and Gitee logins also retain it while
 // an enabled local TOTP challenge is pending. Other sessions may apply adoption only when token
 // issuance is eligible or the intent binds a current user. Adoption precedes
 // separate consumption, and fresh credentials are issued afterward; later

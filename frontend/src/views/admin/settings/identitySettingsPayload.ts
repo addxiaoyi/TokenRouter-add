@@ -41,9 +41,13 @@ export function buildIdentitySettingsPayload(
     | 'telegram_oauth_client_secret'
     | 'telegram_oauth_redirect_url'
     | 'discord_oauth_enabled'
+    | 'gitee_oauth_enabled'
     | 'discord_oauth_client_id'
+    | 'gitee_oauth_client_id'
     | 'discord_oauth_client_secret'
+    | 'gitee_oauth_client_secret'
     | 'discord_oauth_redirect_url'
+    | 'gitee_oauth_redirect_url'
     | 'qq_connect_enabled'
     | 'qq_connect_client_id'
     | 'qq_connect_client_secret'
@@ -126,9 +130,13 @@ export function buildIdentitySettingsPayload(
   | 'telegram_oauth_client_secret'
   | 'telegram_oauth_redirect_url'
   | 'discord_oauth_enabled'
+  | 'gitee_oauth_enabled'
   | 'discord_oauth_client_id'
+  | 'gitee_oauth_client_id'
   | 'discord_oauth_client_secret'
+  | 'gitee_oauth_client_secret'
   | 'discord_oauth_redirect_url'
+  | 'gitee_oauth_redirect_url'
   | 'qq_connect_enabled'
   | 'qq_connect_client_id'
   | 'qq_connect_client_secret'
@@ -218,9 +226,13 @@ export function buildIdentitySettingsPayload(
     telegram_oauth_client_secret: form.telegram_oauth_client_secret?.trim() || undefined,
     telegram_oauth_redirect_url: form.telegram_oauth_redirect_url,
     discord_oauth_enabled: form.discord_oauth_enabled,
+    gitee_oauth_enabled: form.gitee_oauth_enabled,
     discord_oauth_client_id: form.discord_oauth_client_id,
+    gitee_oauth_client_id: form.gitee_oauth_client_id,
     discord_oauth_client_secret: form.discord_oauth_client_secret?.trim() || undefined,
+    gitee_oauth_client_secret: form.gitee_oauth_client_secret?.trim() || undefined,
     discord_oauth_redirect_url: form.discord_oauth_redirect_url,
+    gitee_oauth_redirect_url: form.gitee_oauth_redirect_url,
     qq_connect_enabled: form.qq_connect_enabled,
 
     qq_connect_client_id: form.qq_connect_client_id,

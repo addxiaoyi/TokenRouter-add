@@ -439,6 +439,8 @@ export default {
         '在 BotFather 的 Login Widget 中取得 Client ID 和 Client Secret，将下方回调地址填入 Redirect URIs，本站来源填入 Trusted Origins，签名算法保留 RS256。',
       discordHint:
         '在 Discord Developer Portal 创建应用，取得 OAuth2 Client ID 和 Client Secret，将下方地址加入 Redirects。授权只使用 identify 和 email。',
+      giteeHint:
+        '在 Gitee「设置 → 第三方应用」创建应用，取得 Client ID 和 Client Secret，将下方地址填入应用回调地址，权限只勾选 user_info。',
       secretSaved: '已配置，留空保留原密钥',
       secretNeeded: '请输入平台提供的 Client Secret',
       secretHint: '密钥仅保存到后端，保存后输入框会清空。',

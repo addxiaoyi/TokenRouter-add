@@ -15,7 +15,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
-// social_oauth.go carries Telegram and Discord browser authorization into shared
+// social_oauth.go carries Telegram, Discord, and Gitee browser authorization into shared
 // pending login and account binding. Each provider has its own state, verifier,
 // nonce, callback, and target cookies, preventing one provider's callback from
 // consuming another provider's ceremony. Existing browser proof and pending
@@ -148,7 +148,12 @@ func (h *SocialHandler) SocialOAuthStart(c *gin.Context) {
 	query := url.Values{
 		"response_type": {"code"}, "client_id": {options.ClientID},
 		"redirect_uri": {callback}, "scope": {protocol.Scopes}, "state": {state},
-		"code_challenge": {oauthpkce.Challenge(verifier)}, "code_challenge_method": {"S256"},
+	}
+	if protocol.UsePKCE {
+		// Gitee does not document PKCE, so its authorization request omits the
+		// challenge and its code exchange omits the verifier.
+		query.Set("code_challenge", oauthpkce.Challenge(verifier))
+		query.Set("code_challenge_method", "S256")
 	}
 	if provider == identity.SocialTelegram {
 		query.Set("nonce", nonce)
@@ -281,7 +286,7 @@ func setSocialCookie(c *gin.Context, provider, field, value string, age int) {
 // account instead of publishing an access token from provider proof alone.
 func (h *PendingHandler) requireSocialLoginTotp(c *gin.Context, session *identity.PendingAuthSession, user *identity.User) bool {
 	if user == nil || !user.TotpEnabled ||
-		(session.ProviderType != identity.SocialTelegram && session.ProviderType != identity.SocialDiscord) ||
+		(session.ProviderType != identity.SocialTelegram && session.ProviderType != identity.SocialDiscord && session.ProviderType != identity.SocialGitee) ||
 		!h.settingSvc.IsTotpEnabled(c.Request.Context()) {
 		return false
 	}

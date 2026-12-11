@@ -44,7 +44,7 @@ func TestSocialLoginProviderMigration(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	require.NoError(t, postgres.ApplyMigrations(ctx, db, migrations.FS))
 	require.NoError(t, postgres.ApplyMigrations(ctx, db, migrations.FS))
-	for _, provider := range []string{"telegram", "discord", "qq", "phone"} {
+	for _, provider := range []string{"telegram", "discord", "gitee", "qq", "phone"} {
 		var userID int64
 		err := db.QueryRowContext(ctx, "INSERT INTO users (email,password_hash,signup_source) VALUES ($1,'hash',$2) RETURNING id", provider+"@example.com", provider).Scan(&userID)
 		require.NoError(t, err)

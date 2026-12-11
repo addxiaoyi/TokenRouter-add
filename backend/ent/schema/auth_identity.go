@@ -34,6 +34,7 @@ var authProviderTypes = map[string]struct{}{
 	"phone":    {},
 	"telegram": {},
 	"discord":  {},
+	"gitee":    {},
 }
 
 // AuthIdentity stores the canonical login identity for an account.

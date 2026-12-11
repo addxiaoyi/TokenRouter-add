@@ -20,7 +20,7 @@ import (
 // fail before persistence while untouched provider values remain absent.
 func TestSocialSettingsPartialUpdates(t *testing.T) {
 	participant := SettingsParticipant(nil)
-	for _, provider := range []string{SocialTelegram, SocialDiscord} {
+	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee} {
 		t.Run(provider, func(t *testing.T) {
 			prefix := provider + "_oauth_"
 			current := map[string]string{prefix + "enabled": "false", prefix + "client_id": "client", prefix + "client_secret": "private"}
@@ -74,7 +74,7 @@ func TestSocialIdentityUnbindProtection(t *testing.T) {
 	require.False(t, service.ProfileCanUnbindProvider(SocialTelegram, user, records))
 	records = append(records, UserAuthIdentityRecord{ProviderType: SocialDiscord})
 	require.True(t, service.ProfileCanUnbindProvider(SocialTelegram, user, records))
-	for _, provider := range []string{SocialTelegram, SocialDiscord} {
+	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee} {
 		path, err := ProfileBuildUserIdentityBindAuthorizeURL(provider, "/profile")
 		require.NoError(t, err)
 		require.Contains(t, path, "/oauth/"+provider+"/bind/start?")

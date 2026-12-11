@@ -40,6 +40,7 @@ type PublicAuthSettings struct {
 	QQ       bool
 	Telegram bool // configured Telegram login availability
 	Discord  bool // configured Discord login availability
+	Gitee    bool // configured Gitee login availability
 	// SMSLogin follows the runtime switch exactly: only a stored true
 	// advertises phone code login. SMSLogin: advertised SMS code login.
 	SMSLogin bool
@@ -115,6 +116,7 @@ func (s *OAuthSettings) PublicSettingsFromValues(settings map[string]string) Pub
 	return PublicAuthSettings{
 		Telegram: SocialOAuthPublicEnabled(settings, SocialTelegram),
 		Discord:  SocialOAuthPublicEnabled(settings, SocialDiscord),
+		Gitee:    SocialOAuthPublicEnabled(settings, SocialGitee),
 		LinuxDo:  linuxDoEnabled, DingTalk: dingTalkEnabled, OIDC: oidcEnabled, OIDCName: oidcProviderName, QQ: qqEnabled, SMSLogin: smsLoginEnabled,
 		WeChat: weChatEnabled, WeChatOpen: weChatOpenEnabled, WeChatMP: weChatMPEnabled, WeChatMobile: weChatMobileEnabled,
 		GitHub: gitHubOAuthEnabled, Google: googleOAuthEnabled, GoogleOneTap: googleOneTapEnabled, GoogleClientID: googleOAuthClientID,
