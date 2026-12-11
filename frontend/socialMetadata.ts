@@ -216,6 +216,12 @@ export function renderSocialMetadata(settings: SocialMetadata, requestURL: strin
   add('name', 'description', description)
   if (canonical) tags.push(`<link rel="canonical" href="${escapeAttribute(canonical)}" />`)
   add('name', 'twitter:card', image ? 'summary_large_image' : 'summary')
+  if (canonical) {
+    // Twitter's legacy domain and URL fields mirror the canonical address so
+    // card validators that ignore Open Graph still resolve the same page.
+    add('name', 'twitter:domain', new URL(canonical).host)
+    add('name', 'twitter:url', canonical)
+  }
   add('name', 'twitter:title', shareTitle)
   add('name', 'twitter:description', description)
   add('name', 'twitter:image', image)
