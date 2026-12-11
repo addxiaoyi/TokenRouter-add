@@ -141,6 +141,9 @@ func (s *Public) ValidateCreateParams(ctx context.Context, userID int64, params 
 	if group.ClaudeCodeOnly {
 		return nil, ErrCreativeGroupForbidden
 	}
+	if group.RoutingOnly {
+		return nil, ErrCreativeRoutingOnlyGroup
+	}
 	if !group.AllowImageGeneration {
 		return nil, ErrCreativeGroupImageDisabled
 	}

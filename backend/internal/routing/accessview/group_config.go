@@ -58,6 +58,12 @@ type GroupConfig struct {
 	// target. Gateway callers supply that identity and the target group's flag.
 	SessionIsolationEnabled bool
 
+	// RoutingOnly marks a group that only selects providers. Requests
+	// entering it are priced from the billing group recorded on the landed
+	// provider binding instead of this group's RateMultiplier; false keeps
+	// entry-group billing for every request.
+	RoutingOnly bool
+
 	AllowImageGeneration      bool // legacy image-generation permission
 	AllowBatchImageGeneration bool // legacy batch-generation permission
 

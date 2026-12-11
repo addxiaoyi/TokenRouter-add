@@ -43,6 +43,10 @@ type VideoCompletion struct {
 	// replaces it only when a saved creation origin produces positive
 	// end-to-end duration, leaving polling evidence otherwise.
 	Duration time.Duration // poll or end-to-end elapsed time
+	// BillingGroupID and BillingGroupRateMultiplier carry the creation
+	// snapshot's landed billing group into recording; nil keeps entry billing.
+	BillingGroupID             *int64  // landed billing group identity
+	BillingGroupRateMultiplier float64 // landed billing group rate
 }
 
 // VideoNotice carries video-cache decisions and available task evidence to
@@ -161,6 +165,11 @@ func (s *VideoTasks) PrepareCompletion(ctx context.Context, userID, keyID int64,
 		}
 		if strings.TrimSpace(merged.ResponseID) == "" {
 			merged.ResponseID = taskRequestID
+		}
+		if pending.BillingGroupID != nil && *pending.BillingGroupID > 0 {
+			id := *pending.BillingGroupID
+			merged.BillingGroupID = &id
+			merged.BillingGroupRateMultiplier = pending.BillingGroupRateMultiplier
 		}
 	}
 	if strings.TrimSpace(merged.Model) == "" {

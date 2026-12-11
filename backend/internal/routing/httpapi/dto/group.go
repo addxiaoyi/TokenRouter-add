@@ -40,6 +40,9 @@ type Group struct {
 	// SessionIsolationEnabled rejects a designated session when its existing
 	// assignment belongs to another group.
 	SessionIsolationEnabled bool `json:"session_isolation_enabled"` // cross-group session isolation flag
+	// RoutingOnly reports that the group only selects providers and landed
+	// bindings carry the billing group that prices each request.
+	RoutingOnly bool `json:"routing_only"` // landed-group billing routing-only flag
 
 	// AllowImageGeneration and AllowBatchImageGeneration mirror image admission
 	// derived from protocol settings for internal compatibility consumers. Both

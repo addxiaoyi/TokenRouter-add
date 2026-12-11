@@ -62,3 +62,50 @@ func TestProviderWireReadsExistingNestedGroup(t *testing.T) {
 	require.NoError(t, json.Unmarshal(again, &stored))
 	require.Contains(t, string(stored["ProviderGroups"]), `"ProviderGroups":null`)
 }
+
+// TestProviderWirePreservesMembershipBillingGroup round-trips a membership
+// carrying a landed billing group and its rate multiplier, and decodes a
+// historical payload without those fields. Assigned bindings must retain
+// both values through scheduler storage, while historical bindings decode
+// unset so entry-group billing applies.
+func TestProviderWirePreservesMembershipBillingGroup(t *testing.T) {
+	billingGroupID := int64(12)
+	value := &provider.Record{ID: 1, ProviderGroups: []provider.GroupMembership{
+		{ProviderID: 1, GroupID: 11, BillingGroupID: &billingGroupID, BillingGroupRateMultiplier: 0.5},
+		{ProviderID: 1, GroupID: 13},
+	}}
+	raw, err := MarshalProviderRecord(value)
+	require.NoError(t, err)
+	decoded, err := UnmarshalProviderRecord(raw)
+	require.NoError(t, err)
+	require.Len(t, decoded.ProviderGroups, 2)
+	require.NotNil(t, decoded.ProviderGroups[0].BillingGroupID)
+	require.Equal(t, int64(12), *decoded.ProviderGroups[0].BillingGroupID)
+	require.Equal(t, 0.5, decoded.ProviderGroups[0].BillingGroupRateMultiplier)
+	require.Nil(t, decoded.ProviderGroups[1].BillingGroupID)
+	require.Zero(t, decoded.ProviderGroups[1].BillingGroupRateMultiplier)
+
+	historical, err := UnmarshalProviderRecord([]byte(`{"ID":1,"ProviderGroups":[{"ProviderID":1,"GroupID":11,"Provider":null,"Group":null}]}`))
+	require.NoError(t, err)
+	require.Len(t, historical.ProviderGroups, 1)
+	require.Nil(t, historical.ProviderGroups[0].BillingGroupID)
+	require.Zero(t, historical.ProviderGroups[0].BillingGroupRateMultiplier)
+}
+
+// TestFilterSchedulerProviderGroupsPreservesBillingGroup filters
+// memberships for a scheduler snapshot. Surviving entries must keep their
+// landed billing group and rate, with the ID pointer detached from the
+// source record.
+func TestFilterSchedulerProviderGroupsPreservesBillingGroup(t *testing.T) {
+	billingGroupID := int64(12)
+	filtered := filterSchedulerProviderGroups([]provider.GroupMembership{
+		{ProviderID: 1, GroupID: 11, BillingGroupID: &billingGroupID, BillingGroupRateMultiplier: 0.5},
+		{ProviderID: 1, GroupID: 0, BillingGroupID: &billingGroupID},
+	})
+	require.Len(t, filtered, 1)
+	require.NotNil(t, filtered[0].BillingGroupID)
+	require.Equal(t, int64(12), *filtered[0].BillingGroupID)
+	require.Equal(t, 0.5, filtered[0].BillingGroupRateMultiplier)
+	*filtered[0].BillingGroupID = 99
+	require.Equal(t, int64(12), billingGroupID)
+}

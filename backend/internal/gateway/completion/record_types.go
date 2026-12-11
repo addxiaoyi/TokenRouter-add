@@ -185,6 +185,11 @@ type KeySnapshot struct {
 	Quota                                    float64        // USD quota limit
 	HasRateLimits                            bool           // positive rolling limits present
 	Group                                    *GroupSnapshot // selected group billing data
+	// BillingGroup carries the landed billing group when the entry group is
+	// routing-only and the serving provider binding names one. Nil keeps
+	// entry-group pricing; GroupID and Group always retain the entry group
+	// for subscription coverage and usage attribution.
+	BillingGroup *GroupSnapshot // landed billing group, nil for entry billing
 }
 
 // GroupSnapshot contains group fields used by completion billing.

@@ -2,9 +2,12 @@ package routing
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
+	infraerrors "github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 	"github.com/TokenFlux/TokenRouter/internal/protocol"
 )
 
@@ -142,4 +145,93 @@ func SanitizeGroupMessagesDispatchFields(g *Group) {
 	// request admission consults AllowedProtocols, so this field follows that
 	// authoritative selection.
 	g.AllowMessagesDispatch = g.AllowsClientProtocol(protocol.ProtocolAnthropicMessages)
+}
+
+// validateBillingGroupTarget checks one landed billing group selection for
+// the group identified by groupID. The target must exist, must not be the
+// group itself, and must not be routing-only, because a routing-only group
+// has no price of its own to bill from. Soft-deleted targets read as
+// missing through GetByIDLite and are rejected the same way.
+func (s *GroupAdmin) validateBillingGroupTarget(ctx context.Context, groupID, billingGroupID int64) error {
+	if billingGroupID == groupID {
+		return infraerrors.Newf(infraerrors.Category(400), "INVALID_BILLING_GROUP", "billing group cannot be the group itself")
+	}
+	target, err := s.groupRepo.GetByIDLite(ctx, billingGroupID)
+	if err != nil {
+		if errors.Is(err, ErrGroupNotFound) {
+			return infraerrors.Newf(infraerrors.Category(400), "INVALID_BILLING_GROUP", "billing group %d not found", billingGroupID)
+		}
+		return err
+	}
+	if target.RoutingOnly {
+		return infraerrors.Newf(infraerrors.Category(400), "INVALID_BILLING_GROUP", "billing group %d (%s) is routing-only and cannot price requests", target.ID, target.Name)
+	}
+	return nil
+}
+
+// validateRoutingOnlyBindings requires every binding of a group becoming
+// routing-only to name a valid billing group, so no landed provider can
+// serve a request without a price source. The error lists each unset
+// provider by ID and name, plus any binding whose stored billing group no
+// longer validates.
+func (s *GroupAdmin) validateRoutingOnlyBindings(ctx context.Context, groupID int64) error {
+	bindings, err := s.groupRepo.ListProviderBindings(ctx, groupID)
+	if err != nil {
+		return err
+	}
+	var unset []string
+	validated := make(map[int64]error)
+	for _, binding := range bindings {
+		if binding.BillingGroupID == nil {
+			unset = append(unset, fmt.Sprintf("%d (%s)", binding.ProviderID, binding.ProviderName))
+			continue
+		}
+		targetID := *binding.BillingGroupID
+		if _, seen := validated[targetID]; !seen {
+			validated[targetID] = s.validateBillingGroupTarget(ctx, groupID, targetID)
+		}
+		if validated[targetID] != nil {
+			return validated[targetID]
+		}
+	}
+	if len(unset) > 0 {
+		return infraerrors.Newf(infraerrors.Category(400), "ROUTING_ONLY_BINDINGS_UNSET",
+			"routing-only group requires a billing group on every provider binding; unset providers: %s", strings.Join(unset, ", "))
+	}
+	return nil
+}
+
+// validateNotReferencedAsBillingGroup rejects making a group routing-only
+// while bindings in other groups name it as their billing group, because
+// those requests would lose their price source.
+func (s *GroupAdmin) validateNotReferencedAsBillingGroup(ctx context.Context, groupID int64) error {
+	count, err := s.groupRepo.CountProviderBindingsByBillingGroup(ctx, groupID, groupID)
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return infraerrors.Newf(infraerrors.Category(400), "GROUP_IS_BILLING_GROUP",
+			"group is the billing group for %d provider binding(s) in other groups and cannot become routing-only", count)
+	}
+	return nil
+}
+
+// routingOnlyCopiedProvidersError reports copied providers that would enter
+// a routing-only group without billing groups. Membership copying binds
+// providers without landed billing assignments, so creation and replacement
+// copies cannot satisfy the routing-only invariant on their own.
+func routingOnlyCopiedProvidersError(providerIDs []int64) error {
+	ids := append([]int64(nil), providerIDs...)
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	parts := make([]string, 0, len(ids))
+	seen := make(map[int64]struct{}, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		parts = append(parts, fmt.Sprintf("%d", id))
+	}
+	return infraerrors.Newf(infraerrors.Category(400), "ROUTING_ONLY_BINDINGS_UNSET",
+		"routing-only group requires a billing group on every provider binding; copied providers have none: %s", strings.Join(parts, ", "))
 }

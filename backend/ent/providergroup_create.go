@@ -36,6 +36,20 @@ func (_c *ProviderGroupCreate) SetGroupID(v int64) *ProviderGroupCreate {
 	return _c
 }
 
+// SetBillingGroupID sets the "billing_group_id" field.
+func (_c *ProviderGroupCreate) SetBillingGroupID(v int64) *ProviderGroupCreate {
+	_c.mutation.SetBillingGroupID(v)
+	return _c
+}
+
+// SetNillableBillingGroupID sets the "billing_group_id" field if the given value is not nil.
+func (_c *ProviderGroupCreate) SetNillableBillingGroupID(v *int64) *ProviderGroupCreate {
+	if v != nil {
+		_c.SetBillingGroupID(*v)
+	}
+	return _c
+}
+
 // SetCreatedAt sets the "created_at" field.
 func (_c *ProviderGroupCreate) SetCreatedAt(v time.Time) *ProviderGroupCreate {
 	_c.mutation.SetCreatedAt(v)
@@ -141,6 +155,10 @@ func (_c *ProviderGroupCreate) createSpec() (*ProviderGroup, *sqlgraph.CreateSpe
 		_spec = sqlgraph.NewCreateSpec(providergroup.Table, nil)
 	)
 	_spec.OnConflict = _c.conflict
+	if value, ok := _c.mutation.BillingGroupID(); ok {
+		_spec.SetField(providergroup.FieldBillingGroupID, field.TypeInt64, value)
+		_node.BillingGroupID = &value
+	}
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(providergroup.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
@@ -255,6 +273,30 @@ func (u *ProviderGroupUpsert) UpdateGroupID() *ProviderGroupUpsert {
 	return u
 }
 
+// SetBillingGroupID sets the "billing_group_id" field.
+func (u *ProviderGroupUpsert) SetBillingGroupID(v int64) *ProviderGroupUpsert {
+	u.Set(providergroup.FieldBillingGroupID, v)
+	return u
+}
+
+// UpdateBillingGroupID sets the "billing_group_id" field to the value that was provided on create.
+func (u *ProviderGroupUpsert) UpdateBillingGroupID() *ProviderGroupUpsert {
+	u.SetExcluded(providergroup.FieldBillingGroupID)
+	return u
+}
+
+// AddBillingGroupID adds v to the "billing_group_id" field.
+func (u *ProviderGroupUpsert) AddBillingGroupID(v int64) *ProviderGroupUpsert {
+	u.Add(providergroup.FieldBillingGroupID, v)
+	return u
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (u *ProviderGroupUpsert) ClearBillingGroupID() *ProviderGroupUpsert {
+	u.SetNull(providergroup.FieldBillingGroupID)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -325,6 +367,34 @@ func (u *ProviderGroupUpsertOne) SetGroupID(v int64) *ProviderGroupUpsertOne {
 func (u *ProviderGroupUpsertOne) UpdateGroupID() *ProviderGroupUpsertOne {
 	return u.Update(func(s *ProviderGroupUpsert) {
 		s.UpdateGroupID()
+	})
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (u *ProviderGroupUpsertOne) SetBillingGroupID(v int64) *ProviderGroupUpsertOne {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.SetBillingGroupID(v)
+	})
+}
+
+// AddBillingGroupID adds v to the "billing_group_id" field.
+func (u *ProviderGroupUpsertOne) AddBillingGroupID(v int64) *ProviderGroupUpsertOne {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.AddBillingGroupID(v)
+	})
+}
+
+// UpdateBillingGroupID sets the "billing_group_id" field to the value that was provided on create.
+func (u *ProviderGroupUpsertOne) UpdateBillingGroupID() *ProviderGroupUpsertOne {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.UpdateBillingGroupID()
+	})
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (u *ProviderGroupUpsertOne) ClearBillingGroupID() *ProviderGroupUpsertOne {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.ClearBillingGroupID()
 	})
 }
 
@@ -541,6 +611,34 @@ func (u *ProviderGroupUpsertBulk) SetGroupID(v int64) *ProviderGroupUpsertBulk {
 func (u *ProviderGroupUpsertBulk) UpdateGroupID() *ProviderGroupUpsertBulk {
 	return u.Update(func(s *ProviderGroupUpsert) {
 		s.UpdateGroupID()
+	})
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (u *ProviderGroupUpsertBulk) SetBillingGroupID(v int64) *ProviderGroupUpsertBulk {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.SetBillingGroupID(v)
+	})
+}
+
+// AddBillingGroupID adds v to the "billing_group_id" field.
+func (u *ProviderGroupUpsertBulk) AddBillingGroupID(v int64) *ProviderGroupUpsertBulk {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.AddBillingGroupID(v)
+	})
+}
+
+// UpdateBillingGroupID sets the "billing_group_id" field to the value that was provided on create.
+func (u *ProviderGroupUpsertBulk) UpdateBillingGroupID() *ProviderGroupUpsertBulk {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.UpdateBillingGroupID()
+	})
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (u *ProviderGroupUpsertBulk) ClearBillingGroupID() *ProviderGroupUpsertBulk {
+	return u.Update(func(s *ProviderGroupUpsert) {
+		s.ClearBillingGroupID()
 	})
 }
 

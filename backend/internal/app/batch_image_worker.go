@@ -47,6 +47,7 @@ func (r batchPricingGroups) GetByIDLite(ctx context.Context, id int64) (*batchim
 	return &batchimage.GroupView{
 		ID:                           value.ID,
 		AllowBatchImageGeneration:    value.AllowsClientProtocol(protocol.ProtocolImageBatches),
+		RoutingOnly:                  value.RoutingOnly,
 		RateMultiplier:               value.RateMultiplier,
 		BatchImageDiscountMultiplier: settings.BatchImageDiscountMultiplier,
 		BatchImageHoldMultiplier:     settings.BatchImageHoldMultiplier,

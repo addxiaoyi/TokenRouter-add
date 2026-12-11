@@ -57,6 +57,33 @@ func (_u *ProviderGroupUpdate) SetNillableGroupID(v *int64) *ProviderGroupUpdate
 	return _u
 }
 
+// SetBillingGroupID sets the "billing_group_id" field.
+func (_u *ProviderGroupUpdate) SetBillingGroupID(v int64) *ProviderGroupUpdate {
+	_u.mutation.ResetBillingGroupID()
+	_u.mutation.SetBillingGroupID(v)
+	return _u
+}
+
+// SetNillableBillingGroupID sets the "billing_group_id" field if the given value is not nil.
+func (_u *ProviderGroupUpdate) SetNillableBillingGroupID(v *int64) *ProviderGroupUpdate {
+	if v != nil {
+		_u.SetBillingGroupID(*v)
+	}
+	return _u
+}
+
+// AddBillingGroupID adds value to the "billing_group_id" field.
+func (_u *ProviderGroupUpdate) AddBillingGroupID(v int64) *ProviderGroupUpdate {
+	_u.mutation.AddBillingGroupID(v)
+	return _u
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (_u *ProviderGroupUpdate) ClearBillingGroupID() *ProviderGroupUpdate {
+	_u.mutation.ClearBillingGroupID()
+	return _u
+}
+
 // SetProvider sets the "provider" edge to the Provider entity.
 func (_u *ProviderGroupUpdate) SetProvider(v *Provider) *ProviderGroupUpdate {
 	return _u.SetProviderID(v.ID)
@@ -133,6 +160,15 @@ func (_u *ProviderGroupUpdate) sqlSave(ctx context.Context) (_node int, err erro
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.BillingGroupID(); ok {
+		_spec.SetField(providergroup.FieldBillingGroupID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBillingGroupID(); ok {
+		_spec.AddField(providergroup.FieldBillingGroupID, field.TypeInt64, value)
+	}
+	if _u.mutation.BillingGroupIDCleared() {
+		_spec.ClearField(providergroup.FieldBillingGroupID, field.TypeInt64)
 	}
 	if _u.mutation.ProviderCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -237,6 +273,33 @@ func (_u *ProviderGroupUpdateOne) SetNillableGroupID(v *int64) *ProviderGroupUpd
 	if v != nil {
 		_u.SetGroupID(*v)
 	}
+	return _u
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (_u *ProviderGroupUpdateOne) SetBillingGroupID(v int64) *ProviderGroupUpdateOne {
+	_u.mutation.ResetBillingGroupID()
+	_u.mutation.SetBillingGroupID(v)
+	return _u
+}
+
+// SetNillableBillingGroupID sets the "billing_group_id" field if the given value is not nil.
+func (_u *ProviderGroupUpdateOne) SetNillableBillingGroupID(v *int64) *ProviderGroupUpdateOne {
+	if v != nil {
+		_u.SetBillingGroupID(*v)
+	}
+	return _u
+}
+
+// AddBillingGroupID adds value to the "billing_group_id" field.
+func (_u *ProviderGroupUpdateOne) AddBillingGroupID(v int64) *ProviderGroupUpdateOne {
+	_u.mutation.AddBillingGroupID(v)
+	return _u
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (_u *ProviderGroupUpdateOne) ClearBillingGroupID() *ProviderGroupUpdateOne {
+	_u.mutation.ClearBillingGroupID()
 	return _u
 }
 
@@ -348,6 +411,15 @@ func (_u *ProviderGroupUpdateOne) sqlSave(ctx context.Context) (_node *ProviderG
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.BillingGroupID(); ok {
+		_spec.SetField(providergroup.FieldBillingGroupID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBillingGroupID(); ok {
+		_spec.AddField(providergroup.FieldBillingGroupID, field.TypeInt64, value)
+	}
+	if _u.mutation.BillingGroupIDCleared() {
+		_spec.ClearField(providergroup.FieldBillingGroupID, field.TypeInt64)
 	}
 	if _u.mutation.ProviderCleared() {
 		edge := &sqlgraph.EdgeSpec{

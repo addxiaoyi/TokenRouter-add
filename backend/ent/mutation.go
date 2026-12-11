@@ -20979,6 +20979,7 @@ type GroupMutation struct {
 	reasoning_effort_mappings               *[]accessview.ReasoningEffortMapping
 	appendreasoning_effort_mappings         []accessview.ReasoningEffortMapping
 	session_isolation_enabled               *bool
+	routing_only                            *bool
 	clearedFields                           map[string]struct{}
 	api_keys                                map[int64]struct{}
 	removedapi_keys                         map[int64]struct{}
@@ -22914,6 +22915,42 @@ func (m *GroupMutation) ResetSessionIsolationEnabled() {
 	m.session_isolation_enabled = nil
 }
 
+// SetRoutingOnly sets the "routing_only" field.
+func (m *GroupMutation) SetRoutingOnly(b bool) {
+	m.routing_only = &b
+}
+
+// RoutingOnly returns the value of the "routing_only" field in the mutation.
+func (m *GroupMutation) RoutingOnly() (r bool, exists bool) {
+	v := m.routing_only
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRoutingOnly returns the old "routing_only" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldRoutingOnly(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRoutingOnly is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRoutingOnly requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRoutingOnly: %w", err)
+	}
+	return oldValue.RoutingOnly, nil
+}
+
+// ResetRoutingOnly resets all changes to the "routing_only" field.
+func (m *GroupMutation) ResetRoutingOnly() {
+	m.routing_only = nil
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by ids.
 func (m *GroupMutation) AddAPIKeyIDs(ids ...int64) {
 	if m.api_keys == nil {
@@ -23272,7 +23309,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 42)
+	fields := make([]string, 0, 43)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -23399,6 +23436,9 @@ func (m *GroupMutation) Fields() []string {
 	if m.session_isolation_enabled != nil {
 		fields = append(fields, group.FieldSessionIsolationEnabled)
 	}
+	if m.routing_only != nil {
+		fields = append(fields, group.FieldRoutingOnly)
+	}
 	return fields
 }
 
@@ -23491,6 +23531,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.ReasoningEffortMappings()
 	case group.FieldSessionIsolationEnabled:
 		return m.SessionIsolationEnabled()
+	case group.FieldRoutingOnly:
+		return m.RoutingOnly()
 	}
 	return nil, false
 }
@@ -23584,6 +23626,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldReasoningEffortMappings(ctx)
 	case group.FieldSessionIsolationEnabled:
 		return m.OldSessionIsolationEnabled(ctx)
+	case group.FieldRoutingOnly:
+		return m.OldRoutingOnly(ctx)
 	}
 	return nil, fmt.Errorf("unknown Group field %s", name)
 }
@@ -23886,6 +23930,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSessionIsolationEnabled(v)
+		return nil
+	case group.FieldRoutingOnly:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRoutingOnly(v)
 		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)
@@ -24193,6 +24244,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldSessionIsolationEnabled:
 		m.ResetSessionIsolationEnabled()
+		return nil
+	case group.FieldRoutingOnly:
+		m.ResetRoutingOnly()
 		return nil
 	}
 	return fmt.Errorf("unknown Group field %s", name)
@@ -37343,17 +37397,19 @@ func (m *ProviderMutation) ResetEdge(name string) error {
 // ProviderGroupMutation represents an operation that mutates the ProviderGroup nodes in the graph.
 type ProviderGroupMutation struct {
 	config
-	op              Op
-	typ             string
-	created_at      *time.Time
-	clearedFields   map[string]struct{}
-	provider        *int64
-	clearedprovider bool
-	group           *int64
-	clearedgroup    bool
-	done            bool
-	oldValue        func(context.Context) (*ProviderGroup, error)
-	predicates      []predicate.ProviderGroup
+	op                  Op
+	typ                 string
+	billing_group_id    *int64
+	addbilling_group_id *int64
+	created_at          *time.Time
+	clearedFields       map[string]struct{}
+	provider            *int64
+	clearedprovider     bool
+	group               *int64
+	clearedgroup        bool
+	done                bool
+	oldValue            func(context.Context) (*ProviderGroup, error)
+	predicates          []predicate.ProviderGroup
 }
 
 var _ ent.Mutation = (*ProviderGroupMutation)(nil)
@@ -37430,6 +37486,59 @@ func (m *ProviderGroupMutation) GroupID() (r int64, exists bool) {
 // ResetGroupID resets all changes to the "group_id" field.
 func (m *ProviderGroupMutation) ResetGroupID() {
 	m.group = nil
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (m *ProviderGroupMutation) SetBillingGroupID(i int64) {
+	m.billing_group_id = &i
+	m.addbilling_group_id = nil
+}
+
+// BillingGroupID returns the value of the "billing_group_id" field in the mutation.
+func (m *ProviderGroupMutation) BillingGroupID() (r int64, exists bool) {
+	v := m.billing_group_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// AddBillingGroupID adds i to the "billing_group_id" field.
+func (m *ProviderGroupMutation) AddBillingGroupID(i int64) {
+	if m.addbilling_group_id != nil {
+		*m.addbilling_group_id += i
+	} else {
+		m.addbilling_group_id = &i
+	}
+}
+
+// AddedBillingGroupID returns the value that was added to the "billing_group_id" field in this mutation.
+func (m *ProviderGroupMutation) AddedBillingGroupID() (r int64, exists bool) {
+	v := m.addbilling_group_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (m *ProviderGroupMutation) ClearBillingGroupID() {
+	m.billing_group_id = nil
+	m.addbilling_group_id = nil
+	m.clearedFields[providergroup.FieldBillingGroupID] = struct{}{}
+}
+
+// BillingGroupIDCleared returns if the "billing_group_id" field was cleared in this mutation.
+func (m *ProviderGroupMutation) BillingGroupIDCleared() bool {
+	_, ok := m.clearedFields[providergroup.FieldBillingGroupID]
+	return ok
+}
+
+// ResetBillingGroupID resets all changes to the "billing_group_id" field.
+func (m *ProviderGroupMutation) ResetBillingGroupID() {
+	m.billing_group_id = nil
+	m.addbilling_group_id = nil
+	delete(m.clearedFields, providergroup.FieldBillingGroupID)
 }
 
 // SetCreatedAt sets the "created_at" field.
@@ -37539,12 +37648,15 @@ func (m *ProviderGroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ProviderGroupMutation) Fields() []string {
-	fields := make([]string, 0, 3)
+	fields := make([]string, 0, 4)
 	if m.provider != nil {
 		fields = append(fields, providergroup.FieldProviderID)
 	}
 	if m.group != nil {
 		fields = append(fields, providergroup.FieldGroupID)
+	}
+	if m.billing_group_id != nil {
+		fields = append(fields, providergroup.FieldBillingGroupID)
 	}
 	if m.created_at != nil {
 		fields = append(fields, providergroup.FieldCreatedAt)
@@ -37561,6 +37673,8 @@ func (m *ProviderGroupMutation) Field(name string) (ent.Value, bool) {
 		return m.ProviderID()
 	case providergroup.FieldGroupID:
 		return m.GroupID()
+	case providergroup.FieldBillingGroupID:
+		return m.BillingGroupID()
 	case providergroup.FieldCreatedAt:
 		return m.CreatedAt()
 	}
@@ -37593,6 +37707,13 @@ func (m *ProviderGroupMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetGroupID(v)
 		return nil
+	case providergroup.FieldBillingGroupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBillingGroupID(v)
+		return nil
 	case providergroup.FieldCreatedAt:
 		v, ok := value.(time.Time)
 		if !ok {
@@ -37608,6 +37729,9 @@ func (m *ProviderGroupMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *ProviderGroupMutation) AddedFields() []string {
 	var fields []string
+	if m.addbilling_group_id != nil {
+		fields = append(fields, providergroup.FieldBillingGroupID)
+	}
 	return fields
 }
 
@@ -37616,6 +37740,8 @@ func (m *ProviderGroupMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *ProviderGroupMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case providergroup.FieldBillingGroupID:
+		return m.AddedBillingGroupID()
 	}
 	return nil, false
 }
@@ -37625,6 +37751,13 @@ func (m *ProviderGroupMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *ProviderGroupMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case providergroup.FieldBillingGroupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBillingGroupID(v)
+		return nil
 	}
 	return fmt.Errorf("unknown ProviderGroup numeric field %s", name)
 }
@@ -37632,7 +37765,11 @@ func (m *ProviderGroupMutation) AddField(name string, value ent.Value) error {
 // ClearedFields returns all nullable fields that were cleared during this
 // mutation.
 func (m *ProviderGroupMutation) ClearedFields() []string {
-	return nil
+	var fields []string
+	if m.FieldCleared(providergroup.FieldBillingGroupID) {
+		fields = append(fields, providergroup.FieldBillingGroupID)
+	}
+	return fields
 }
 
 // FieldCleared returns a boolean indicating if a field with the given name was
@@ -37645,6 +37782,11 @@ func (m *ProviderGroupMutation) FieldCleared(name string) bool {
 // ClearField clears the value of the field with the given name. It returns an
 // error if the field is not defined in the schema.
 func (m *ProviderGroupMutation) ClearField(name string) error {
+	switch name {
+	case providergroup.FieldBillingGroupID:
+		m.ClearBillingGroupID()
+		return nil
+	}
 	return fmt.Errorf("unknown ProviderGroup nullable field %s", name)
 }
 
@@ -37657,6 +37799,9 @@ func (m *ProviderGroupMutation) ResetField(name string) error {
 		return nil
 	case providergroup.FieldGroupID:
 		m.ResetGroupID()
+		return nil
+	case providergroup.FieldBillingGroupID:
+		m.ResetBillingGroupID()
 		return nil
 	case providergroup.FieldCreatedAt:
 		m.ResetCreatedAt()
@@ -53584,6 +53729,8 @@ type UsageLogMutation struct {
 	model_mapping_chain          *string
 	billing_tier                 *string
 	billing_mode                 *string
+	billing_group_id             *int64
+	addbilling_group_id          *int64
 	input_tokens                 *int
 	addinput_tokens              *int
 	output_tokens                *int
@@ -54830,6 +54977,76 @@ func (m *UsageLogMutation) GroupIDCleared() bool {
 func (m *UsageLogMutation) ResetGroupID() {
 	m.group = nil
 	delete(m.clearedFields, usagelog.FieldGroupID)
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (m *UsageLogMutation) SetBillingGroupID(i int64) {
+	m.billing_group_id = &i
+	m.addbilling_group_id = nil
+}
+
+// BillingGroupID returns the value of the "billing_group_id" field in the mutation.
+func (m *UsageLogMutation) BillingGroupID() (r int64, exists bool) {
+	v := m.billing_group_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBillingGroupID returns the old "billing_group_id" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldBillingGroupID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBillingGroupID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBillingGroupID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBillingGroupID: %w", err)
+	}
+	return oldValue.BillingGroupID, nil
+}
+
+// AddBillingGroupID adds i to the "billing_group_id" field.
+func (m *UsageLogMutation) AddBillingGroupID(i int64) {
+	if m.addbilling_group_id != nil {
+		*m.addbilling_group_id += i
+	} else {
+		m.addbilling_group_id = &i
+	}
+}
+
+// AddedBillingGroupID returns the value that was added to the "billing_group_id" field in this mutation.
+func (m *UsageLogMutation) AddedBillingGroupID() (r int64, exists bool) {
+	v := m.addbilling_group_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (m *UsageLogMutation) ClearBillingGroupID() {
+	m.billing_group_id = nil
+	m.addbilling_group_id = nil
+	m.clearedFields[usagelog.FieldBillingGroupID] = struct{}{}
+}
+
+// BillingGroupIDCleared returns if the "billing_group_id" field was cleared in this mutation.
+func (m *UsageLogMutation) BillingGroupIDCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldBillingGroupID]
+	return ok
+}
+
+// ResetBillingGroupID resets all changes to the "billing_group_id" field.
+func (m *UsageLogMutation) ResetBillingGroupID() {
+	m.billing_group_id = nil
+	m.addbilling_group_id = nil
+	delete(m.clearedFields, usagelog.FieldBillingGroupID)
 }
 
 // SetSubscriptionID sets the "subscription_id" field.
@@ -57183,7 +57400,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 62)
+	fields := make([]string, 0, 63)
 	if m.image_frame_count != nil {
 		fields = append(fields, usagelog.FieldImageFrameCount)
 	}
@@ -57249,6 +57466,9 @@ func (m *UsageLogMutation) Fields() []string {
 	}
 	if m.group != nil {
 		fields = append(fields, usagelog.FieldGroupID)
+	}
+	if m.billing_group_id != nil {
+		fields = append(fields, usagelog.FieldBillingGroupID)
 	}
 	if m.subscription != nil {
 		fields = append(fields, usagelog.FieldSubscriptionID)
@@ -57422,6 +57642,8 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.BillingMode()
 	case usagelog.FieldGroupID:
 		return m.GroupID()
+	case usagelog.FieldBillingGroupID:
+		return m.BillingGroupID()
 	case usagelog.FieldSubscriptionID:
 		return m.SubscriptionID()
 	case usagelog.FieldInputTokens:
@@ -57555,6 +57777,8 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldBillingMode(ctx)
 	case usagelog.FieldGroupID:
 		return m.OldGroupID(ctx)
+	case usagelog.FieldBillingGroupID:
+		return m.OldBillingGroupID(ctx)
 	case usagelog.FieldSubscriptionID:
 		return m.OldSubscriptionID(ctx)
 	case usagelog.FieldInputTokens:
@@ -57797,6 +58021,13 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetGroupID(v)
+		return nil
+	case usagelog.FieldBillingGroupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBillingGroupID(v)
 		return nil
 	case usagelog.FieldSubscriptionID:
 		v, ok := value.(int64)
@@ -58098,6 +58329,9 @@ func (m *UsageLogMutation) AddedFields() []string {
 	if m.addpricing_config_id != nil {
 		fields = append(fields, usagelog.FieldPricingConfigID)
 	}
+	if m.addbilling_group_id != nil {
+		fields = append(fields, usagelog.FieldBillingGroupID)
+	}
 	if m.addinput_tokens != nil {
 		fields = append(fields, usagelog.FieldInputTokens)
 	}
@@ -58183,6 +58417,8 @@ func (m *UsageLogMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedBillingUserID()
 	case usagelog.FieldPricingConfigID:
 		return m.AddedPricingConfigID()
+	case usagelog.FieldBillingGroupID:
+		return m.AddedBillingGroupID()
 	case usagelog.FieldInputTokens:
 		return m.AddedInputTokens()
 	case usagelog.FieldOutputTokens:
@@ -58265,6 +58501,13 @@ func (m *UsageLogMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddPricingConfigID(v)
+		return nil
+	case usagelog.FieldBillingGroupID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBillingGroupID(v)
 		return nil
 	case usagelog.FieldInputTokens:
 		v, ok := value.(int)
@@ -58480,6 +58723,9 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	if m.FieldCleared(usagelog.FieldGroupID) {
 		fields = append(fields, usagelog.FieldGroupID)
 	}
+	if m.FieldCleared(usagelog.FieldBillingGroupID) {
+		fields = append(fields, usagelog.FieldBillingGroupID)
+	}
 	if m.FieldCleared(usagelog.FieldSubscriptionID) {
 		fields = append(fields, usagelog.FieldSubscriptionID)
 	}
@@ -58592,6 +58838,9 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldGroupID:
 		m.ClearGroupID()
+		return nil
+	case usagelog.FieldBillingGroupID:
+		m.ClearBillingGroupID()
 		return nil
 	case usagelog.FieldSubscriptionID:
 		m.ClearSubscriptionID()
@@ -58720,6 +58969,9 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldGroupID:
 		m.ResetGroupID()
+		return nil
+	case usagelog.FieldBillingGroupID:
+		m.ResetBillingGroupID()
 		return nil
 	case usagelog.FieldSubscriptionID:
 		m.ResetSubscriptionID()

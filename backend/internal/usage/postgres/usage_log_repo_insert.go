@@ -133,6 +133,7 @@ var (
 		{name: "system_usage", dataType: "jsonb"},
 		{name: "cache_write_anomaly", dataType: "jsonb"},
 		{name: "provider_cost_confirmed", dataType: "boolean"},
+		{name: "billing_group_id", dataType: "bigint"},
 	}
 
 	// usageLogInsert caches fixed SQL metadata once for the direct and batch
@@ -1319,6 +1320,7 @@ func prepareUsageLogInsert(log *usage.UsageLog) usageLogInsertPrepared {
 			systemArg,
 			anomalyArg,
 			log.ProviderCostConfirmed,
+			nullInt64(log.BillingGroupID),
 		},
 	}
 }

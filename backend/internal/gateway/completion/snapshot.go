@@ -102,7 +102,8 @@ func SnapshotProvider(in *ProviderSnapshot) *ProviderSnapshot {
 }
 
 // SnapshotKey copies key identity and mutable group pricing values for completion.
-// Nil returns nil. Group, optional IDs, search prices, and audio prices are copied;
+// Nil returns nil. Entry and landed billing groups, optional IDs, search prices,
+// and audio prices are copied;
 // the group's time.Location remains shared as immutable timezone data.
 func SnapshotKey(in *KeySnapshot) *KeySnapshot {
 	if in == nil {
@@ -112,20 +113,28 @@ func SnapshotKey(in *KeySnapshot) *KeySnapshot {
 	out.GroupID = cloneInt64(in.GroupID)
 	out.TeamID = cloneInt64(in.TeamID)
 	out.PreferredSubscriptionID = cloneInt64(in.PreferredSubscriptionID)
-	if in.Group != nil {
-		g := *in.Group
-		g.WebSearchPricePerCall = cloneFloat(g.WebSearchPricePerCall)
-		g.SearchPricePer1k = cloneFloat(g.SearchPricePer1k)
-		if g.AudioPrice != nil {
-			a := *g.AudioPrice
-			a.RealtimePerMin = cloneFloat(a.RealtimePerMin)
-			a.TTSPerMChars = cloneFloat(a.TTSPerMChars)
-			a.STTPerHour = cloneFloat(a.STTPerHour)
-			g.AudioPrice = &a
-		}
-		out.Group = &g
-	}
+	out.Group = snapshotGroup(in.Group)
+	out.BillingGroup = snapshotGroup(in.BillingGroup)
 	return &out
+}
+
+// snapshotGroup copies one group snapshot's mutable price pointers. Nil
+// returns nil; the time.Location remains shared as immutable timezone data.
+func snapshotGroup(in *GroupSnapshot) *GroupSnapshot {
+	if in == nil {
+		return nil
+	}
+	g := *in
+	g.WebSearchPricePerCall = cloneFloat(g.WebSearchPricePerCall)
+	g.SearchPricePer1k = cloneFloat(g.SearchPricePer1k)
+	if g.AudioPrice != nil {
+		a := *g.AudioPrice
+		a.RealtimePerMin = cloneFloat(a.RealtimePerMin)
+		a.TTSPerMChars = cloneFloat(a.TTSPerMChars)
+		a.STTPerHour = cloneFloat(a.STTPerHour)
+		g.AudioPrice = &a
+	}
+	return &g
 }
 
 // cloneNotifyUser captures the payer fields used by balance notification checks.

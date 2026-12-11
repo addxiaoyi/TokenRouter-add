@@ -155,7 +155,8 @@ func (r *ProviderStore) GetGroups(ctx context.Context, providerID int64) ([]acce
 }
 
 // BindGroups replaces all memberships for providerID through one Ent
-// transaction client. It records the former group IDs before replacement, and
+// transaction client. It records the former group IDs and each surviving
+// pair's landed billing group before replacement, and
 // duplicate or invalid requested associations are left to the database's
 // constraints.
 //
@@ -169,6 +170,21 @@ func (r *ProviderStore) BindGroups(ctx context.Context, providerID int64, groupI
 	existingGroupIDs, err := r.LoadProviderGroupIDs(ctx, providerID)
 	if err != nil {
 		return err
+	}
+	// Snapshot landed billing groups before replacement deletes the old rows,
+	// so a surviving (provider, group) pair keeps its billing group instead
+	// of silently reverting to entry-group billing on every provider edit.
+	existingEntries, err := r.client.ProviderGroup.Query().
+		Where(dbprovidergroup.ProviderIDEQ(providerID)).
+		All(ctx)
+	if err != nil {
+		return err
+	}
+	billingGroupByGroupID := make(map[int64]*int64, len(existingEntries))
+	for _, entry := range existingEntries {
+		if entry.BillingGroupID != nil {
+			billingGroupByGroupID[entry.GroupID] = entry.BillingGroupID
+		}
 	}
 	// Delete then insert through one transaction client so a failed new association
 	// rolls back the old links when this method owns that transaction.
@@ -207,7 +223,8 @@ func (r *ProviderStore) BindGroups(ctx context.Context, providerID int64, groupI
 	for _, groupID := range groupIDs {
 		builders = append(builders, txClient.ProviderGroup.Create().
 			SetProviderID(providerID).
-			SetGroupID(groupID),
+			SetGroupID(groupID).
+			SetNillableBillingGroupID(billingGroupByGroupID[groupID]),
 		)
 	}
 

@@ -273,7 +273,9 @@ func ExecutionRuntimeConfig(value *ExecutionProvider) *provider.RuntimeConfig {
 }
 
 // ExecutionCompletionRecord selects provider identity, credentials, extras,
-// rate multiplier, and parent fields for completion capture. Nil targets
+// rate multiplier, parent fields, and group memberships for completion
+// capture. Memberships carry landed billing group bindings, so capture can
+// resolve routing-only entry pricing from the serving binding. Nil targets
 // return nil; nested values are borrowed until completion capture creates its
 // worker-owned snapshot.
 func ExecutionCompletionRecord(value *ExecutionProvider) *provider.Record {
@@ -281,7 +283,7 @@ func ExecutionCompletionRecord(value *ExecutionProvider) *provider.Record {
 		return nil
 	}
 	v := &value.Record
-	return &provider.Record{ID: v.ID, Name: v.Name, Platform: v.Platform, Type: v.Type, Credentials: v.Credentials, Extra: v.Extra, RateMultiplier: v.RateMultiplier, ParentProviderID: v.ParentProviderID}
+	return &provider.Record{ID: v.ID, Name: v.Name, Platform: v.Platform, Type: v.Type, Credentials: v.Credentials, Extra: v.Extra, RateMultiplier: v.RateMultiplier, ParentProviderID: v.ParentProviderID, ProviderGroups: v.ProviderGroups}
 }
 
 // ExecutionTLSSelection reads the target's TLS enablement and direct profile,

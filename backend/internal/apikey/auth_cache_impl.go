@@ -37,7 +37,7 @@ import (
 // KeyApiKeyAuthSnapshotVersion identifies the serialized fields accepted by
 // positive-cache reconstruction, requiring older snapshots to reload
 // authentication data.
-const KeyApiKeyAuthSnapshotVersion = 49
+const KeyApiKeyAuthSnapshotVersion = 50
 
 // KeyApiKeyAuthCacheConfig stores captured local, shared and negative cache
 // lifetime choices.
@@ -762,6 +762,7 @@ func KeyAuthGroupSnapshotFromGroup(group *routing.Group) *APIKeyAuthGroupSnapsho
 		Status:                          group.Status,
 		RateMultiplier:                  group.RateMultiplier,
 		SessionIsolationEnabled:         group.SessionIsolationEnabled,
+		RoutingOnly:                     group.RoutingOnly,
 		AllowImageGeneration:            group.AllowImageGeneration,
 		AllowBatchImageGeneration:       group.AllowBatchImageGeneration,
 		RoutingPolicy:                   group.RoutingPolicy.Clone(),
@@ -806,6 +807,7 @@ func KeyGroupFromAuthSnapshot(snapshot *APIKeyAuthGroupSnapshot) *routing.Group 
 		Hydrated:                        true,
 		RateMultiplier:                  snapshot.RateMultiplier,
 		SessionIsolationEnabled:         snapshot.SessionIsolationEnabled,
+		RoutingOnly:                     snapshot.RoutingOnly,
 		AllowImageGeneration:            snapshot.AllowImageGeneration,
 		AllowBatchImageGeneration:       snapshot.AllowBatchImageGeneration,
 		RoutingPolicy:                   snapshot.RoutingPolicy.Clone(),

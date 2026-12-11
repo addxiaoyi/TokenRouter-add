@@ -105,7 +105,7 @@ func duplicateProviderGroups(source *Record) ([]GroupMembership, []int64) {
 		groups := make([]GroupMembership, 0, len(source.ProviderGroups))
 		groupIDs := make([]int64, 0, len(source.ProviderGroups))
 		for _, sourceGroup := range source.ProviderGroups {
-			groups = append(groups, GroupMembership{GroupID: sourceGroup.GroupID})
+			groups = append(groups, GroupMembership{GroupID: sourceGroup.GroupID, BillingGroupID: clonePointer(sourceGroup.BillingGroupID), BillingGroupRateMultiplier: sourceGroup.BillingGroupRateMultiplier})
 			groupIDs = append(groupIDs, sourceGroup.GroupID)
 		}
 		return groups, groupIDs

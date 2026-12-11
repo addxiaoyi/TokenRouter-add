@@ -2693,6 +2693,24 @@ func (stubGroupRepo) GetProviderIDsByGroupIDs(ctx context.Context, groupIDs []in
 	return nil, errors.New("not implemented")
 }
 
+// ListProviderBindings panics because this fixture carries no binding
+// state; invoking it exposes an unexpected dependency call.
+func (stubGroupRepo) ListProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (stubGroupRepo) UpdateProviderBindingBillingGroups(context.Context, int64, []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (stubGroupRepo) CountProviderBindingsByBillingGroup(context.Context, int64, int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders accepts group ordering changes and leaves seeded fixture
 // records unchanged.
 func (stubGroupRepo) UpdateSortOrders(ctx context.Context, updates []routing.GroupSortOrderUpdate) error {

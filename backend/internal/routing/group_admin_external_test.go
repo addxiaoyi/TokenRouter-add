@@ -1981,6 +1981,24 @@ func (s *groupRepoStub) GetProviderIDsByGroupIDs(ctx context.Context, groupIDs [
 	panic("unexpected GetProviderIDsByGroupIDs call")
 }
 
+// ListProviderBindings panics because deletion fixtures carry no binding
+// state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStub) ListProviderBindings(ctx context.Context, groupID int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because deletion fixtures
+// carry no binding state; invoking it exposes an unexpected call.
+func (s *groupRepoStub) UpdateProviderBindingBillingGroups(ctx context.Context, groupID int64, updates []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because deletion fixtures
+// carry no binding state; invoking it exposes an unexpected call.
+func (s *groupRepoStub) CountProviderBindingsByBillingGroup(ctx context.Context, billingGroupID, excludeGroupID int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders accepts sort writes successfully and stores no ordering
 // arguments.
 func (s *groupRepoStub) UpdateSortOrders(ctx context.Context, updates []routing.GroupSortOrderUpdate) error {
@@ -2158,6 +2176,24 @@ func (s *groupRepoStubForFallbackCycle) GetProviderIDsByGroupIDs(_ context.Conte
 	panic("unexpected GetProviderIDsByGroupIDs call")
 }
 
+// ListProviderBindings panics because this fixture carries no binding
+// state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForFallbackCycle) ListProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForFallbackCycle) UpdateProviderBindingBillingGroups(context.Context, int64, []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForFallbackCycle) CountProviderBindingsByBillingGroup(context.Context, int64, int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders accepts ordering requests successfully and keeps the cycle
 // fixture unchanged.
 func (s *groupRepoStubForFallbackCycle) UpdateSortOrders(_ context.Context, _ []routing.GroupSortOrderUpdate) error {
@@ -2307,6 +2343,24 @@ func (s *groupRepoStubForInvalidRequestFallback) GetProviderIDsByGroupIDs(_ cont
 // immediately.
 func (s *groupRepoStubForInvalidRequestFallback) BindProvidersToGroup(_ context.Context, _ int64, _ []int64) error {
 	panic("unexpected BindProvidersToGroup call")
+}
+
+// ListProviderBindings panics because this fixture carries no binding
+// state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForInvalidRequestFallback) ListProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForInvalidRequestFallback) UpdateProviderBindingBillingGroups(context.Context, int64, []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForInvalidRequestFallback) CountProviderBindingsByBillingGroup(context.Context, int64, int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
 }
 
 // UpdateSortOrders accepts sort requests successfully and stores no updated

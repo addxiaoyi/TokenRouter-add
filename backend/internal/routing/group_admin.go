@@ -247,6 +247,7 @@ func (s *GroupAdmin) CreateGroup(ctx context.Context, input *CreateGroupInput) (
 		RateMultiplier:                  input.RateMultiplier,
 		IsExclusive:                     input.IsExclusive,
 		SessionIsolationEnabled:         input.SessionIsolationEnabled,
+		RoutingOnly:                     input.RoutingOnly,
 		Status:                          StatusActive,
 		RoutingPolicy:                   input.RoutingPolicy.Clone(),
 		AllowImageGeneration:            allowImageGeneration,
@@ -306,6 +307,12 @@ func (s *GroupAdmin) CreateGroup(ctx context.Context, input *CreateGroupInput) (
 	providerIDsToCopy, err = s.filterProviderCopyForDestination(ctx, group, providerIDsToCopy)
 	if err != nil {
 		return nil, err
+	}
+	// Copied bindings carry no landed billing group, so a routing-only group
+	// cannot be created with copied providers; bind providers first, set
+	// their billing groups, then enable routing-only through an update.
+	if group.RoutingOnly && len(providerIDsToCopy) > 0 {
+		return nil, routingOnlyCopiedProvidersError(providerIDsToCopy)
 	}
 
 	// Allocate the optional tail position, create the row, and bind copied
@@ -518,6 +525,9 @@ func (s *GroupAdmin) UpdateGroup(ctx context.Context, id int64, input *UpdateGro
 	if input.SessionIsolationEnabled != nil {
 		group.SessionIsolationEnabled = *input.SessionIsolationEnabled
 	}
+	if input.RoutingOnly != nil {
+		group.RoutingOnly = *input.RoutingOnly
+	}
 	if input.Status != "" {
 		group.Status = input.Status
 	}
@@ -705,6 +715,25 @@ func (s *GroupAdmin) UpdateGroup(ctx context.Context, id int64, input *UpdateGro
 		}
 	}
 
+	// Enabling routing-only requires a valid billing group on every binding
+	// and no other group's binding pricing from this group. A membership
+	// replacement copy rebinds providers without billing groups, so it is
+	// rejected for a routing-only result instead of silently unsetting them.
+	if input.RoutingOnly != nil && *input.RoutingOnly {
+		if err := s.validateNotReferencedAsBillingGroup(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	if group.RoutingOnly && ((input.RoutingOnly != nil && *input.RoutingOnly) || len(input.CopyProvidersFromGroupIDs) > 0) {
+		if len(input.CopyProvidersFromGroupIDs) > 0 {
+			if len(providerIDsToCopy) > 0 {
+				return nil, routingOnlyCopiedProvidersError(providerIDsToCopy)
+			}
+		} else if err := s.validateRoutingOnlyBindings(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+
 	// Save settings before clearing and rebinding on the same mutation context.
 	// Returning a membership error lets the transaction owner roll back all
 	// participant writes together.
@@ -838,4 +867,89 @@ func (s *GroupAdmin) DeleteGroup(ctx context.Context, id int64) error {
 // repository.
 func (s *GroupAdmin) UpdateGroupSortOrders(ctx context.Context, updates []GroupSortOrderUpdate) error {
 	return s.groupRepo.UpdateSortOrders(ctx, updates)
+}
+
+// ListGroupProviderBindings returns the group's provider bindings with
+// their landed billing groups. A missing group returns ErrGroupNotFound; a
+// group without bindings returns an empty slice.
+func (s *GroupAdmin) ListGroupProviderBindings(ctx context.Context, groupID int64) ([]GroupProviderBinding, error) {
+	if _, err := s.groupRepo.GetByIDLite(ctx, groupID); err != nil {
+		return nil, err
+	}
+	bindings, err := s.groupRepo.ListProviderBindings(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	if bindings == nil {
+		bindings = []GroupProviderBinding{}
+	}
+	return bindings, nil
+}
+
+// UpdateGroupProviderBindings applies landed billing group assignments to
+// existing bindings of the group and returns the refreshed binding list.
+// Every named provider must already be bound to the group, and every
+// non-nil billing group must exist, differ from the group itself, and not
+// be routing-only. Clearing a binding's billing group is rejected while
+// the group is routing-only, because landed requests would lose their
+// price source; disable routing-only first. Assignments for unlisted
+// bindings stay unchanged, and repeated providers apply their last entry.
+//
+// Validation reads complete before the mutation callback writes, so a
+// rejected selection changes nothing.
+func (s *GroupAdmin) UpdateGroupProviderBindings(ctx context.Context, groupID int64, updates []GroupProviderBindingUpdate) ([]GroupProviderBinding, error) {
+	group, err := s.groupRepo.GetByIDLite(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	bindings, err := s.groupRepo.ListProviderBindings(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	bound := make(map[int64]struct{}, len(bindings))
+	for _, binding := range bindings {
+		bound[binding.ProviderID] = struct{}{}
+	}
+
+	// Collapse repeated providers to their last entry while keeping
+	// first-seen order for deterministic validation errors.
+	order := make([]int64, 0, len(updates))
+	byProvider := make(map[int64]GroupProviderBindingUpdate, len(updates))
+	for _, update := range updates {
+		if _, seen := byProvider[update.ProviderID]; !seen {
+			order = append(order, update.ProviderID)
+		}
+		byProvider[update.ProviderID] = update
+	}
+	validated := make(map[int64]error)
+	deduped := make([]GroupProviderBindingUpdate, 0, len(order))
+	for _, providerID := range order {
+		update := byProvider[providerID]
+		if _, ok := bound[providerID]; !ok {
+			return nil, infraerrors.Newf(infraerrors.Category(400), "UNKNOWN_PROVIDER_BINDING",
+				"provider %d is not bound to group %d", providerID, groupID)
+		}
+		if update.BillingGroupID == nil {
+			if group.RoutingOnly {
+				return nil, infraerrors.Newf(infraerrors.Category(400), "ROUTING_ONLY_BINDINGS_UNSET",
+					"provider %d billing group cannot be cleared while group %d is routing-only", providerID, groupID)
+			}
+		} else {
+			targetID := *update.BillingGroupID
+			if _, seen := validated[targetID]; !seen {
+				validated[targetID] = s.validateBillingGroupTarget(ctx, groupID, targetID)
+			}
+			if validated[targetID] != nil {
+				return nil, validated[targetID]
+			}
+		}
+		deduped = append(deduped, update)
+	}
+
+	if err := s.options.Mutate(ctx, func(opCtx context.Context) error {
+		return s.groupRepo.UpdateProviderBindingBillingGroups(opCtx, groupID, deduped)
+	}); err != nil {
+		return nil, err
+	}
+	return s.ListGroupProviderBindings(ctx, groupID)
 }

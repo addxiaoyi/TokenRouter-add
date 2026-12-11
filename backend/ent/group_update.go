@@ -656,6 +656,20 @@ func (_u *GroupUpdate) SetNillableSessionIsolationEnabled(v *bool) *GroupUpdate 
 	return _u
 }
 
+// SetRoutingOnly sets the "routing_only" field.
+func (_u *GroupUpdate) SetRoutingOnly(v bool) *GroupUpdate {
+	_u.mutation.SetRoutingOnly(v)
+	return _u
+}
+
+// SetNillableRoutingOnly sets the "routing_only" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableRoutingOnly(v *bool) *GroupUpdate {
+	if v != nil {
+		_u.SetRoutingOnly(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdate) AddAPIKeyIDs(ids ...int64) *GroupUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -1155,6 +1169,9 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.SessionIsolationEnabled(); ok {
 		_spec.SetField(group.FieldSessionIsolationEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.RoutingOnly(); ok {
+		_spec.SetField(group.FieldRoutingOnly, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -2100,6 +2117,20 @@ func (_u *GroupUpdateOne) SetNillableSessionIsolationEnabled(v *bool) *GroupUpda
 	return _u
 }
 
+// SetRoutingOnly sets the "routing_only" field.
+func (_u *GroupUpdateOne) SetRoutingOnly(v bool) *GroupUpdateOne {
+	_u.mutation.SetRoutingOnly(v)
+	return _u
+}
+
+// SetNillableRoutingOnly sets the "routing_only" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableRoutingOnly(v *bool) *GroupUpdateOne {
+	if v != nil {
+		_u.SetRoutingOnly(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdateOne) AddAPIKeyIDs(ids ...int64) *GroupUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -2629,6 +2660,9 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.SessionIsolationEnabled(); ok {
 		_spec.SetField(group.FieldSessionIsolationEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.RoutingOnly(); ok {
+		_spec.SetField(group.FieldRoutingOnly, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

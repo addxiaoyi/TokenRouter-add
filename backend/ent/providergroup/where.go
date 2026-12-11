@@ -20,6 +20,11 @@ func GroupID(v int64) predicate.ProviderGroup {
 	return predicate.ProviderGroup(sql.FieldEQ(FieldGroupID, v))
 }
 
+// BillingGroupID applies equality check predicate on the "billing_group_id" field. It's identical to BillingGroupIDEQ.
+func BillingGroupID(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldEQ(FieldBillingGroupID, v))
+}
+
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.ProviderGroup {
 	return predicate.ProviderGroup(sql.FieldEQ(FieldCreatedAt, v))
@@ -63,6 +68,56 @@ func GroupIDIn(vs ...int64) predicate.ProviderGroup {
 // GroupIDNotIn applies the NotIn predicate on the "group_id" field.
 func GroupIDNotIn(vs ...int64) predicate.ProviderGroup {
 	return predicate.ProviderGroup(sql.FieldNotIn(FieldGroupID, vs...))
+}
+
+// BillingGroupIDEQ applies the EQ predicate on the "billing_group_id" field.
+func BillingGroupIDEQ(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldEQ(FieldBillingGroupID, v))
+}
+
+// BillingGroupIDNEQ applies the NEQ predicate on the "billing_group_id" field.
+func BillingGroupIDNEQ(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldNEQ(FieldBillingGroupID, v))
+}
+
+// BillingGroupIDIn applies the In predicate on the "billing_group_id" field.
+func BillingGroupIDIn(vs ...int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldIn(FieldBillingGroupID, vs...))
+}
+
+// BillingGroupIDNotIn applies the NotIn predicate on the "billing_group_id" field.
+func BillingGroupIDNotIn(vs ...int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldNotIn(FieldBillingGroupID, vs...))
+}
+
+// BillingGroupIDGT applies the GT predicate on the "billing_group_id" field.
+func BillingGroupIDGT(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldGT(FieldBillingGroupID, v))
+}
+
+// BillingGroupIDGTE applies the GTE predicate on the "billing_group_id" field.
+func BillingGroupIDGTE(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldGTE(FieldBillingGroupID, v))
+}
+
+// BillingGroupIDLT applies the LT predicate on the "billing_group_id" field.
+func BillingGroupIDLT(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldLT(FieldBillingGroupID, v))
+}
+
+// BillingGroupIDLTE applies the LTE predicate on the "billing_group_id" field.
+func BillingGroupIDLTE(v int64) predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldLTE(FieldBillingGroupID, v))
+}
+
+// BillingGroupIDIsNil applies the IsNil predicate on the "billing_group_id" field.
+func BillingGroupIDIsNil() predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldIsNull(FieldBillingGroupID))
+}
+
+// BillingGroupIDNotNil applies the NotNil predicate on the "billing_group_id" field.
+func BillingGroupIDNotNil() predicate.ProviderGroup {
+	return predicate.ProviderGroup(sql.FieldNotNull(FieldBillingGroupID))
 }
 
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.

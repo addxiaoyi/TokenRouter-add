@@ -132,7 +132,10 @@ type BatchImageJob struct {
 	TeamID        *int64 // optional originating team
 	APIKeyID      *int64 // submitting API key
 	ProviderID    *int64 // bound execution provider
-	GroupID       *int64 // selected routing group
+	GroupID       *int64 // selected entry routing group
+	// BillingGroupID retains the landed billing group that priced a
+	// routing-only entry submission; nil keeps entry-group pricing.
+	BillingGroupID *int64 // landed billing group
 	// BillingMode and PreferredSubscriptionID retain the selected funding source
 	// from submission. BuildHoldCommand uses this pair across reserve, capture
 	// and release after live key settings change.
@@ -226,13 +229,14 @@ type BatchImageJob struct {
 // CreateBatchImageJobParams supplies the initial job record and its
 // submission-time funding and model snapshots.
 type CreateBatchImageJobParams struct {
-	BatchID       string // public batch identifier
-	UserID        int64  // submitting user identity
-	BillingUserID int64  // funding payer identity
-	TeamID        *int64 // optional originating team
-	APIKeyID      *int64 // submitting API key
-	ProviderID    *int64 // bound execution provider
-	GroupID       *int64 // selected routing group
+	BatchID        string // public batch identifier
+	UserID         int64  // submitting user identity
+	BillingUserID  int64  // funding payer identity
+	TeamID         *int64 // optional originating team
+	APIKeyID       *int64 // submitting API key
+	ProviderID     *int64 // bound execution provider
+	GroupID        *int64 // selected entry routing group
+	BillingGroupID *int64 // landed billing group, nil for entry pricing
 	// BillingMode and PreferredSubscriptionID supply the funding source snapshot
 	// written before reserve. The preferred subscription identity is copied by
 	// Submit so later key edits do not replace it.

@@ -215,6 +215,7 @@ func creativeGroupView(g *routing.Group, language string) *creative.GroupView {
 		ID:                   g.ID,
 		Name:                 display.DisplayName,
 		ClaudeCodeOnly:       g.ClaudeCodeOnly,
+		RoutingOnly:          g.RoutingOnly,
 		IsExclusive:          g.IsExclusive,
 		AllowImageGeneration: g.AllowImageGeneration,
 		Active:               g.IsActive(),

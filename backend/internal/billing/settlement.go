@@ -91,10 +91,15 @@ type UsageBillingCommand struct {
 	ActorUserID int64  // request acting user identity
 	TeamID      *int64 // optional acting team identity
 	ProviderID  int64  // executing provider record identity
-	// GroupID selects subscription coverage and plan rate overrides when
-	// positive. The request fingerprint omits this field; callers retain the
-	// captured final-group selection.
+	// GroupID selects subscription coverage and, absent a landed billing
+	// group, plan rate overrides when positive. The request fingerprint
+	// omits this field; callers retain the captured final-group selection.
 	GroupID *int64 // optional final funding group
+	// BillingGroupID names the landed billing group that priced a
+	// routing-only entry request. Plan rate overrides resolve against it
+	// while coverage stays on GroupID. The fingerprint omits it like
+	// GroupID; nil keeps entry-group plan rates.
+	BillingGroupID *int64 // optional landed billing group
 	// BillableAmountUSD and BaseAmountUSD select the allocation basis. A positive
 	// BaseAmountUSD drives rate-dependent source coverage; otherwise
 	// BillableAmountUSD supplies the monetary amount directly.
@@ -216,6 +221,10 @@ type TaskFundsCommand struct {
 	// release use recorded allocations, and task fingerprint encoding omits this
 	// group field.
 	GroupID *int64 // optional reservation funding group
+	// BillingGroupID names the landed billing group that priced a
+	// routing-only entry task. Reservation plan rates resolve against it
+	// while coverage stays on GroupID; task fingerprints omit it.
+	BillingGroupID *int64 // optional landed billing group
 	// APIKeyBillingMode and PreferredSubscriptionID retain submission funding for
 	// later calls. Normalize chooses auto for unsupported modes and clears the
 	// pinned ID outside subscription mode; v3 fingerprints both selected values.
@@ -427,7 +436,8 @@ func QuantizeUsageBillingAmount(v float64) float64 {
 // point.
 //
 // Normalize supplies the compatibility mode and raw counters before storage
-// rounding. The financial key, final GroupID and allocation-detail flags are
+// rounding. The financial key, final GroupID, landed BillingGroupID and
+// allocation-detail flags are
 // excluded, so callers keep those request facts consistent when retrying the
 // same key. Callers supply valid captured financial facts; selected text
 // fields use the established pipe-delimited encoding before hashing.

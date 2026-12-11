@@ -49,7 +49,7 @@ func TestRecordGrokMediaUsageIgnoresNilResult(t *testing.T) {
 	require.NotPanics(t, func() {
 		recordGrokMediaUsage(
 			nil, nil, nil, nil, authctx.AuthSubject{}, nil, nil, nil,
-			"", routing.GroupMappingResult{}, nil, "",
+			"", routing.GroupMappingResult{}, nil, "", nil,
 		)
 	})
 }

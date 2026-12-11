@@ -380,11 +380,12 @@ func ProviderGroupFromRecord(ag *provider.GroupMembership) *ProviderGroup {
 		return nil
 	}
 	return &ProviderGroup{
-		ProviderID: ag.ProviderID,
-		GroupID:    ag.GroupID,
-		CreatedAt:  ag.CreatedAt,
-		Provider:   ProviderFromRecordShallow(ag.Provider),
-		Group:      routingdto.GroupFromRouting((*routing.Group)(ag.Group)),
+		ProviderID:     ag.ProviderID,
+		GroupID:        ag.GroupID,
+		CreatedAt:      ag.CreatedAt,
+		BillingGroupID: ag.BillingGroupID,
+		Provider:       ProviderFromRecordShallow(ag.Provider),
+		Group:          routingdto.GroupFromRouting((*routing.Group)(ag.Group)),
 	}
 }
 

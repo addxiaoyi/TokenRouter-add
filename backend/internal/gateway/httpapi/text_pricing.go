@@ -102,6 +102,11 @@ func CheckTextModelPricing(ctx context.Context, prices *admission.ModelPricing, 
 	var groupID *int64
 	if key != nil {
 		groupID = key.GroupID
+		// A routing-only entry group prices from the landed provider
+		// binding's billing group, so preflight checks that group's card.
+		if landed := gatewayprovider.LandedBillingGroup(key, &target.Record); landed != nil {
+			groupID = &landed.ID
+		}
 	}
 	if prices == nil {
 		return nil

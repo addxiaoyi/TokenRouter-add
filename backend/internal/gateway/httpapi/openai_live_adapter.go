@@ -149,6 +149,7 @@ func (p livePorts) RecordZeroUsage(ctx context.Context, record *session.LiveCall
 		UpstreamModel:     liveOptionalString(record.UpstreamModel),
 		ModelMappingChain: liveOptionalString(record.ModelMappingChain),
 		GroupID:           liveOptionalID(record.GroupID),
+		BillingGroupID:    liveOptionalID(record.BillingGroupID),
 		SubscriptionID:    liveOptionalID(record.SubscriptionID),
 		RateMultiplier:    1,
 		BillingType:       billingType,
