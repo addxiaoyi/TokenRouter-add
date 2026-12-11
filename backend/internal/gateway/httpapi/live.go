@@ -63,6 +63,9 @@ type LiveAPIKey struct {
 // LiveGroup supplies the current group feature flag for Live admission.
 type LiveGroup struct {
 	AllowLive bool // group permits Live sessions
+	// RoutingOnly marks a group that only selects providers and prices from
+	// landed billing groups.
+	RoutingOnly bool // landed-group billing routing-only flag
 }
 
 // LiveSubject identifies the authenticated funding subject and user
@@ -352,17 +355,18 @@ func (h *LiveHandler) liveCallIdentity(
 		subscriptionID = &value
 	}
 	return session.LiveCallIdentity{
-		APIKeyID:        apiKey.ID,
-		ActorUserID:     apiKey.UserID,
-		UserID:          userID,
-		TeamID:          apiKey.TeamID,
-		GroupID:         apiKey.GroupID,
-		SubscriptionID:  subscriptionID,
-		UserAgent:       c.GetHeader("User-Agent"),
-		Originator:      c.GetHeader("originator"),
-		IPAddress:       clientip.GetClientIP(c),
-		InboundEndpoint: h.ports.InboundEndpoint(c),
-		ModelMapping:    cloneLiveModelMapping(apiKey.ModelMapping),
+		APIKeyID:         apiKey.ID,
+		ActorUserID:      apiKey.UserID,
+		UserID:           userID,
+		TeamID:           apiKey.TeamID,
+		GroupID:          apiKey.GroupID,
+		GroupRoutingOnly: apiKey.Group != nil && apiKey.Group.RoutingOnly,
+		SubscriptionID:   subscriptionID,
+		UserAgent:        c.GetHeader("User-Agent"),
+		Originator:       c.GetHeader("originator"),
+		IPAddress:        clientip.GetClientIP(c),
+		InboundEndpoint:  h.ports.InboundEndpoint(c),
+		ModelMapping:     cloneLiveModelMapping(apiKey.ModelMapping),
 	}
 }
 

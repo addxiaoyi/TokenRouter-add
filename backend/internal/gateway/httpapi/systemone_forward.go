@@ -108,6 +108,9 @@ func (s *SystemOneExecutor) Forward(ctx context.Context, c *gin.Context, target 
 	var groupID *int64
 	if key != nil {
 		groupID = key.GroupID
+		if landed := gatewayprovider.LandedBillingGroup(key, &selected.Record); landed != nil {
+			groupID = &landed.ID
+		}
 	}
 	// Price the configured billing identity after mapping, keeping requested and
 	// upstream names separate so a priced alias cannot authorize an unpriced billing target.

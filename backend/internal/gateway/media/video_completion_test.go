@@ -1,6 +1,7 @@
 package media
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -46,4 +47,18 @@ func TestVideoStatusUsesActualLongDurationAndSavedResolution(t *testing.T) {
 	result = ExtractGrokVideoBillingFromStatusBody([]byte(`{"status":"done","video":{"url":"https://example.test/video.mp4"}}`), pending, "task", "")
 	require.Equal(t, 30, result.VideoDurationSeconds)
 	require.Nil(t, ExtractGrokVideoBillingFromStatusBody([]byte(`{"status":"failed"}`), pending, "task", ""))
+}
+
+// TestGrokVideoPendingBillingRoundTripsBillingGroup serializes a creation
+// pending snapshot carrying a landed billing group. It checks identity and
+// rate survive JSON so polling bills the creation-time pricing group.
+func TestGrokVideoPendingBillingRoundTripsBillingGroup(t *testing.T) {
+	billingID := int64(20)
+	raw, err := json.Marshal(&GrokVideoPendingBilling{Model: "v", BillingGroupID: &billingID, BillingGroupRateMultiplier: 0.5})
+	require.NoError(t, err)
+	var decoded GrokVideoPendingBilling
+	require.NoError(t, json.Unmarshal(raw, &decoded))
+	require.NotNil(t, decoded.BillingGroupID)
+	require.Equal(t, int64(20), *decoded.BillingGroupID)
+	require.Equal(t, 0.5, decoded.BillingGroupRateMultiplier)
 }

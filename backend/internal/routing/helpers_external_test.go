@@ -412,6 +412,25 @@ func (s *groupRepoStubForAdmin) GetProviderIDsByGroupIDs(_ context.Context, _ []
 	panic("unexpected GetProviderIDsByGroupIDs call")
 }
 
+// ListProviderBindings panics when the base fixture receives a binding
+// lookup. The fixture has no landed-billing state, so invoking it exposes
+// an unexpected dependency call immediately.
+func (s *groupRepoStubForAdmin) ListProviderBindings(_ context.Context, _ int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics when the base fixture receives
+// a billing assignment write, exposing the unexpected dependency call.
+func (s *groupRepoStubForAdmin) UpdateProviderBindingBillingGroups(_ context.Context, _ int64, _ []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics when the base fixture receives
+// a billing reference count, exposing the unexpected dependency call.
+func (s *groupRepoStubForAdmin) CountProviderBindingsByBillingGroup(_ context.Context, _, _ int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders accepts ordering writes successfully and retains no update
 // arguments.
 func (s *groupRepoStubForAdmin) UpdateSortOrders(_ context.Context, _ []routing.GroupSortOrderUpdate) error {

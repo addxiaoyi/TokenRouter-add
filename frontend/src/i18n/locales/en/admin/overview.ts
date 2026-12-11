@@ -868,6 +868,28 @@ export default {
       disabledText: 'Allow sessions to switch here',
       hint: 'When enabled, explicit sessions first owned by another group cannot be switched into this group.',
     },
+    routingOnly: {
+      title: 'Routing only (landed-group billing)',
+      hint: 'This group only selects providers. Each request bills at the rate of the billing group designated for the provider it lands on, so every provider below must designate a billing group before this can be enabled.',
+      createHint:
+        'Billing groups are assigned per provider after the group is created. If you copy providers into this group now, creation will be rejected because those providers have no billing group yet; create the group first, add providers, then assign billing groups here.',
+      bindingsTitle: 'Provider billing groups',
+      bindingsHint:
+        'Pick the group whose rate multiplier applies when a request lands on each provider.',
+      billingGroup: 'Billing group',
+      billingGroupFor: 'Billing group for {name}',
+      billingGroupOption: '{name} ({rate}x)',
+      selectBillingGroup: 'Select a billing group',
+      unset: 'Not assigned',
+      unsetBlocker:
+        'Assign a billing group to every provider before saving: {names}. Nothing was saved.',
+      bindingsLoading: 'Loading providers...',
+      bindingsEmpty:
+        'No providers are attached to this group yet. Add providers first, then assign each one a billing group.',
+      bindingsLoadFailed: 'Failed to load provider billing groups',
+      keptWhenOff:
+        'Routing-only billing is off in this draft, so these assignments stay as they are and take effect again if you turn it back on.',
+    },
     scheduler: {
       basic: 'Basic scheduler',
       advanced: 'Advanced scheduler',

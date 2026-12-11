@@ -40,7 +40,7 @@ func (p GroupLinks) Clear(ctx context.Context, groupID int64) (sql.Result, error
 }
 
 // Bind inserts each supplied provider ID into groupID, retaining an existing
-// pair on conflict. It performs no provider-type filtering or ID
+// pair (including its landed billing group) on conflict. It performs no provider-type filtering or ID
 // normalization; the routing caller validates its selection and owns commit
 // and event publication.
 func (p GroupLinks) Bind(ctx context.Context, groupID int64, providerIDs []int64) error {
@@ -57,7 +57,8 @@ func (p GroupLinks) Bind(ctx context.Context, groupID int64, providerIDs []int64
 	return err
 }
 
-// Copy inserts source-group memberships into targetID while omitting deleted
+// Copy inserts source-group memberships into targetID, carrying each
+// binding's landed billing group, while omitting deleted
 // providers and existing destination pairs. When oauthOnly is true, its SQL
 // excludes API Key providers; other stored types remain eligible, and the
 // caller owns the transaction and publication.
@@ -66,8 +67,8 @@ func (p GroupLinks) Copy(ctx context.Context, targetID, sourceGroupID int64, oau
 	// before destination conflicts are ignored; the group owner publishes after commit.
 	return p.exec.ExecContext(
 		ctx,
-		`INSERT INTO provider_groups (provider_id, group_id, created_at)
-		 SELECT ag.provider_id, $2, NOW()
+		`INSERT INTO provider_groups (provider_id, group_id, created_at, billing_group_id)
+		 SELECT ag.provider_id, $2, NOW(), ag.billing_group_id
 		 FROM provider_groups ag
 		 JOIN providers a ON a.id = ag.provider_id
 		 WHERE ag.group_id = $1

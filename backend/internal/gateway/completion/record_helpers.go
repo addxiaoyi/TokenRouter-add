@@ -130,6 +130,42 @@ func optionalSubscriptionID(subscription *billing.UserSubscription) *int64 {
 	return nil
 }
 
+// pricingGroup selects the group whose price card, multiplier, and billing
+// settings price this request: the landed billing group when capture resolved
+// one, otherwise the entry group. Nil key returns nil. Subscription coverage
+// and usage attribution never use this selection; they stay on the entry
+// group (KeySnapshot.GroupID / Group).
+func pricingGroup(key *KeySnapshot) *GroupSnapshot {
+	if key == nil {
+		return nil
+	}
+	if key.BillingGroup != nil {
+		return key.BillingGroup
+	}
+	return key.Group
+}
+
+// pricingGroupID returns the pricing group's ID as fresh pointer storage, or
+// nil when the key carries no pricing group.
+func pricingGroupID(key *KeySnapshot) *int64 {
+	g := pricingGroup(key)
+	if g == nil {
+		return nil
+	}
+	id := g.ID
+	return &id
+}
+
+// billingGroupID returns the landed billing group ID as fresh pointer
+// storage, or nil when entry-group billing applies.
+func billingGroupID(key *KeySnapshot) *int64 {
+	if key == nil || key.BillingGroup == nil {
+		return nil
+	}
+	id := key.BillingGroup.ID
+	return &id
+}
+
 // RatesForMode returns subscription and balance factors plus the plan-rate scale
 // for the final cost mode. Nil or unspecified costs follow token handling, and
 // missing key/group data leaves the scale at one.
@@ -142,8 +178,8 @@ func optionalSubscriptionID(subscription *billing.UserSubscription) *int64 {
 func RatesForMode(apiKey *KeySnapshot, cost *CostBreakdown, subscriptionBase, balanceBase float64, pricingAt time.Time) (subscriptionRate, balanceRate, scale float64) {
 	scale = 1
 	if cost == nil || cost.BillingMode == "" || cost.BillingMode == string(BillingModeToken) {
-		if apiKey != nil && apiKey.Group != nil {
-			scale = apiKey.Group.PeakMultiplierAt(pricingAt)
+		if g := pricingGroup(apiKey); g != nil {
+			scale = g.PeakMultiplierAt(pricingAt)
 		}
 	}
 	return subscriptionBase * scale, balanceBase * scale, scale
@@ -242,8 +278,8 @@ func ResolveUsageRateMultiplier(
 func ComputePeakAwareMultipliers(apiKey *KeySnapshot, base float64, now time.Time) (text, image float64) {
 	image = base
 	peak := 1.0
-	if apiKey != nil && apiKey.Group != nil {
-		peak = apiKey.Group.PeakMultiplierAt(now)
+	if g := pricingGroup(apiKey); g != nil {
+		peak = g.PeakMultiplierAt(now)
 	}
 	text = base * peak
 	return
@@ -265,30 +301,33 @@ func firstUsageBillingModel(candidates []string) string {
 // price. Missing key or group returns nil; a supplied pointer is shared here,
 // with nil selecting calculator defaults and present zero representing free calls.
 func webSearchPricePerCallFromAPIKey(apiKey *KeySnapshot) *float64 {
-	if apiKey == nil || apiKey.Group == nil {
+	g := pricingGroup(apiKey)
+	if g == nil {
 		return nil
 	}
-	return apiKey.Group.WebSearchPricePerCall
+	return g.WebSearchPricePerCall
 }
 
 // groupSearchPricePer1kFromAPIKey reads a group's optional search price per
 // thousand operations. Missing key/group returns nil; the supplied pointer stays
 // shared, and explicit zero is distinguishable from inherited calculator defaults.
 func groupSearchPricePer1kFromAPIKey(apiKey *KeySnapshot) *float64 {
-	if apiKey == nil || apiKey.Group == nil {
+	g := pricingGroup(apiKey)
+	if g == nil {
 		return nil
 	}
-	return apiKey.Group.SearchPricePer1k
+	return g.SearchPricePer1k
 }
 
 // groupAudioPriceConfigFromAPIKey returns the captured group's audio price config.
 // Missing key or group returns nil; callers treat the returned config as shared
 // with that captured key and let the calculator resolve absent prices.
 func groupAudioPriceConfigFromAPIKey(key *KeySnapshot) *pricing.AudioPriceConfig {
-	if key == nil || key.Group == nil {
+	g := pricingGroup(key)
+	if g == nil {
 		return nil
 	}
-	return key.Group.AudioPrice
+	return g.AudioPrice
 }
 
 // resolveSubscription chooses preliminary subscription evidence under the key's
@@ -321,10 +360,11 @@ func (s *Recorder) resolveUserGroupRateMultiplier(ctx context.Context, userID, g
 // so duration and frame measurements do not replace request-count billing.
 // Token-only catalog selections retain the existing usage-evidence path.
 func (s *Recorder) resolveConfigPricingForUsage(ctx context.Context, model string, key *KeySnapshot) (*ResolvedPricing, string) {
-	if s.resolver == nil || key == nil || key.Group == nil {
+	g := pricingGroup(key)
+	if s.resolver == nil || g == nil {
 		return nil, model
 	}
-	gid := key.Group.ID
+	gid := g.ID
 	resolved := s.resolver.Resolve(ctx, PricingInput{Model: model, GroupID: &gid})
 	if resolved.LookupModel != nil {
 		model = *resolved.LookupModel
@@ -469,15 +509,16 @@ func ResolveSubscription(ctx context.Context, current *billing.UserSubscription,
 //
 // Captured IDs, actor identity, funding mode, and base group rate stay in that
 // copy. Peak policy, free-Fast, search, and audio prices are replaced from the
-// current settings read for the group's ID; the timezone pointer remains shared
+// current settings read for the pricing group's ID (the landed billing group
+// when present, otherwise the entry group); the timezone pointer remains shared
 // as immutable data. This lets completion keep request ownership while applying
 // settlement-time charge policy without mutating the captured input.
 func (s *Recorder) keyWithBillingSettings(ctx context.Context, key *KeySnapshot) *KeySnapshot {
 	key = SnapshotKey(key)
-	if key == nil || key.Group == nil {
+	g := pricingGroup(key)
+	if g == nil {
 		return key
 	}
-	g := key.Group
 	settings := s.resolver.BillingSettings(ctx, &g.ID)
 	g.PeakRateEnabled, g.PeakStart, g.PeakEnd, g.PeakRateMultiplier = settings.PeakRateEnabled, settings.PeakStart, settings.PeakEnd, settings.PeakRateMultiplier
 	g.FreeOpenAIFast = settings.FreeOpenAIFast

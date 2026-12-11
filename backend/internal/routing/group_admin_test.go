@@ -110,6 +110,14 @@ type groupProviderCopyRepoStub struct {
 	// providers is returned directly by GetByIDs, including with providerError.
 	// Tests keep these records stable while administration filters their identities.
 	providers []GroupProvider // configured provider authentication records
+	// bindings supplies the destination group's provider bindings for
+	// landed-billing validation and assignment tests. Assignment writes
+	// mutate these rows so refreshed listings observe them.
+	bindings []GroupProviderBinding // configured destination bindings
+	// billingRefCount is returned for every billing reference count query.
+	billingRefCount int64 // configured billing reference count
+	// bindingUpdates records the last assignment write argument.
+	bindingUpdates []GroupProviderBindingUpdate // recorded billing assignments
 }
 
 // ListWithFilters returns the requested slice and records its page number.
@@ -543,6 +551,32 @@ func (s *groupProviderCopyRepoStub) InvalidateAuthCacheByGroupID(_ context.Conte
 	s.events = append(s.events, fmt.Sprintf("invalidate:%d", id))
 }
 
+// ListProviderBindings returns a copy of the configured destination
+// bindings so assignment writes remain observable through later listings.
+func (s *groupProviderCopyRepoStub) ListProviderBindings(_ context.Context, _ int64) ([]GroupProviderBinding, error) {
+	return append([]GroupProviderBinding(nil), s.bindings...), nil
+}
+
+// UpdateProviderBindingBillingGroups records the assignments and applies
+// them to the configured bindings, mirroring the stored-row update.
+func (s *groupProviderCopyRepoStub) UpdateProviderBindingBillingGroups(_ context.Context, _ int64, updates []GroupProviderBindingUpdate) error {
+	s.bindingUpdates = append([]GroupProviderBindingUpdate(nil), updates...)
+	for _, update := range updates {
+		for i := range s.bindings {
+			if s.bindings[i].ProviderID == update.ProviderID {
+				s.bindings[i].BillingGroupID = update.BillingGroupID
+			}
+		}
+	}
+	return nil
+}
+
+// CountProviderBindingsByBillingGroup returns the configured billing
+// reference count for every query.
+func (s *groupProviderCopyRepoStub) CountProviderBindingsByBillingGroup(_ context.Context, _, _ int64) (int64, error) {
+	return s.billingRefCount, nil
+}
+
 // Create retains the supplied group pointer for later assertions and succeeds.
 // It stores the caller's working object directly, so callers keep its fields
 // stable while inspecting the captured creation argument.
@@ -685,6 +719,25 @@ func (s *groupRepoStubForAdmin) BindProvidersToGroup(_ context.Context, _ int64,
 // path, so invoking it exposes an unexpected dependency call immediately.
 func (s *groupRepoStubForAdmin) GetProviderIDsByGroupIDs(_ context.Context, _ []int64) ([]int64, error) {
 	panic("unexpected GetProviderIDsByGroupIDs call")
+}
+
+// ListProviderBindings panics when the base fixture receives a binding
+// lookup. Landed-billing tests configure bindings on the copy fixture,
+// which overrides this method.
+func (s *groupRepoStubForAdmin) ListProviderBindings(_ context.Context, _ int64) ([]GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics when the base fixture receives
+// a billing assignment write; the copy fixture overrides it.
+func (s *groupRepoStubForAdmin) UpdateProviderBindingBillingGroups(_ context.Context, _ int64, _ []GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics when the base fixture receives
+// a billing reference count; the copy fixture overrides it.
+func (s *groupRepoStubForAdmin) CountProviderBindingsByBillingGroup(_ context.Context, _, _ int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
 }
 
 // UpdateSortOrders accepts ordering writes successfully and retains no update

@@ -303,6 +303,9 @@ type ProviderGroup struct {
 	GroupID int64 `json:"group_id"`
 	// association creation timestamp
 	CreatedAt time.Time `json:"created_at"`
+	// billing group pricing this binding in a routing-only group; null keeps
+	// entry-group billing
+	BillingGroupID *int64 `json:"billing_group_id"`
 
 	// Provider is mapped shallowly when a membership includes a provider. This
 	// limits association recursion while retaining the provider's redacted

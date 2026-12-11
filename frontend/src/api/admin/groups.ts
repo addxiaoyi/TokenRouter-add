@@ -1,5 +1,11 @@
 import { apiClient } from '../client'
-import type { AdminGroup, CreateGroupRequest, UpdateGroupRequest } from '@/api/groups.types'
+import type {
+  AdminGroup,
+  CreateGroupRequest,
+  ProviderBinding,
+  ProviderBindingUpdate,
+  UpdateGroupRequest,
+} from '@/api/groups.types'
 import type { PaginatedResponse } from '@/api/common.types'
 
 /**
@@ -251,6 +257,32 @@ export async function update(id: number, updates: UpdateGroupRequest): Promise<A
 }
 
 /**
+ * getProviderBindings retrieves the group's provider bindings with their
+ * designated landed-billing groups. Unset designations arrive as null and a
+ * group without providers returns an empty list.
+ */
+export async function getProviderBindings(id: number): Promise<ProviderBinding[]> {
+  const { data } = await apiClient.get<ProviderBinding[]>(`/admin/groups/${id}/provider-bindings`)
+  return data ?? []
+}
+
+/**
+ * updateProviderBindings applies billing-group assignments to the group's
+ * provider bindings and returns the refreshed list. Partial updates are
+ * accepted; clearing an assignment to null is rejected while the group is
+ * routing-only, and the server message explains invalid targets.
+ */
+export async function updateProviderBindings(
+  id: number,
+  bindings: ProviderBindingUpdate[],
+): Promise<ProviderBinding[]> {
+  const { data } = await apiClient.put<ProviderBinding[]>(`/admin/groups/${id}/provider-bindings`, {
+    bindings,
+  })
+  return data ?? []
+}
+
+/**
  * deleteGroup deletes group and returns the server result.
  */
 export async function deleteGroup(id: number): Promise<{
@@ -461,6 +493,8 @@ export const groupsAPI = {
   create,
   duplicate,
   update,
+  getProviderBindings,
+  updateProviderBindings,
   delete: deleteGroup,
   getGroupRateMultipliers,
   batchSetGroupRateMultipliers,

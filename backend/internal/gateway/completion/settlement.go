@@ -117,6 +117,12 @@ func BuildCommand(requestID string, usageLog *UsageLog, p *usageBillingParams) *
 		groupID := *p.APIKey.GroupID
 		cmd.GroupID = &groupID
 	}
+	// Landed billing keeps coverage on the entry GroupID above and carries
+	// the pricing group separately for plan-rate selection.
+	if p.APIKey.BillingGroup != nil && p.APIKey.BillingGroup.ID > 0 {
+		billingGroupID := p.APIKey.BillingGroup.ID
+		cmd.BillingGroupID = &billingGroupID
+	}
 	if usageLog != nil {
 		cmd.Model = usageLog.Model
 		cmd.BillingType = usageLog.BillingType

@@ -139,6 +139,7 @@ func CloneGroupForDuplicate(source *Group, operationID string) *Group {
 		Status:                          DuplicateGroupInactiveStatus,
 		DuplicateOperationID:            operationID,
 		SessionIsolationEnabled:         source.SessionIsolationEnabled,
+		RoutingOnly:                     source.RoutingOnly,
 		AllowImageGeneration:            source.AllowImageGeneration,
 		AllowBatchImageGeneration:       source.AllowBatchImageGeneration,
 		ClaudeCodeOnly:                  source.ClaudeCodeOnly,

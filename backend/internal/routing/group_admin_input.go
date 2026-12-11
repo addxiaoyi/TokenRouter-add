@@ -44,6 +44,7 @@ type CreateGroupInput struct {
 	RateMultiplier          float64 // base user price multiplier
 	IsExclusive             bool    // exclusive group access flag
 	SessionIsolationEnabled bool    // cross-group session isolation flag
+	RoutingOnly             bool    // landed-group billing routing-only flag
 
 	// AllowImageGeneration and AllowBatchImageGeneration are compatibility inputs
 	// used when the full protocol set is omitted or LegacyProtocolInput is true.
@@ -193,6 +194,10 @@ type UpdateGroupInput struct {
 	// Explicit true or false replaces the group value used by runtime session
 	// checks.
 	SessionIsolationEnabled *bool // cross-group session isolation flag
+	// RoutingOnly retains the saved routing-only setting when nil. Enabling
+	// it requires every provider binding to name a valid billing group, and
+	// a group referenced as a billing group cannot become routing-only.
+	RoutingOnly *bool // landed-group billing routing-only flag
 	// Status retains the saved status when empty. A nonempty string is assigned as
 	// supplied, leaving status admission behavior to the group's runtime
 	// consumers.

@@ -74,7 +74,7 @@ func (s *Recorder) CalculateRecordUsageCost(
 			ctx, billingModel, apiKey,
 		)
 		if resolved != nil && resolved.Mode == BillingModePerRequest {
-			gid := apiKey.Group.ID
+			gid := pricingGroup(apiKey).ID
 			cost, err := s.billingService.CalculateCostUnified(CostInput{
 				Ctx:     ctx,
 				Model:   pricingModel,
@@ -154,7 +154,7 @@ func (s *Recorder) CalculateImageCost(
 			OutputTokens:      result.Usage.OutputTokens,
 			ImageOutputTokens: result.Usage.ImageOutputTokens,
 		}
-		gid := apiKey.Group.ID
+		gid := pricingGroup(apiKey).ID
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
 			Ctx:     ctx,
 			Model:   resolvedModel,
@@ -232,7 +232,7 @@ func (s *Recorder) CalculateTokenCost(
 	// Use the selected model's configured card before catalogue-only calculation;
 	// another route identity cannot supply its price after this source was selected.
 	if resolved, resolvedModel := s.resolveConfigPricingForUsage(ctx, billingModel, apiKey); resolved != nil {
-		gid := apiKey.Group.ID
+		gid := pricingGroup(apiKey).ID
 		cost, err = s.billingService.CalculateCostUnified(CostInput{
 			Ctx:     ctx,
 			Model:   resolvedModel,
@@ -250,8 +250,8 @@ func (s *Recorder) CalculateTokenCost(
 		})
 	} else {
 		switch {
-		case s.resolver != nil && apiKey.Group != nil:
-			gid := apiKey.Group.ID
+		case s.resolver != nil && pricingGroup(apiKey) != nil:
+			gid := pricingGroup(apiKey).ID
 			cost, err = s.billingService.CalculateCostUnified(CostInput{
 				Ctx:     ctx,
 				Model:   billingModel,
@@ -329,7 +329,7 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 	if result != nil && result.AudioUsage != nil {
 		if resolved := s.ResolveConfigPricing(ctx, billingModel, apiKey); resolved != nil &&
 			(resolved.Mode == BillingModePerRequest) {
-			gid := apiKey.Group.ID
+			gid := pricingGroup(apiKey).ID
 			return s.billingService.CalculateCostUnified(CostInput{
 				Ctx: ctx, Model: billingModel, GroupID: &gid,
 				UsageUnits: result.AudioUsage.DurationOrUnits, SizeTier: result.AudioUsage.Mode,
@@ -387,7 +387,7 @@ func (s *Recorder) CalculateOpenAIRecordUsageCostAt(
 	if result != nil && result.SearchCount > 0 {
 		price := groupSearchPricePer1kFromAPIKey(apiKey)
 		if price != nil && *price == 0 {
-			s.observeEvent(BillingEvent{Kind: "search_free", SearchCount: result.SearchCount, Model: billingModel, KeyID: apiKey.ID, GroupID: apiKey.GroupID})
+			s.observeEvent(BillingEvent{Kind: "search_free", SearchCount: result.SearchCount, Model: billingModel, KeyID: apiKey.ID, GroupID: pricingGroupID(apiKey)})
 		}
 		searchCost = s.billingService.CalculateSearchCost(result.SearchCount, price, webSearchMultiplier)
 	}
@@ -455,8 +455,8 @@ func (s *Recorder) CalculateOpenAIRecordUsageTokenCostAt(
 	serviceTier string,
 	reasoningEffort string,
 ) (*CostBreakdown, error) {
-	if s.resolver != nil && apiKey.Group != nil {
-		gid := apiKey.Group.ID
+	if s.resolver != nil && pricingGroup(apiKey) != nil {
+		gid := pricingGroup(apiKey).ID
 		return s.billingService.CalculateCostUnified(CostInput{
 			Ctx:     ctx,
 			Model:   billingModel,
@@ -541,7 +541,7 @@ func (s *Recorder) CalculateOpenAIImageCost(ctx context.Context, billingModel st
 	resolved, lookupModel := s.resolveConfigPricingForUsage(ctx, billingModel, apiKey)
 	if resolved != nil {
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
-			Ctx: ctx, Model: billingModel, GroupID: apiKey.GroupID,
+			Ctx: ctx, Model: billingModel, GroupID: pricingGroupID(apiKey),
 			RequestCount: imageBillingUnits(result, resolved), SizeTier: sizeTier, RateMultiplier: multiplier,
 			Resolver: s.resolver, Resolved: resolved,
 		})
@@ -586,7 +586,7 @@ func (s *Recorder) CalculateOpenAIVideoCost(ctx context.Context, billingModel st
 			units *= float64(durationSeconds)
 		}
 		cost, err := s.billingService.CalculateCostUnified(CostInput{
-			Ctx: ctx, Model: billingModel, GroupID: apiKey.GroupID,
+			Ctx: ctx, Model: billingModel, GroupID: pricingGroupID(apiKey),
 			RequestCount: videoCount, UsageUnits: units, SizeTier: resolution, RateMultiplier: multiplier,
 			Resolver: s.resolver, Resolved: resolved,
 		})
@@ -635,10 +635,11 @@ func (s *Recorder) FilterCompatibleClaudeBillingCandidates(
 			continue
 		}
 		if IsClaudeModelAlias(candidate) {
-			if s.resolver == nil || apiKey == nil || apiKey.Group == nil {
+			g := pricingGroup(apiKey)
+			if s.resolver == nil || g == nil {
 				continue
 			}
-			groupID := apiKey.Group.ID
+			groupID := g.ID
 			resolved := s.resolver.Resolve(ctx, PricingInput{Model: candidate, GroupID: &groupID})
 			referencePriced := resolved.ConfiguredReference && !resolved.IsUnpriced()
 			if resolved.ConfiguredReference && !referencePriced && s.billingService != nil {
@@ -712,10 +713,11 @@ func OpenAIUsageBillingModel(result *Result, fields PricingUsageFields) string {
 // provider must be OpenAI, and the normalized tier must be priority or fast.
 // Missing key, group, or provider evidence returns false.
 func GroupBillsOpenAIFastAtStandard(apiKey *KeySnapshot, provider *ProviderSnapshot, serviceTier string) bool {
-	if apiKey == nil || apiKey.Group == nil || !apiKey.Group.FreeOpenAIFast {
+	g := pricingGroup(apiKey)
+	if g == nil || !g.FreeOpenAIFast {
 		return false
 	}
-	if provider == nil || !provider.OpenAI || !apiKey.Group.SupportsOpenAIFast {
+	if provider == nil || !provider.OpenAI || !g.SupportsOpenAIFast {
 		return false
 	}
 	switch normalizeBillingServiceTier(serviceTier) {

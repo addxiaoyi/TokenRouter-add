@@ -33,6 +33,7 @@ export interface GroupSettingsDraft {
   require_oauth_only: boolean // OAuth provider requirement
   require_privacy_set: boolean // provider privacy requirement
   session_isolation_enabled: boolean // session isolation flag
+  routing_only: boolean // landed-group billing routing-only flag
   // unavailable_fallback_group_id selects a replacement when the group is unavailable. Null
   // clears selection and update submission encodes clearing as zero.
   unavailable_fallback_group_id: number | null
