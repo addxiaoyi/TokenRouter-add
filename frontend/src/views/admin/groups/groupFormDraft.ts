@@ -100,6 +100,7 @@ export function createGroupFormDraft(): GroupFormDraft {
     rate_multiplier: 1.0,
     is_exclusive: false,
     session_isolation_enabled: false,
+    routing_only: false,
     status: 'active',
     routing_policy: defaultRoutingPolicy(),
     allow_image_generation: false,
@@ -171,6 +172,7 @@ export function hydrateGroupFormDraft(form: GroupFormDraft, group: AdminGroup) {
   form.rate_multiplier = group.rate_multiplier
   form.is_exclusive = group.is_exclusive
   form.session_isolation_enabled = group.session_isolation_enabled ?? false
+  form.routing_only = group.routing_only ?? false
   form.status = group.status
   form.routing_policy = cloneRoutingPolicy(group.routing_policy)
   form.allow_image_generation =
@@ -410,6 +412,7 @@ export function buildCreateGroupRequest(
     allowed_protocols: effectiveGroupClientProtocols(form.allowed_protocols),
     protocol_fallbacks: sanitizeGroupProtocolFallbacks(form.protocol_fallbacks),
     responses_image_policy: form.responses_image_policy,
+    routing_only: form.routing_only,
     display_brand: normalizeDisplayBrand(form.display_brand),
     routing_policy: form.routing_policy,
     model_routing: serializeRoutingRulesToApi(routingRules),
@@ -444,6 +447,7 @@ export function buildUpdateGroupRequest(
     allowed_protocols: effectiveGroupClientProtocols(form.allowed_protocols),
     protocol_fallbacks: sanitizeGroupProtocolFallbacks(form.protocol_fallbacks),
     responses_image_policy: form.responses_image_policy,
+    routing_only: form.routing_only,
     display_brand: normalizeDisplayBrand(form.display_brand),
     routing_policy: form.routing_policy,
     fallback_group_id: form.fallback_group_id === null ? 0 : form.fallback_group_id,
