@@ -3,6 +3,10 @@ package app
 import (
 	"context"
 	"database/sql"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	identitypostgres "github.com/TokenFlux/TokenRouter/internal/identity/postgres"
@@ -19,6 +23,15 @@ import (
 // authorization, and disabled monitoring returns an explicit unavailable state.
 // Description and multiplier fields expose the same group metadata as the model
 // catalog; the multiplier visibility flag applies before observations are read.
+//
+// Aggregate snapshots are cached briefly per authorized scope with singleflight
+// coalescing. Every marketplace visitor refreshes observations each minute,
+// and uncached reads made each refresh rescan the full 24-hour window; under
+// concurrent retries those scans saturated the database and timed each other
+// out. Authorization is still resolved on every request and the cache key
+// contains the authorized group or offer set, so revoked access changes the
+// key instead of serving a stale snapshot. A cached snapshot's window end can
+// lag real time by at most the cache TTL.
 
 // userMonitoring joins permission readers to the bounded Ops aggregate store.
 type userMonitoring struct {
@@ -27,6 +40,81 @@ type userMonitoring struct {
 	metrics      ops.UserMonitoringReader      // permission-scoped traffic aggregates
 	modelMetrics ops.UserModelMonitoringReader // exact quoted-model traffic aggregates
 	ops          *ops.OpsService               // monitoring availability gate
+	cache        *monitoringSnapshotCache      // shared snapshot cache; nil disables caching
+}
+
+// monitoringCacheTTL bounds how stale a shared observation snapshot may be.
+// Thirty seconds halves the per-minute refresh load from marketplace pages
+// while keeping the displayed observation window effectively current.
+const monitoringCacheTTL = 30 * time.Second
+
+// monitoringSnapshotCache coalesces concurrent aggregate reads per authorized
+// scope and reuses each successful snapshot until its TTL expires. Errors are
+// never cached, so a transient failure retries on the next request instead of
+// pinning an error state for the TTL.
+type monitoringSnapshotCache struct {
+	mu       sync.Mutex                        // guards entries and inflight
+	entries  map[string]monitoringCacheEntry   // successful snapshots by scope key
+	inflight map[string]*monitoringCacheCall   // in-progress computations by scope key
+}
+
+// monitoringCacheEntry is one successful snapshot with its expiry.
+type monitoringCacheEntry struct {
+	value   any       // ops.UserMonitoring or ops.UserModelMonitoring snapshot
+	expires time.Time // instant after which the snapshot must be recomputed
+}
+
+// monitoringCacheCall is one in-progress computation shared by waiters.
+type monitoringCacheCall struct {
+	done  chan struct{} // closed when value and err are published
+	value any           // computed snapshot; valid when err is nil
+	err   error         // computation failure shared by all waiters
+}
+
+// newMonitoringSnapshotCache returns an empty cache ready for concurrent use.
+func newMonitoringSnapshotCache() *monitoringSnapshotCache {
+	return &monitoringSnapshotCache{
+		entries:  make(map[string]monitoringCacheEntry),
+		inflight: make(map[string]*monitoringCacheCall),
+	}
+}
+
+// do returns the cached snapshot for key, joins an in-progress computation, or
+// runs compute as the single leader for that key. Waiters respect their own
+// context cancellation while the leader's computation continues for the rest.
+// A nil cache runs compute directly so tests and partial wiring stay valid.
+func (c *monitoringSnapshotCache) do(ctx context.Context, key string, compute func() (any, error)) (any, error) {
+	if c == nil {
+		return compute()
+	}
+	c.mu.Lock()
+	if entry, ok := c.entries[key]; ok && time.Now().Before(entry.expires) {
+		c.mu.Unlock()
+		return entry.value, nil
+	}
+	if call, ok := c.inflight[key]; ok {
+		c.mu.Unlock()
+		select {
+		case <-call.done:
+			return call.value, call.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &monitoringCacheCall{done: make(chan struct{})}
+	c.inflight[key] = call
+	c.mu.Unlock()
+
+	call.value, call.err = compute()
+
+	c.mu.Lock()
+	if call.err == nil {
+		c.entries[key] = monitoringCacheEntry{value: call.value, expires: time.Now().Add(monitoringCacheTTL)}
+	}
+	delete(c.inflight, key)
+	c.mu.Unlock()
+	close(call.done)
+	return call.value, call.err
 }
 
 // Read resolves permissions before querying a bounded observation window.
@@ -44,10 +132,36 @@ func (s userMonitoring) Read(ctx context.Context, userID int64, hours int) (ops.
 	if !view.Enabled {
 		return view, nil
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	view.Groups, err = s.metrics.ReadUserMonitoring(queryCtx, visible, view.Start, view.End)
-	return view, err
+	// The key carries the window and every authorized group ID, so users with
+	// different grants never share a snapshot and revocation misses the cache.
+	key := "groups:" + strconv.Itoa(hours) + ":" + monitoringGroupKey(visible)
+	cached, err := s.cache.do(ctx, key, func() (any, error) {
+		end := time.Now().UTC()
+		snapshot := ops.UserMonitoring{Enabled: true, Start: end.Add(-time.Duration(hours) * time.Hour), End: end, Groups: []ops.MonitoringGroup{}}
+		snapshot.BucketMinutes = ops.UserMonitoringBucketMinutes(snapshot.Start, snapshot.End)
+		// Detach from the leader's request so its disconnect cannot fail the
+		// shared computation for every waiter; the timeout still bounds it.
+		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		snapshot.Groups, err := s.metrics.ReadUserMonitoring(queryCtx, visible, snapshot.Start, snapshot.End)
+		return snapshot, err
+	})
+	if err != nil {
+		return view, err
+	}
+	return cached.(ops.UserMonitoring), nil
+}
+
+// monitoringGroupKey renders authorized group IDs in stable order for cache
+// scoping. Group metadata is deliberately excluded; a renamed group or changed
+// multiplier appears when the short-lived snapshot expires.
+func monitoringGroupKey(groups []ops.MonitoringGroup) string {
+	ids := make([]string, 0, len(groups))
+	for _, group := range groups {
+		ids = append(ids, strconv.FormatInt(group.ID, 10))
+	}
+	sort.Strings(ids)
+	return strings.Join(ids, ",")
 }
 
 // ReadModels resolves current group grants before querying exact model offers.
@@ -72,10 +186,36 @@ func (s userMonitoring) ReadModels(ctx context.Context, userID int64, offers []o
 			authorized = append(authorized, offer)
 		}
 	}
-	queryCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	view.Models, err = s.modelMetrics.ReadUserModelMonitoring(queryCtx, authorized, view.Start, view.End)
-	return view, err
+	// The key carries every authorized offer, so different catalog pages and
+	// different grant sets compute and cache independently.
+	key := "models:" + monitoringOfferKey(authorized)
+	cached, err := s.cache.do(ctx, key, func() (any, error) {
+		end := time.Now().UTC()
+		snapshot := ops.UserModelMonitoring{Enabled: true, Start: end.Add(-24 * time.Hour), End: end, Models: []ops.MonitoringModelStats{}}
+		snapshot.BucketMinutes = ops.UserMonitoringBucketMinutes(snapshot.Start, snapshot.End)
+		// Detach from the leader's request so its disconnect cannot fail the
+		// shared computation for every waiter; the timeout still bounds it.
+		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+		snapshot.Models, err := s.modelMetrics.ReadUserModelMonitoring(queryCtx, authorized, snapshot.Start, snapshot.End)
+		return snapshot, err
+	})
+	if err != nil {
+		return view, err
+	}
+	return cached.(ops.UserModelMonitoring), nil
+}
+
+// monitoringOfferKey renders authorized offers in stable order for cache
+// scoping. Model names keep their exact spelling because observations match
+// the quoted catalog identity.
+func monitoringOfferKey(offers []ops.MonitoringModelOffer) string {
+	parts := make([]string, 0, len(offers))
+	for _, offer := range offers {
+		parts = append(parts, strconv.FormatInt(offer.GroupID, 10)+":"+offer.Model)
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ",")
 }
 
 // visibleGroups returns configured public groups and currently granted exclusive groups.
@@ -118,5 +258,5 @@ func (s userMonitoring) visibleGroups(ctx context.Context, userID int64) ([]ops.
 // provideUserMonitoringHTTP binds current grants and active groups to aggregate reads.
 func provideUserMonitoringHTTP(db *sql.DB, users *identitypostgres.UserStore, groups *routingpostgres.GroupStore, service *ops.OpsService) *opshttp.UserMonitoringHandler {
 	metrics := opspostgres.NewUserMonitoringStore(db)
-	return opshttp.NewUserMonitoringHandler(userMonitoring{access: marketplaceGroupAccess{users: users}, groups: groups, metrics: metrics, modelMetrics: metrics, ops: service})
+	return opshttp.NewUserMonitoringHandler(userMonitoring{access: marketplaceGroupAccess{users: users}, groups: groups, metrics: metrics, modelMetrics: metrics, ops: service, cache: newMonitoringSnapshotCache()})
 }

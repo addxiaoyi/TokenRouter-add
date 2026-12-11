@@ -72,7 +72,7 @@ func TestUsagePerformanceSQLMatchesRecordedMetrics(t *testing.T) {
 			require.NoError(t, err)
 			var latency sql.NullInt64
 			var speed sql.NullFloat64
-			query := "SELECT " + usageTTFTSQL("u") + "," + usageTPSSQL("u") + " FROM (SELECT $1::jsonb AS timings,$2::int AS output_tokens) u"
+			query := "SELECT " + usageTTFTExprSQL("u") + "," + usageTPSExprSQL("u") + " FROM (SELECT $1::jsonb AS timings,$2::int AS output_tokens) u"
 			require.NoError(t, integrationDB.QueryRowContext(t.Context(), query, string(encoded), tc.tokens).Scan(&latency, &speed))
 			require.Equal(t, p.TTFTMs() != nil, latency.Valid)
 			if latency.Valid {
