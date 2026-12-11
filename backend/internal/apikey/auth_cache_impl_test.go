@@ -112,6 +112,11 @@ func migrateSnapshotPricingFields(value any) {
 			node["pricing_config_id"] = id
 			delete(node, "channel_id")
 		}
+		// Group snapshots gained routing_only after the fixture was saved;
+		// current serialization always emits it.
+		if _, ok := node["session_isolation_enabled"]; ok {
+			node["routing_only"] = false
+		}
 		// Shape comparison uses current fixture values. The preceding version-gate
 		// assertion rejects version 40 before any snapshot fields are reconstructed.
 		if _, ok := node["version"]; ok {

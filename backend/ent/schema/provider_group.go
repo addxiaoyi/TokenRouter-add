@@ -42,6 +42,14 @@ func (ProviderGroup) Fields() []ent.Field {
 		field.Int64("provider_id"),
 		// Routing group identity.
 		field.Int64("group_id"),
+		// billing_group_id optionally names the group whose pricing applies
+		// when this binding serves a request that entered a routing-only
+		// group. It is a plain scalar with no Ent edge; deleting the billing
+		// group clears it (ON DELETE SET NULL in migration 325).
+		field.Int64("billing_group_id").
+			Optional().
+			Nillable().
+			Comment("Billing group for landed-group billing; null keeps entry-group billing"),
 		// Immutable membership timestamp.
 		field.Time("created_at").
 			Immutable().
@@ -70,5 +78,6 @@ func (ProviderGroup) Edges() []ent.Edge {
 func (ProviderGroup) Indexes() []ent.Index {
 	return []ent.Index{
 		index.Fields("group_id"),
+		index.Fields("billing_group_id"),
 	}
 }

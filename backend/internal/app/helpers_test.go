@@ -1479,6 +1479,24 @@ func (f *fakeGroupRepo) GetProviderIDsByGroupIDs(context.Context, []int64) ([]in
 // membership data.
 func (f *fakeGroupRepo) BindProvidersToGroup(context.Context, int64, []int64) error { return nil }
 
+// ListProviderBindings panics because this fixture carries no binding
+// state; invoking it exposes an unexpected dependency call.
+func (f *fakeGroupRepo) ListProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (f *fakeGroupRepo) UpdateProviderBindingBillingGroups(context.Context, int64, []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (f *fakeGroupRepo) CountProviderBindingsByBillingGroup(context.Context, int64, int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders acknowledges updates without storing any fixture group
 // ordering.
 func (f *fakeGroupRepo) UpdateSortOrders(context.Context, []routing.GroupSortOrderUpdate) error {

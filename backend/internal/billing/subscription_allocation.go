@@ -315,6 +315,17 @@ func SubscriptionAllocationRequest(cmd *UsageBillingCommand) (amountUSD float64,
 	return amountUSD, true, nil
 }
 
+// planRateGroupID selects the group whose plan rate override prices a
+// charge: the landed billing group when present, otherwise the entry group.
+// Storage has already filtered rows by entry-group coverage, so a present
+// billing group only redirects the rate lookup.
+func planRateGroupID(cmd *UsageBillingCommand) *int64 {
+	if cmd.BillingGroupID != nil && *cmd.BillingGroupID > 0 {
+		return cmd.BillingGroupID
+	}
+	return cmd.GroupID
+}
+
 // AllocateSubscriptions calculates funding and quota updates in the supplied
 // eligible row order. The storage caller provides locked rows with ownership,
 // time, status, group and preferred-ID selection already applied; this
@@ -369,7 +380,7 @@ func AllocateSubscriptions(cmd *UsageBillingCommand, subscriptions []SettlementS
 			if cmd.DisablePlanGroupRateMultiplier {
 				rateMultiplier = NonNegativeRate(cmd.SubscriptionRateMultiplier)
 			} else {
-				rateMultiplier = SettlementSubscriptionRateMultiplier(row, cmd.GroupID, cmd.SubscriptionRateMultiplier, cmd.SubscriptionRateMultiplierScale)
+				rateMultiplier = SettlementSubscriptionRateMultiplier(row, planRateGroupID(cmd), cmd.SubscriptionRateMultiplier, cmd.SubscriptionRateMultiplierScale)
 			}
 			// A zero rate consumes this row's remaining base coverage as free usage.
 			// Finish selection before appending counters or funding records for that
