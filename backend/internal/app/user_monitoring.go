@@ -143,7 +143,8 @@ func (s userMonitoring) Read(ctx context.Context, userID int64, hours int) (ops.
 		// shared computation for every waiter; the timeout still bounds it.
 		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
-		snapshot.Groups, err := s.metrics.ReadUserMonitoring(queryCtx, visible, snapshot.Start, snapshot.End)
+		groups, err := s.metrics.ReadUserMonitoring(queryCtx, visible, snapshot.Start, snapshot.End)
+		snapshot.Groups = groups
 		return snapshot, err
 	})
 	if err != nil {
@@ -197,7 +198,8 @@ func (s userMonitoring) ReadModels(ctx context.Context, userID int64, offers []o
 		// shared computation for every waiter; the timeout still bounds it.
 		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
-		snapshot.Models, err := s.modelMetrics.ReadUserModelMonitoring(queryCtx, authorized, snapshot.Start, snapshot.End)
+		models, err := s.modelMetrics.ReadUserModelMonitoring(queryCtx, authorized, snapshot.Start, snapshot.End)
+		snapshot.Models = models
 		return snapshot, err
 	})
 	if err != nil {
