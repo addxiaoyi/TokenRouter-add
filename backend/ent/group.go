@@ -106,6 +106,8 @@ type Group struct {
 	ReasoningEffortMappings []accessview.ReasoningEffortMapping `json:"reasoning_effort_mappings,omitempty"`
 	// Enables session isolation
 	SessionIsolationEnabled bool `json:"session_isolation_enabled,omitempty"`
+	// Group only routes; billing resolves from the landed binding's billing group
+	RoutingOnly bool `json:"routing_only,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
 	// The values are being populated by the GroupQuery when eager-loading is set.
 	Edges        GroupEdges `json:"edges"`
@@ -225,7 +227,7 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case group.FieldLocalization, group.FieldAdvancedSchedulerOverrides, group.FieldRoutingPolicy, group.FieldModelRouting, group.FieldSupportedModelScopes, group.FieldAllowedProtocols, group.FieldProtocolFallbacks, group.FieldModelsListConfig, group.FieldAvailabilityProbeConfig, group.FieldReasoningEffortMappings:
 			values[i] = new([]byte)
-		case group.FieldIsExclusive, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldClaudeCodeOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldSessionIsolationEnabled:
+		case group.FieldIsExclusive, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldClaudeCodeOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldSessionIsolationEnabled, group.FieldRoutingOnly:
 			values[i] = new(sql.NullBool)
 		case group.FieldRateMultiplier:
 			values[i] = new(sql.NullFloat64)
@@ -534,6 +536,12 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.SessionIsolationEnabled = value.Bool
 			}
+		case group.FieldRoutingOnly:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field routing_only", values[i])
+			} else if value.Valid {
+				_m.RoutingOnly = value.Bool
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -752,6 +760,9 @@ func (_m *Group) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("session_isolation_enabled=")
 	builder.WriteString(fmt.Sprintf("%v", _m.SessionIsolationEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("routing_only=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RoutingOnly))
 	builder.WriteByte(')')
 	return builder.String()
 }
