@@ -20,8 +20,8 @@ import (
 // includes client-source fields when SessionContext is present. A supplied
 // context can therefore produce a hash even when there is no message text.
 //
-// Messages and Gemini fallback hashing includes all extracted message text, so
-// a longer transcript can change the hash. Responses uses leading instruction
+// Messages and Gemini fallback hashing anchors on leading instructions and the
+// first user message, so a longer transcript keeps the same hash. Responses uses leading instruction
 // text and the first user or input-text anchor when no message text was
 // appended, keeping later turns out of that seed. Text is concatenated without
 // delimiters between content pieces, and roles or nontext media do not enter
@@ -75,7 +75,7 @@ func GrokStickyAffinitySeed(sessionID string, body []byte) string {
 // ID when its other fields are empty, distinguishing it from a nil context.
 //
 // The fallback concatenates text pieces without encoding roles or nontext items.
-// Messages growth can change its hash; Responses anchoring stops at the first
+// Messages anchoring stops at the first user message; Responses anchoring stops at the first
 // user or input-text item after leading instructions. This value supplies affinity
 // evidence, and callers apply tenant or platform isolation appropriate to their
 // routing path. Keep parsed request bytes stable while these views are read.
@@ -135,7 +135,7 @@ func GenerateSessionHash(parsed *requeststate.ParsedRequest, observe func(string
 		_, _ = combined.WriteString(systemText)
 	}
 	contentStart := combined.Len()
-	AppendMessageTextsFromRaw(&combined, parsed.MessagesRaw())
+	AppendMessagesSessionAnchorFromRaw(&combined, parsed.MessagesRaw())
 	// Messages text takes precedence; use the Responses anchor only when that
 	// extraction added nothing, retaining one selected content representation in the fallback.
 	if combined.Len() == contentStart {
@@ -260,6 +260,45 @@ func AppendMessageTextsFromRaw(builder *strings.Builder, raw []byte) {
 			})
 		}
 		return true
+	})
+}
+
+// AppendMessagesSessionAnchorFromRaw appends leading instruction messages and
+// the first user message text to a caller's builder, then stops. Nil builders,
+// empty bytes, and non-array views are ignored. Gemini parts supply text when
+// content is absent, matching AppendMessageTextsFromRaw extraction.
+//
+// Anchoring on the stable conversation prefix keeps the fallback session hash
+// unchanged as later turns append history, so sticky affinity and the upstream
+// prompt cache survive multi-turn growth. Messages without a user role before
+// any user message (system, developer, or role-less) contribute their text;
+// the first user message contributes its text and ends traversal even when it
+// yields no readable text.
+func AppendMessagesSessionAnchorFromRaw(builder *strings.Builder, raw []byte) {
+	if builder == nil || len(raw) == 0 {
+		return
+	}
+	messages := ParseRawJSONView(raw)
+	if !messages.IsArray() {
+		return
+	}
+	messages.ForEach(func(_, msg gjson.Result) bool {
+		if content := msg.Get("content"); content.Exists() {
+			_, _ = builder.WriteString(ExtractTextFromContentRaw(content))
+		} else {
+			parts := msg.Get("parts")
+			if parts.IsArray() {
+				parts.ForEach(func(_, part gjson.Result) bool {
+					if text := part.Get("text").String(); text != "" {
+						_, _ = builder.WriteString(text)
+					}
+					return true
+				})
+			}
+		}
+		// Stop after the first user message so appended history cannot change
+		// the anchor on later turns.
+		return msg.Get("role").String() != "user"
 	})
 }
 
