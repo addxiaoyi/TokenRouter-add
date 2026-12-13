@@ -140,6 +140,12 @@ func (s socialSettings) tags(base, path string) string {
 		card = "summary_large_image"
 	}
 	add("name", "twitter:card", card)
+	if canonical != "" {
+		// Twitter's legacy domain and URL fields mirror the canonical address so
+		// card validators that ignore Open Graph still resolve the same page.
+		add("name", "twitter:domain", parsed.Host)
+		add("name", "twitter:url", canonical)
+	}
 	add("name", "twitter:title", title)
 	add("name", "twitter:description", description)
 	add("name", "twitter:image", imageURL)

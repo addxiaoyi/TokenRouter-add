@@ -279,6 +279,7 @@ func (s *UserService) GetProfileIdentitySummaries(ctx context.Context, userID in
 		QQ:       s.ProfileBuildProviderIdentitySummary("qq", user, records),
 		Telegram: s.ProfileBuildProviderIdentitySummary("telegram", user, records),
 		Discord:  s.ProfileBuildProviderIdentitySummary("discord", user, records),
+		Gitee:    s.ProfileBuildProviderIdentitySummary("gitee", user, records),
 		Phone:    s.ProfileBuildProviderIdentitySummary("phone", user, records),
 	}
 
@@ -314,6 +315,7 @@ func (s *UserService) ProfileApplyExplicitProviderAvailability(ctx context.Conte
 		SettingKeySMSLoginEnabled,
 		"telegram_oauth_enabled", "telegram_oauth_client_id", "telegram_oauth_client_secret", "telegram_oauth_redirect_url",
 		"discord_oauth_enabled", "discord_oauth_client_id", "discord_oauth_client_secret", "discord_oauth_redirect_url",
+		"gitee_oauth_enabled", "gitee_oauth_client_id", "gitee_oauth_client_secret", "gitee_oauth_redirect_url",
 	})
 	if err != nil {
 		// Failed availability reads leave existing relationship views intact;
@@ -326,6 +328,9 @@ func (s *UserService) ProfileApplyExplicitProviderAvailability(ctx context.Conte
 	}
 	if !SocialOAuthPublicEnabled(settings, SocialDiscord) {
 		ProfileDisableIdentityBindAction(&summaries.Discord)
+	}
+	if !SocialOAuthPublicEnabled(settings, SocialGitee) {
+		ProfileDisableIdentityBindAction(&summaries.Gitee)
 	}
 	if raw, ok := settings[SettingKeyLinuxDoConnectEnabled]; ok && strings.TrimSpace(raw) != "" && raw != "true" {
 		ProfileDisableIdentityBindAction(&summaries.LinuxDo)
@@ -869,7 +874,7 @@ func (s *UserService) ProfileBuildProviderIdentitySummary(provider string, user 
 
 // ProfileCanUnbindProvider reports whether removing a bound non-email provider
 // leaves another recognized login method. A usable stored email can satisfy the
-// check; otherwise a distinct LinuxDo, OIDC, WeChat, DingTalk, QQ, Telegram, Discord, or phone
+// check; otherwise a distinct LinuxDo, OIDC, WeChat, DingTalk, QQ, Telegram, Discord, Gitee, or phone
 // identity is required. Callers supply a normalized provider label because
 // candidate exclusion compares that text exactly.
 //
@@ -886,7 +891,7 @@ func (s *UserService) ProfileCanUnbindProvider(provider string, user *User, reco
 		return true
 	}
 
-	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk", "qq", "phone", "telegram", "discord"} {
+	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk", "qq", "phone", "telegram", "discord", "gitee"} {
 		if candidate == provider {
 			continue
 		}
@@ -986,7 +991,7 @@ func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (stri
 		path = "/api/v1/auth/oauth/dingtalk/bind/start"
 	case "qq":
 		path = "/api/v1/auth/oauth/qq/bind/start"
-	case SocialTelegram, SocialDiscord:
+	case SocialTelegram, SocialDiscord, SocialGitee:
 		path = "/api/v1/auth/oauth/" + provider + "/bind/start"
 	default:
 		return "", ErrIdentityProviderInvalid
@@ -1000,7 +1005,7 @@ func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (stri
 
 // ProfileNormalizeUserIdentityProvider returns a recognized profile provider
 // label after trimming and lowercasing. Email, LinuxDo, OIDC, WeChat,
-// DingTalk, QQ, phone, Telegram, and Discord are accepted; other labels become empty so
+// DingTalk, QQ, phone, Telegram, Discord, and Gitee are accepted; other labels become empty so
 // operation-specific callers can reject unsupported choices.
 func ProfileNormalizeUserIdentityProvider(provider string) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
@@ -1020,6 +1025,8 @@ func ProfileNormalizeUserIdentityProvider(provider string) string {
 		return SocialTelegram
 	case SocialDiscord:
 		return SocialDiscord
+	case SocialGitee:
+		return SocialGitee
 	case "email":
 		return "email"
 	default:

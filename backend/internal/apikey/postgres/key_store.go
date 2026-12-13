@@ -498,6 +498,7 @@ func (r *KeyStore) GetByKeyForAuth(ctx context.Context, key string) (*keycore.AP
 				group.FieldMaxReasoningEffortOverLimit,
 				group.FieldReasoningEffortMappings,
 				group.FieldSessionIsolationEnabled,
+				group.FieldRoutingOnly,
 			)
 		}).
 		WithCompositeGroups(func(q *dbent.APIKeyCompositeGroupQuery) {

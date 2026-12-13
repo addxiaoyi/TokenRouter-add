@@ -41,7 +41,16 @@ export type LoginResponse = AuthResponse | TotpLoginResponse
  * login-start endpoints.
  */
 export type OAuthLoginProvider =
-  'github' | 'google' | 'linuxdo' | 'dingtalk' | 'wechat' | 'oidc' | 'qq' | 'telegram' | 'discord'
+  | 'github'
+  | 'google'
+  | 'linuxdo'
+  | 'dingtalk'
+  | 'wechat'
+  | 'oidc'
+  | 'qq'
+  | 'telegram'
+  | 'discord'
+  | 'gitee'
 
 /**
  * OAuthLoginStart pairs the selected provider with query parameters retained

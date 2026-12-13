@@ -109,6 +109,7 @@
           :qq-enabled="qqEnabled"
           :telegram-enabled="telegramEnabled"
           :discord-enabled="discordEnabled"
+          :gitee-enabled="giteeEnabled"
           :sms-login-enabled="smsLoginEnabled"
           :dingtalk-enabled="dingtalkEnabled"
           :oidc-enabled="oidcEnabled"
@@ -181,6 +182,7 @@ const props = withDefaults(
     linuxdoEnabled?: boolean // Linux DO binding availability.
     telegramEnabled?: boolean // Telegram binding availability.
     discordEnabled?: boolean // Discord binding availability.
+    giteeEnabled?: boolean // Gitee binding availability.
     qqEnabled?: boolean // QQ binding availability.
     smsLoginEnabled?: boolean // SMS code login availability.
     dingtalkEnabled?: boolean // DingTalk binding availability.
@@ -194,6 +196,7 @@ const props = withDefaults(
     linuxdoEnabled: false, // Linux DO binding availability.
     telegramEnabled: false, // Telegram binding availability.
     discordEnabled: false, // Discord binding availability.
+    giteeEnabled: false, // Gitee binding availability.
     qqEnabled: false, // QQ binding availability.
     smsLoginEnabled: false, // SMS code login availability.
     dingtalkEnabled: false, // DingTalk binding availability.
@@ -297,6 +300,7 @@ const providerLabels = computed<Record<UserAuthProvider, string>>(() => ({
   google: 'Google',
   telegram: 'Telegram',
   discord: 'Discord',
+  gitee: 'Gitee',
   qq: t('profile.authBindings.providers.qq'),
   phone: t('profile.authBindings.providers.phone'),
 }))
@@ -315,7 +319,8 @@ function normalizeProvider(value: string): UserAuthProvider | null {
     normalized === 'qq' ||
     normalized === 'phone' ||
     normalized === 'telegram' ||
-    normalized === 'discord'
+    normalized === 'discord' ||
+    normalized === 'gitee'
   ) {
     return normalized
   }

@@ -179,6 +179,8 @@ type APIKeyAuthGroupSnapshot struct {
 	RateMultiplier float64 `json:"rate_multiplier"`
 	// cross-user affinity isolation flag.
 	SessionIsolationEnabled bool `json:"session_isolation_enabled"`
+	// landed-group billing routing-only flag.
+	RoutingOnly bool `json:"routing_only"`
 	// group image generation allowance.
 	AllowImageGeneration bool `json:"allow_image_generation"`
 	// group batch-image submission allowance.

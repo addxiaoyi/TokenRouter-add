@@ -59,6 +59,7 @@ func (h *PublicHandler) GetPublicSettings(c *gin.Context) {
 	response.Success(c, dto.PublicSettings{
 		TelegramOAuthEnabled:                settings.TelegramOAuthEnabled,
 		DiscordOAuthEnabled:                 settings.DiscordOAuthEnabled,
+		GiteeOAuthEnabled:                   settings.GiteeOAuthEnabled,
 		RegistrationEnabled:                 settings.RegistrationEnabled,
 		EmailVerifyEnabled:                  settings.EmailVerifyEnabled,
 		ForceEmailOnThirdPartySignup:        settings.ForceEmailOnThirdPartySignup,

@@ -9,7 +9,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 )
 
-// social_oauth.go defines Telegram and Discord authorization settings and their
+// social_oauth.go defines Telegram, Discord, and Gitee authorization settings and their
 // verified identity boundary. Both providers use an authorization code with PKCE,
 // but Telegram identifies the caller through a signed ID token while Discord
 // supplies the stable account ID through its authenticated user endpoint.
@@ -26,6 +26,7 @@ const (
 	// changing them would require migrating existing bindings and pending sessions.
 	SocialTelegram = "telegram" // Telegram login identity
 	SocialDiscord  = "discord"  // Discord login identity
+	SocialGitee    = "gitee"    // Gitee login identity
 )
 
 // SocialOAuthOptions retains one provider's credentials and registered callback address.
@@ -58,7 +59,7 @@ type SocialOAuthClient interface {
 // SocialOAuthSettingKeys returns the supported providers' public and secret setting names.
 func SocialOAuthSettingKeys() []string {
 	var keys []string
-	for _, provider := range []string{SocialTelegram, SocialDiscord} {
+	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee} {
 		for _, suffix := range []string{"enabled", "client_id", "client_secret", "redirect_url"} {
 			keys = append(keys, provider+"_oauth_"+suffix)
 		}
@@ -70,7 +71,7 @@ func SocialOAuthSettingKeys() []string {
 // Missing credentials fail closed. An omitted callback is derived from the
 // current public request origin by the HTTP handler and retained for code exchange.
 func (s *OAuthSettings) GetSocialOAuthConfig(ctx context.Context, provider string) (SocialOAuthOptions, error) {
-	if provider != SocialTelegram && provider != SocialDiscord {
+	if provider != SocialTelegram && provider != SocialDiscord && provider != SocialGitee {
 		return SocialOAuthOptions{}, apperror.BadRequest("OAUTH_PROVIDER_INVALID", "unsupported login provider")
 	}
 	if s == nil || s.settingRepo == nil {
@@ -112,6 +113,8 @@ func SocialOAuthRedirectAllowed(raw string) bool {
 // ProtocolOptions returns fixed endpoints and verification policy for the selected provider.
 // Telegram requires RS256 identity tokens and no userinfo request. Discord uses
 // its authenticated user resource and the identify/email scopes without requesting bot access.
+// Gitee uses its authenticated user resource with the user_info scope, body-carried
+// client credentials, and no PKCE, which its authorization server does not document.
 func (o SocialOAuthOptions) ProtocolOptions() (OIDCOAuthOptions, error) {
 	options := OIDCOAuthOptions{
 		ClientID: o.ClientID, ClientSecret: o.ClientSecret, RedirectURL: o.RedirectURL,
@@ -132,6 +135,14 @@ func (o SocialOAuthOptions) ProtocolOptions() (OIDCOAuthOptions, error) {
 		options.TokenURL = "https://discord.com/api/oauth2/token"
 		options.UserInfoURL = "https://discord.com/api/v10/users/@me"
 		options.Scopes = "identify email"
+	case SocialGitee:
+		options.IssuerURL = "https://gitee.com"
+		options.AuthorizeURL = "https://gitee.com/oauth/authorize"
+		options.TokenURL = "https://gitee.com/oauth/token"
+		options.UserInfoURL = "https://gitee.com/api/v5/user"
+		options.Scopes = "user_info"
+		options.TokenAuthMethod = "client_secret_post"
+		options.UsePKCE = false
 	default:
 		return OIDCOAuthOptions{}, fmt.Errorf("unsupported social login provider")
 	}

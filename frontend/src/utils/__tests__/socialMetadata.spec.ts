@@ -23,6 +23,8 @@ describe('social metadata', () => {
     expect(tags).toContain('property="og:title" content="Share &quot;&lt;title&gt;"')
     expect(tags).toContain('name="twitter:title" content="Share &quot;&lt;title&gt;"')
     expect(tags).toContain('property="og:description" content="A &amp; B"')
+    expect(tags).toContain('name="twitter:domain" content="public.test"')
+    expect(tags).toContain('name="twitter:url" content="https://public.test/"')
     expect(tags).toContain('rel="canonical" href="https://public.test/"')
     expect(tags).toContain('https://public.test/api/v1/settings/share-image/abc')
     expect(tags).not.toContain('secret')

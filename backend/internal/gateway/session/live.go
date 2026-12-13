@@ -59,13 +59,16 @@ type LiveCallIdentity struct {
 	UserID      int64 // payer or authenticated subject identifier
 	// TeamID, GroupID, and SubscriptionID retain optional identity pointers here;
 	// Creator converts each absent pointer to zero when building the stored call record.
-	TeamID          *int64 // optional creator team identifier
-	GroupID         *int64 // optional selected group identifier
-	SubscriptionID  *int64 // optional selected subscription identifier
-	UserAgent       string // inbound client User-Agent value
-	Originator      string // inbound Codex originator value
-	IPAddress       string // resolved inbound client address
-	InboundEndpoint string // inbound protocol endpoint name
+	TeamID  *int64 // optional creator team identifier
+	GroupID *int64 // optional selected group identifier
+	// GroupRoutingOnly marks a routing-only entry group; Creator stamps the
+	// candidate's landed billing group on the call record only then.
+	GroupRoutingOnly bool   // entry group routing-only flag
+	SubscriptionID   *int64 // optional selected subscription identifier
+	UserAgent        string // inbound client User-Agent value
+	Originator       string // inbound Codex originator value
+	IPAddress        string // resolved inbound client address
+	InboundEndpoint  string // inbound protocol endpoint name
 	// ModelMapping retains its supplied map; Creator clones these rules into
 	// the record so later Live rewrites use the creation-time redirect snapshot.
 	ModelMapping map[string]string // API Key model redirect rules
@@ -87,7 +90,8 @@ type LiveCallRecord struct {
 	// TeamID holds creation team identity; the Redis call adapter omits it
 	// from persistence, so a record loaded through that adapter has zero here.
 	TeamID            int64  // optional creator team identifier
-	GroupID           int64  // optional selected group identifier
+	GroupID           int64  // optional selected entry group identifier
+	BillingGroupID    int64  // optional landed billing group identifier
 	SubscriptionID    int64  // optional selected subscription identifier
 	LeaseID           string // Live runtime concurrency lease identifier
 	Model             string // creation session model or default

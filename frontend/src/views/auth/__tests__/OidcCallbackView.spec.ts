@@ -780,7 +780,7 @@ describe('OidcCallbackView', () => {
   })
   // A social callback receives a matching server continuation while a forged legacy
   // fragment is present. Only the server-issued session may be installed by the view.
-  it.each(['telegram', 'discord'] as const)(
+  it.each(['telegram', 'discord', 'gitee'] as const)(
     'completes %s using server proof and ignores fragment tokens',
     async (provider) => {
       window.location.hash = '#access_token=forged-token'

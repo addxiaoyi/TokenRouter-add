@@ -11,6 +11,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/completion"
 	forwardcore "github.com/TokenFlux/TokenRouter/internal/gateway/forward"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	gatewaymedia "github.com/TokenFlux/TokenRouter/internal/gateway/media"
@@ -140,14 +141,14 @@ func prepareGrokVideoCompletionBilling(
 	subject authctx.AuthSubject,
 	taskRequestID string,
 	statusResult *forwardcore.OpenAIResult,
-) *forwardcore.OpenAIResult {
+) (*forwardcore.OpenAIResult, *completion.GroupSnapshot) {
 	if h == nil || !h.bindings.Dependencies.Gateway || apiKey == nil || statusResult == nil {
-		return nil
+		return nil, nil
 	}
 	value := h.bindings.VideoTasks().PrepareCompletion(ctx, subject.UserID, apiKey.ID, taskRequestID,
 		&gatewaymedia.VideoCompletion{RequestID: statusResult.RequestID, ResponseID: statusResult.ResponseID, Model: statusResult.Model, BillingModel: statusResult.BillingModel, UpstreamModel: statusResult.UpstreamModel, ImageCount: statusResult.ImageCount, VideoCount: statusResult.VideoCount, VideoResolution: statusResult.VideoResolution, VideoDurationSeconds: statusResult.VideoDurationSeconds, Duration: statusResult.Duration}, time.Now, grokVideoObserver{log: reqLog})
 	if value == nil {
-		return nil
+		return nil, nil
 	}
 	merged := *statusResult
 	merged.RequestID = value.RequestID
@@ -160,7 +161,13 @@ func prepareGrokVideoCompletionBilling(
 	merged.VideoResolution = value.VideoResolution
 	merged.VideoDurationSeconds = value.VideoDurationSeconds
 	merged.Duration = value.Duration
-	return &merged
+	// The creation snapshot's landed billing group prices the completed
+	// video; the polling provider's binding does not replace it.
+	var billingGroup *completion.GroupSnapshot
+	if value.BillingGroupID != nil && *value.BillingGroupID > 0 {
+		billingGroup = &completion.GroupSnapshot{ID: *value.BillingGroupID, RateMultiplier: value.BillingGroupRateMultiplier, Location: time.Local, SupportsOpenAIFast: true}
+	}
+	return &merged, billingGroup
 }
 
 // firstNonEmptyString returns the first trimmed nonblank value from its
@@ -199,6 +206,7 @@ func recordGrokMediaUsage(
 	groupMapping routing.GroupMappingResult,
 	body []byte,
 	requestID string,
+	billingGroup *completion.GroupSnapshot,
 ) {
 	// A missing result has no usage to settle or model metadata to read.
 	if result == nil {
@@ -248,6 +256,9 @@ func recordGrokMediaUsage(
 		ClientSessionID:    sessionID,
 		PricingUsageFields: pricingUsageFields,
 	})
+	if billingGroup != nil && completionInput != nil && completionInput.APIKey != nil {
+		completionInput.APIKey.BillingGroup = billingGroup
+	}
 	completionRecorder := h.bindings.Common.Recorder
 	completionLog := logging.L().With(
 		zap.String("component", "handler.openai_gateway.grok_media"),

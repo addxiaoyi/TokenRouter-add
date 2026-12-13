@@ -173,7 +173,8 @@ func (r *ProviderStore) CreateWithProviderGroups(ctx context.Context, record *pr
 			groupIDs = append(groupIDs, groups[i].GroupID)
 			builders = append(builders, txClient.ProviderGroup.Create().
 				SetProviderID(record.ID).
-				SetGroupID(groups[i].GroupID),
+				SetGroupID(groups[i].GroupID).
+				SetNillableBillingGroupID(groups[i].BillingGroupID),
 			)
 		}
 		if _, err := txClient.ProviderGroup.CreateBulk(builders...).Save(ctx); err != nil {
@@ -414,7 +415,9 @@ func (r *ProviderStore) LoadProxies(ctx context.Context, proxyIDs []int64) (map[
 // are queried in bounded batches and membership ordering follows provider ID
 // then group ID.
 //
-// A missing group record leaves its membership and ID visible while the
+// Memberships also carry their billing group ID and that group's rate
+// multiplier for landed-group billing; a deleted billing group leaves both
+// unset. A missing group record leaves its membership and ID visible while the
 // full-group list omits that record. Those three outputs therefore describe
 // related but different views of the same stored links. Group pointers within
 // the outputs are shared with the converted lookup map; hydrated callers
@@ -443,6 +446,9 @@ func (r *ProviderStore) LoadProviderGroups(ctx context.Context, providerIDs []in
 		groupIDs := make([]int64, 0, len(entries))
 		for _, ag := range entries {
 			groupIDs = append(groupIDs, ag.GroupID)
+			if ag.BillingGroupID != nil {
+				groupIDs = append(groupIDs, *ag.BillingGroupID)
+			}
 		}
 		groupMap, err := r.LoadGroups(ctx, groupIDs)
 		if err != nil {
@@ -456,6 +462,16 @@ func (r *ProviderStore) LoadProviderGroups(ctx context.Context, providerIDs []in
 				GroupID:    ag.GroupID,
 				CreatedAt:  ag.CreatedAt,
 				Group:      groupSvc,
+			}
+			// A billing group missing from the loaded map was deleted (or never
+			// existed); treat the binding as unset so billing falls back to the
+			// entry group instead of pricing from a stale reference.
+			if ag.BillingGroupID != nil {
+				if billingGroup := groupMap[*ag.BillingGroupID]; billingGroup != nil {
+					billingGroupID := *ag.BillingGroupID
+					agSvc.BillingGroupID = &billingGroupID
+					agSvc.BillingGroupRateMultiplier = billingGroup.RateMultiplier
+				}
 			}
 			providerGroupsByProvider[ag.ProviderID] = append(providerGroupsByProvider[ag.ProviderID], agSvc)
 			groupIDsByProvider[ag.ProviderID] = append(groupIDsByProvider[ag.ProviderID], ag.GroupID)

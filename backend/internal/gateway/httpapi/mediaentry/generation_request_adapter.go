@@ -494,6 +494,10 @@ func (p *generationRequestAdapter) completeGrok(requestCtx context.Context, valu
 			// Retain the preattempt creation start for later end-to-end duration observation.
 			CreatedAt: videoCreateStartedAt,
 		}
+		if landed := gatewaycapture.LandedBillingGroup(apiKey, &provider.Record); landed != nil {
+			pending.BillingGroupID = &landed.ID
+			pending.BillingGroupRateMultiplier = landed.RateMultiplier
+		}
 		h.bindings.VideoTasks().TrackCreated(requestCtx, apiKey.GroupID, result.ResponseID, subject.UserID, apiKey.ID, provider.Record.ID, pending, grokVideoObserver{log: reqLog})
 	}
 	// Correlate repeated task polling through one stable billing identity while
@@ -502,11 +506,11 @@ func (p *generationRequestAdapter) completeGrok(requestCtx context.Context, valu
 		taskID := strings.TrimSpace(requestID)
 		billingKey := gatewaymedia.StableGrokVideoBillingRequestID(taskID)
 		telemetry.RecordRelatedRequest(requestCtx, telemetry.RequestRecord{RequestID: telemetry.StableRequestID(fmt.Sprintf("%d/%s", apiKey.ID, billingKey)), State: firstNonEmptyString(result.VideoState, "running"), Aliases: []telemetry.RequestAlias{{Kind: "task", Value: taskID}, {Kind: "billing", Value: billingKey}}})
-		if billResult := prepareGrokVideoCompletionBilling(requestCtx, h, reqLog, apiKey, subject, taskID, result); billResult != nil {
-			recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, provider, billResult, billResult.Model, groupMapping, body, taskID)
+		if billResult, billingGroup := prepareGrokVideoCompletionBilling(requestCtx, h, reqLog, apiKey, subject, taskID, result); billResult != nil {
+			recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, provider, billResult, billResult.Model, groupMapping, body, taskID, billingGroup)
 		}
 	} else if shouldRecordGrokMediaUsage(endpoint, requestModel, result) {
-		recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, provider, result, requestModel, groupMapping, body, requestID)
+		recordGrokMediaUsage(c, h, reqLog, apiKey, subject, subscription, provider, result, requestModel, groupMapping, body, requestID, nil)
 	}
 }
 

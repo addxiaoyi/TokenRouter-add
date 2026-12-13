@@ -29,6 +29,8 @@ func TestRenderSocialMetadata(t *testing.T) {
 	require.Contains(t, string(first), `property="og:title" content="Share&#34;&lt;tag&gt;"`)
 	require.Contains(t, string(first), `name="twitter:title" content="Share&#34;&lt;tag&gt;"`)
 	require.Contains(t, string(first), `content="summary_large_image"`)
+	require.Contains(t, string(first), `name="twitter:domain" content="one.test"`)
+	require.Contains(t, string(first), `name="twitter:url" content="https://one.test/"`)
 	require.Contains(t, string(first), `content="https://one.test/api/v1/settings/share-image/abc"`)
 	require.Contains(t, string(first), `content="https://one.test/"`)
 	require.NotContains(t, string(first), "private")
@@ -48,6 +50,7 @@ func TestRenderSocialMetadata(t *testing.T) {
 	require.Contains(t, string(unknown), `name="robots" content="noindex, nofollow"`)
 	require.NotContains(t, string(unknown), `rel="canonical"`)
 	require.NotContains(t, string(unknown), `property="og:url"`)
+	require.NotContains(t, string(unknown), `name="twitter:url"`)
 	require.NotContains(t, string(snapshot.Content), "og:")
 }
 

@@ -97,6 +97,10 @@ export function applyRouteMetadata(route: MetadataRoute, context: MetadataContex
     'twitter:card',
     page.indexable ? (page.image ? 'summary_large_image' : 'summary') : '',
   )
+  // Twitter's legacy domain and URL fields mirror the canonical address so
+  // card validators that ignore Open Graph still resolve the same page.
+  setMeta('name', 'twitter:domain', page.canonical ? new URL(page.canonical).host : '')
+  setMeta('name', 'twitter:url', page.canonical)
   setMeta('name', 'twitter:title', page.indexable ? page.shareTitle : '')
   setMeta('name', 'twitter:description', page.description)
   setMeta('name', 'twitter:image', page.image)

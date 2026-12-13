@@ -138,6 +138,9 @@ func BuildHoldCommand(job *BatchImageJob, requestID string, actualAmount float64
 		AllowanceReserved:           job.AllowanceReserved,
 		ReservedAt:                  job.CreatedAt,
 		RequestPayloadHash:          strings.TrimSpace(payloadHash),
+		// Coverage GroupID is set by Reserve from the entry group; the
+		// landed billing group rides along for plan-rate selection.
+		BillingGroupID: CloneInt64Ptr(job.BillingGroupID),
 	}
 	// Newer snapshots retain source rates, so billing receives base cost and a
 	// settlement ratio instead of a precombined charge.

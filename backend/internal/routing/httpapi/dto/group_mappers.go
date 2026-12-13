@@ -31,6 +31,7 @@ func GroupFromRoutingBase(g *routing.Group) Group {
 		IsExclusive:                     g.IsExclusive,
 		Status:                          g.Status,
 		SessionIsolationEnabled:         g.SessionIsolationEnabled,
+		RoutingOnly:                     g.RoutingOnly,
 		AllowImageGeneration:            g.AllowImageGeneration,
 		AllowBatchImageGeneration:       g.AllowBatchImageGeneration,
 		ClaudeCodeOnly:                  g.ClaudeCodeOnly,

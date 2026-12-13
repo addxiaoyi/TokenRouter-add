@@ -3920,6 +3920,24 @@ func (r *stubGroupRepoForAuth) BindProvidersToGroup(ctx context.Context, groupID
 	return errors.New("not implemented")
 }
 
+// ListProviderBindings panics because this fixture carries no binding
+// state; invoking it exposes an unexpected dependency call.
+func (r *stubGroupRepoForAuth) ListProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (r *stubGroupRepoForAuth) UpdateProviderBindingBillingGroups(context.Context, int64, []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (r *stubGroupRepoForAuth) CountProviderBindingsByBillingGroup(context.Context, int64, int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders rejects sort-order writes with the fallback fixture's
 // unimplemented-operation error.
 func (r *stubGroupRepoForAuth) UpdateSortOrders(ctx context.Context, updates []routing.GroupSortOrderUpdate) error {

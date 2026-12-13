@@ -54,7 +54,7 @@ func RegisterAuthenticationRoutes(v1 *gin.RouterGroup, endpoints AuthEndpoints, 
 	// events.
 	auth.Use(guards.Audit)
 	{
-		for _, provider := range []string{"telegram", "discord"} {
+		for _, provider := range []string{"telegram", "discord", "gitee"} {
 			// Provider selection comes from registration, never a query field, so
 			// callbacks cannot choose another issuer's credentials or ceremony cookies.
 			social := auth.Group("/oauth/" + provider)

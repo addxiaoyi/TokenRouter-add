@@ -115,6 +115,13 @@ type ExecutionProvider interface {
 	Name() string
 }
 
+// BillingBinding carries one provider-group membership's landed billing
+// assignment into candidate selection.
+type BillingBinding struct {
+	GroupID        int64  // entry routing group identity
+	BillingGroupID *int64 // landed billing group, nil for entry pricing
+}
+
 // Candidate combines a prepared provider snapshot with model and execution
 // selection callbacks.
 type Candidate struct {
@@ -128,6 +135,10 @@ type Candidate struct {
 	// CanSubmit, ResolveUpstream and Bind are supplied together by candidate
 	// preparation. Catalogue and submission share protocol, credential and storage
 	// admission before resolving models or binding the selected backend.
+	// BillingBindings carries the provider's group memberships so a
+	// routing-only entry group can resolve landed billing from the serving
+	// binding. Absent bindings keep entry-group pricing.
+	BillingBindings []BillingBinding
 	CanSubmit       func(string) bool                    // new job backend eligibility
 	ResolveUpstream func(context.Context, string) string // final execution model resolver
 	Bind            func(string) ExecutionProvider       // provider snapshot operation binder
@@ -163,6 +174,9 @@ type ProviderReader interface {
 type GroupView struct {
 	ID                        int64 // database record identity
 	AllowBatchImageGeneration bool  // group batch submission permission
+	// RoutingOnly marks an entry group that only selects providers; pricing
+	// then resolves from the serving binding's billing group.
+	RoutingOnly bool // landed-group billing routing-only flag
 	// RateMultiplier, BatchImageDiscountMultiplier and BatchImageHoldMultiplier
 	// are read from one view for submission estimates. ResolvePricingSnapshot
 	// clamps negative base and discount rates to zero and uses its default when
@@ -387,6 +401,7 @@ func (s *Public) Submit(ctx context.Context, owner BatchImageOwner, req BatchIma
 		APIKeyID:                   &apiKeyID,
 		ProviderID:                 &providerID,
 		GroupID:                    owner.GroupID,
+		BillingGroupID:             CloneInt64Ptr(pricingSnapshot.BillingGroupID),
 		BillingMode:                owner.BillingMode,
 		PreferredSubscriptionID:    CloneInt64Ptr(owner.PreferredSubscriptionID),
 		Platform:                   platform.Name(),
@@ -999,6 +1014,7 @@ func (s *Public) ResolvePricingSnapshot(ctx context.Context, owner BatchImageOwn
 	// injected pricer resolves its image price separately, so passing this view
 	// does not establish an atomic rate-and-price snapshot.
 	var pricingGroup *GroupView
+	var billingGroupID *int64
 	unit := -1.0
 	groupMultiplier := 1.0
 	subscriptionRateMultiplier := 1.0
@@ -1018,14 +1034,29 @@ func (s *Public) ResolvePricingSnapshot(ctx context.Context, owner BatchImageOwn
 		if !group.AllowBatchImageGeneration {
 			return nil, ErrBatchImageGroupDisabled
 		}
-		groupDefaultMultiplier := group.RateMultiplier
+		// A routing-only entry group prices from the serving binding's
+		// billing group: its rate, discount and hold multipliers, user
+		// override, and unit-price card replace the entry group's, while
+		// subscription coverage below stays on the entry group. An unset
+		// binding keeps entry pricing and never fails submission.
+		effectiveGroup := group
+		if landedID := landedBillingGroupID(group, provider); landedID != nil {
+			billingView, viewErr := s.GroupRepo.GetByIDLite(ctx, *landedID)
+			if viewErr != nil || billingView == nil {
+				return nil, ErrBatchImageSettlementPricingMissing
+			}
+			effectiveGroup = billingView
+			pricingGroup = billingView
+			billingGroupID = landedID
+		}
+		groupDefaultMultiplier := effectiveGroup.RateMultiplier
 		if groupDefaultMultiplier < 0 {
 			groupDefaultMultiplier = 0
 		}
 		subscriptionRateMultiplier = groupDefaultMultiplier
 		balanceRateMultiplier = groupDefaultMultiplier
 		if s.UserGroupRateRepo != nil {
-			userRate, rateErr := s.UserGroupRateRepo.GetByUserAndGroup(ctx, owner.EffectiveBillingUserID(), group.ID)
+			userRate, rateErr := s.UserGroupRateRepo.GetByUserAndGroup(ctx, owner.EffectiveBillingUserID(), effectiveGroup.ID)
 			if rateErr != nil {
 				return nil, ErrBatchImageSettlementPricingMissing
 			}
@@ -1056,25 +1087,33 @@ func (s *Public) ResolvePricingSnapshot(ctx context.Context, owner BatchImageOwn
 			)
 		}
 		if subscription != nil {
-			effectiveGroupMultiplier = s.SubscriptionMultiplier(ctx, owner, group, groupDefaultMultiplier, subscription)
+			if billingGroupID != nil {
+				effectiveGroupMultiplier = landedSubscriptionMultiplier(subscription, *owner.GroupID, *billingGroupID, groupDefaultMultiplier)
+			} else {
+				effectiveGroupMultiplier = s.SubscriptionMultiplier(ctx, owner, group, groupDefaultMultiplier, subscription)
+			}
 		}
 		groupMultiplier = effectiveGroupMultiplier
 		if groupMultiplier < 0 {
 			groupMultiplier = 0
 		}
-		discountMultiplier = group.BatchImageDiscountMultiplier
+		discountMultiplier = effectiveGroup.BatchImageDiscountMultiplier
 		if discountMultiplier < 0 {
 			discountMultiplier = 0
 		}
-		if group.BatchImageHoldMultiplier >= 0 {
-			holdMultiplier = group.BatchImageHoldMultiplier
+		if effectiveGroup.BatchImageHoldMultiplier >= 0 {
+			holdMultiplier = effectiveGroup.BatchImageHoldMultiplier
 		}
 	}
 	if unit < 0 {
 		if s.Pricing == nil {
 			return nil, ErrBatchImageSettlementPricingMissing
 		}
-		resolvedUnit, err := s.Pricing.BatchImageUnitPrice(ctx, BatchImagePriceInput{Model: req.Model, GroupID: owner.GroupID, Group: pricingGroup, ImageSize: req.ImageSize})
+		priceGroupID := owner.GroupID
+		if billingGroupID != nil {
+			priceGroupID = billingGroupID
+		}
+		resolvedUnit, err := s.Pricing.BatchImageUnitPrice(ctx, BatchImagePriceInput{Model: req.Model, GroupID: priceGroupID, Group: pricingGroup, ImageSize: req.ImageSize})
 		if err != nil || resolvedUnit < 0 {
 			return nil, ErrBatchImageSettlementPricingMissing
 		}
@@ -1101,6 +1140,7 @@ func (s *Public) ResolvePricingSnapshot(ctx context.Context, owner BatchImageOwn
 	billableUnitPrice := standardUnitPrice * discountMultiplier
 	holdUnitPrice := standardUnitPrice * holdMultiplier
 	return &BatchImagePricingSnapshot{
+		BillingGroupID:             billingGroupID,
 		BaseUnitPrice:              unit,
 		GroupRateMultiplier:        groupMultiplier,
 		SubscriptionRateMultiplier: subscriptionRateMultiplier,
@@ -1114,6 +1154,45 @@ func (s *Public) ResolvePricingSnapshot(ctx context.Context, owner BatchImageOwn
 		EstimatedCost:              billableUnitPrice * float64(len(req.Items)),
 		HoldAmount:                 holdUnitPrice * float64(len(req.Items)),
 	}, nil
+}
+
+// landedBillingGroupID resolves the billing group for a routing-only entry
+// group from the selected candidate's binding for that group. Flag off,
+// absent candidate, or an unset binding returns nil for entry pricing.
+func landedBillingGroupID(entry *GroupView, provider *Candidate) *int64 {
+	if entry == nil || !entry.RoutingOnly || provider == nil {
+		return nil
+	}
+	for _, binding := range provider.BillingBindings {
+		if binding.GroupID == entry.ID && binding.BillingGroupID != nil && *binding.BillingGroupID > 0 {
+			id := *binding.BillingGroupID
+			return &id
+		}
+	}
+	return nil
+}
+
+// landedSubscriptionMultiplier estimates the subscription rate for landed
+// billing: the plan rate is read by billing group only when the plan covers
+// the entry group, falling back to the billing group multiplier.
+func landedSubscriptionMultiplier(subscription *billing.UserSubscription, entryGroupID, billingGroupID int64, billingGroupRate float64) float64 {
+	if subscription == nil || subscription.Plan == nil {
+		return billingGroupRate
+	}
+	plan := subscription.Plan
+	coversEntry := len(plan.GroupIDs) == 0
+	for _, id := range plan.GroupIDs {
+		if id == entryGroupID {
+			coversEntry = true
+			break
+		}
+	}
+	if coversEntry {
+		if rate, ok := plan.GroupRateMultipliers[billingGroupID]; ok && rate > 0 {
+			return rate
+		}
+	}
+	return billingGroupRate
 }
 
 // InvalidateAuthCache invokes the optional payer invalidation callback for a

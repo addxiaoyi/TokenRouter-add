@@ -145,7 +145,7 @@ func knownSPARoute(path string) bool {
 		"/auth/qq/callback", "/auth/phone/callback", "/auth/wechat/callback",
 		"/auth/wechat/payment/callback", "/auth/dingtalk/callback",
 		"/auth/dingtalk/email-completion", "/auth/telegram/callback",
-		"/auth/discord/callback", "/auth/oidc/callback":
+		"/auth/discord/callback", "/auth/gitee/callback", "/auth/oidc/callback":
 		return true
 	case "/dashboard", "/keys", "/team", "/creative", "/usage", "/usage-ranking",
 		"/redeem", "/affiliate", "/profile", "/subscriptions", "/purchase", "/orders",

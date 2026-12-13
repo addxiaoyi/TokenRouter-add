@@ -286,6 +286,18 @@ func DiffSettings(before *composite.Snapshot, after *composite.Snapshot, beforeA
 	if before.DiscordOAuthRedirectURL != after.DiscordOAuthRedirectURL {
 		changed = append(changed, "discord_oauth_redirect_url")
 	}
+	if before.GiteeOAuthEnabled != after.GiteeOAuthEnabled {
+		changed = append(changed, "gitee_oauth_enabled")
+	}
+	if before.GiteeOAuthClientID != after.GiteeOAuthClientID {
+		changed = append(changed, "gitee_oauth_client_id")
+	}
+	if strings.TrimSpace(req.GiteeOAuthClientSecret) != "" {
+		changed = append(changed, "gitee_oauth_client_secret")
+	}
+	if before.GiteeOAuthRedirectURL != after.GiteeOAuthRedirectURL {
+		changed = append(changed, "gitee_oauth_redirect_url")
+	}
 	if before.QQConnectClientID != after.QQConnectClientID {
 		changed = append(changed, "qq_connect_client_id")
 	}

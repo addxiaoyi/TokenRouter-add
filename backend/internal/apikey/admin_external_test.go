@@ -826,6 +826,24 @@ func (s *groupRepoStubForGroupUpdate) BindProvidersToGroup(context.Context, int6
 	panic("unexpected")
 }
 
+// ListProviderBindings panics because this fixture carries no binding
+// state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForGroupUpdate) ListProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error) {
+	panic("unexpected ListProviderBindings call")
+}
+
+// UpdateProviderBindingBillingGroups panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForGroupUpdate) UpdateProviderBindingBillingGroups(context.Context, int64, []routing.GroupProviderBindingUpdate) error {
+	panic("unexpected UpdateProviderBindingBillingGroups call")
+}
+
+// CountProviderBindingsByBillingGroup panics because this fixture carries
+// no binding state; invoking it exposes an unexpected dependency call.
+func (s *groupRepoStubForGroupUpdate) CountProviderBindingsByBillingGroup(context.Context, int64, int64) (int64, error) {
+	panic("unexpected CountProviderBindingsByBillingGroup call")
+}
+
 // UpdateSortOrders panics when the administrator group fixture receives an
 // unsupported UpdateSortOrders call.
 func (s *groupRepoStubForGroupUpdate) UpdateSortOrders(context.Context, []routing.GroupSortOrderUpdate) error {

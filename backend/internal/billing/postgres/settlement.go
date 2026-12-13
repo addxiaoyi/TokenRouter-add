@@ -1613,6 +1613,7 @@ func reserveUsageBillingTaskBilling(ctx context.Context, tx *sql.Tx, projection 
 		PreferredSubscriptionID:         cmd.PreferredSubscriptionID,
 		UserID:                          cmd.UserID,
 		GroupID:                         cmd.GroupID,
+		BillingGroupID:                  cmd.BillingGroupID,
 		BillableAmountUSD:               cmd.HoldAmount,
 		BaseAmountUSD:                   cmd.BaseAmountUSD,
 		SubscriptionRateMultiplier:      cmd.SubscriptionRateMultiplier,

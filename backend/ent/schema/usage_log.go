@@ -109,6 +109,13 @@ func (UsageLog) Fields() []ent.Field {
 		field.Int64("group_id").
 			Optional().
 			Nillable(),
+		// billing_group_id records the group whose pricing priced the request
+		// when landed-group billing applied. Null means the entry group priced
+		// it, which covers all rows written before routing-only groups existed.
+		field.Int64("billing_group_id").
+			Optional().
+			Nillable().
+			Comment("Group whose pricing priced the request; null means the entry group"),
 		// Optional recorded funding subscription.
 		field.Int64("subscription_id").
 			Optional().
@@ -336,6 +343,7 @@ func (UsageLog) Indexes() []ent.Index {
 		index.Fields("api_key_id"),
 		index.Fields("provider_id"),
 		index.Fields("group_id"),
+		index.Fields("billing_group_id"),
 		index.Fields("subscription_id"),
 		index.Fields("created_at"),
 		index.Fields("model"),

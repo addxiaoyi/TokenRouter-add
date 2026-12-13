@@ -123,6 +123,14 @@ func (r *Candidates) Project(value *provider.Record) *batchimage.Candidate {
 	// checks, so callers keep those inputs stable with this captured configuration.
 	snapshot := value.RoutingSnapshot()
 	result := &batchimage.Candidate{ID: value.ID, Priority: value.Priority, CandidateRules: candidateRules{Record: value, models: models}}
+	for _, membership := range value.ProviderGroups {
+		binding := batchimage.BillingBinding{GroupID: membership.GroupID}
+		if membership.BillingGroupID != nil {
+			id := *membership.BillingGroupID
+			binding.BillingGroupID = &id
+		}
+		result.BillingBindings = append(result.BillingBindings, binding)
+	}
 	result.AttributeTarget = func(model string) modelrules.Target {
 		// Attribute lookup uses the resolved upstream protocol field independently
 		// of route admission. CanSubmit performs the availability check when the

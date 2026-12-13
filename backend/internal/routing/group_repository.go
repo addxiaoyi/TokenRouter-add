@@ -86,6 +86,22 @@ type GroupRepository interface {
 	// already-existing bindings; pass the mutation context for coordinated
 	// settings writes.
 	BindProvidersToGroup(ctx context.Context, groupID int64, providerIDs []int64) error
+	// ListProviderBindings returns the group's provider memberships with
+	// provider display fields and each binding's landed billing group. A
+	// group without memberships yields an empty slice; soft-deleted
+	// providers are omitted because they cannot serve requests.
+	ListProviderBindings(ctx context.Context, groupID int64) ([]GroupProviderBinding, error)
+	// UpdateProviderBindingBillingGroups sets or clears the landed billing
+	// group on existing memberships of the group. Updates naming a provider
+	// that is not bound to the group touch no row; administration validates
+	// the selection first. Pass the mutation context so the writes and the
+	// scheduler event commit together.
+	UpdateProviderBindingBillingGroups(ctx context.Context, groupID int64, updates []GroupProviderBindingUpdate) error
+	// CountProviderBindingsByBillingGroup counts memberships outside
+	// excludeGroupID that name billingGroupID as their landed billing group.
+	// Administration uses it to keep a referenced billing group from
+	// becoming routing-only.
+	CountProviderBindingsByBillingGroup(ctx context.Context, billingGroupID, excludeGroupID int64) (int64, error)
 	// UpdateSortOrders saves supplied display positions as a batch. The PostgreSQL
 	// store ignores nonpositive IDs, uses the last value for repeated IDs, and
 	// rejects a batch containing a missing group.
@@ -119,6 +135,25 @@ type GroupSortOrderRepository interface {
 	// current transaction. Callers acquire it before reading the highest position
 	// and keep the same operation context until the new group is saved.
 	LockGroupSortOrder(ctx context.Context) error
+}
+
+// GroupProviderBinding is one provider membership of a group with the
+// landed billing group recorded on it.
+type GroupProviderBinding struct {
+	ProviderID   int64  // bound provider row ID
+	ProviderName string // bound provider display name
+	Platform     string // bound provider platform name
+	Status       string // bound provider availability status
+	// BillingGroupID names the group pricing requests this binding serves
+	// for a routing-only entry group. Nil keeps entry-group billing.
+	BillingGroupID *int64
+}
+
+// GroupProviderBindingUpdate assigns one existing binding its landed
+// billing group. A nil BillingGroupID clears the assignment.
+type GroupProviderBindingUpdate struct {
+	ProviderID     int64  // bound provider row ID
+	BillingGroupID *int64 // landed billing group ID, or nil to clear
 }
 
 // GroupSortOrderUpdate assigns a saved group its administrative display

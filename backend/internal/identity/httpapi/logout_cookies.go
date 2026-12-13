@@ -10,7 +10,7 @@ import (
 // to expire the browser values at their matching paths.
 
 // ClearOAuthLoginCookies expires shared pending cookies and provider callback
-// cookies, including Telegram and Discord, for this browser. Secure attributes follow
+// cookies, including Telegram, Discord, and Gitee, for this browser. Secure attributes follow
 // IsRequestHTTPS; provider helpers determine each cookie path and emit
 // deletion headers.
 func ClearOAuthLoginCookies(c *gin.Context) {
@@ -19,7 +19,7 @@ func ClearOAuthLoginCookies(c *gin.Context) {
 	ClearOAuthPendingSessionCookie(c, secureCookie)
 	ClearOAuthPendingBrowserCookie(c, secureCookie)
 	ClearOAuthBindAccessTokenCookie(c, secureCookie)
-	for _, provider := range []string{"telegram", "discord"} {
+	for _, provider := range []string{"telegram", "discord", "gitee"} {
 		for _, field := range []string{"state", "verifier", "nonce", "intent", "target", "redirect", "callback"} {
 			setSocialCookie(c, provider, field, "", -1)
 		}

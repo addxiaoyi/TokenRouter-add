@@ -58,7 +58,9 @@
         :href="
           provider === 'telegram'
             ? 'https://core.telegram.org/bots/telegram-login'
-            : 'https://discord.com/developers/applications'
+            : provider === 'discord'
+              ? 'https://discord.com/developers/applications'
+              : 'https://gitee.com/oauth/applications'
         "
         target="_blank"
         rel="noopener noreferrer"
@@ -79,7 +81,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { buildApiUrl } from '@/api/url'
 import type { IdentitySettingsForm } from './useIdentitySettings'
 
-// SocialOAuthSettings.vue edits Telegram or Discord credentials in the shared
+// SocialOAuthSettings.vue edits Telegram, Discord, or Gitee credentials in the shared
 // administrator draft. The displayed callback follows the browser's configured
 // API origin until an administrator supplies an explicit registered address;
 // copying it does not mutate the draft or persist settings.
@@ -87,7 +89,7 @@ import type { IdentitySettingsForm } from './useIdentitySettings'
 // The enclosing settings page owns persistence and clears secret inputs after
 // successful saves. Each instance edits only fields for its fixed provider.
 const props = defineProps<{
-  provider: 'telegram' | 'discord' // fixed authorization provider selection
+  provider: 'telegram' | 'discord' | 'gitee' // fixed authorization provider selection
   form: IdentitySettingsForm // shared administrator settings draft
 }>()
 // form retains the page-owned mutable draft; the enclosing save action persists
@@ -97,7 +99,9 @@ const { t } = useI18n() // localized setup guidance and hints
 const { copyToClipboard } = useClipboard() // shared clipboard feedback owner
 // Provider labels and callback display derive from the selected card and API
 // origin. An explicit callback draft takes precedence until the page saves it.
-const title = computed(() => (props.provider === 'telegram' ? 'Telegram' : 'Discord'))
+const title = computed(() =>
+  props.provider === 'telegram' ? 'Telegram' : props.provider === 'discord' ? 'Discord' : 'Gitee',
+)
 const callbackSuggestion = computed(() =>
   new URL(buildApiUrl(`/auth/oauth/${props.provider}/callback`), window.location.origin).toString(),
 )

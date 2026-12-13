@@ -18,7 +18,7 @@ vi.mock('@/composables/useClipboard', () => ({ useClipboard: () => ({ copyToClip
 describe('SocialOAuthSettings', () => {
   // Each provider displays a callback on the current API origin and preserves
   // saved secrets. A newly entered secret is submitted only for that provider.
-  it.each(['telegram', 'discord'] as const)(
+  it.each(['telegram', 'discord', 'gitee'] as const)(
     'configures %s without returning stored secrets',
     async (provider) => {
       const form = createSettingsForm()

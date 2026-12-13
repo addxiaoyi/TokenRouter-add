@@ -194,6 +194,10 @@ type BatchImagePricingSnapshot struct {
 	// BillableUnitPrice and HoldUnitPrice combine BaseUnitPrice, GroupRateMultiplier
 	// and ProviderRateMultiplier with their respective discount or hold scale.
 	// Their totals use the expanded request count before reservation.
+	// BillingGroupID names the landed billing group that priced this
+	// submission when the entry group is routing-only; nil keeps entry
+	// pricing. It persists on the job for reserve plan rates and usage.
+	BillingGroupID    *int64  // landed billing group
 	BillableUnitPrice float64 // USD estimated item charge
 	HoldUnitPrice     float64 // USD estimated item reservation
 	EstimatedCost     float64 // USD estimated charge

@@ -1077,7 +1077,7 @@ describe('user KeysView column settings', () => {
     expect(groupSelect?.props('options')).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ value: 43 })]),
     )
-    expect(getAvailableGroups).toHaveBeenCalledWith('personal', 71)
+    expect(getAvailableGroups).toHaveBeenCalledWith('personal', 71, false)
   })
 
   // The user changes page size and several filters before sorting by expiry. The test

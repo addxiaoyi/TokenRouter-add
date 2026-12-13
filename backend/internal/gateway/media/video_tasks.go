@@ -97,6 +97,12 @@ type GrokVideoPendingBilling struct {
 	// its storage clock and retains other trimmed spellings. Invalid timestamps
 	// yield zero end-to-end duration later.
 	CreatedAt string `json:"created_at,omitempty"` // serialized creation duration origin
+	// BillingGroupID and BillingGroupRateMultiplier retain the landed
+	// billing group resolved from the creation provider binding when the
+	// entry group is routing-only. Polling bills from this snapshot rather
+	// than the polling provider's binding; absent values keep entry billing.
+	BillingGroupID             *int64  `json:"billing_group_id,omitempty"`              // landed billing group identity
+	BillingGroupRateMultiplier float64 `json:"billing_group_rate_multiplier,omitempty"` // landed billing group rate
 }
 
 // VideoBinding captures one composite-key group and its current

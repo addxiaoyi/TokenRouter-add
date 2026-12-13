@@ -265,7 +265,7 @@ type BindableProvider = Exclude<UserAuthProvider, 'email'>
 // ConfigurableBindingProvider identifies providers whose binding availability comes from
 // public settings.
 type ConfigurableBindingProvider =
-  'linuxdo' | 'dingtalk' | 'oidc' | 'wechat' | 'qq' | 'telegram' | 'discord'
+  'linuxdo' | 'dingtalk' | 'oidc' | 'wechat' | 'qq' | 'telegram' | 'discord' | 'gitee'
 
 // Profile and provider-availability props determine the displayed account details and
 // binding actions; explicit WeChat capabilities retain their distinction from legacy
@@ -276,6 +276,7 @@ const props = withDefaults(
     linuxdoEnabled?: boolean // Linux DO binding availability.
     telegramEnabled?: boolean // Telegram binding availability.
     discordEnabled?: boolean // Discord binding availability.
+    giteeEnabled?: boolean // Gitee binding availability.
     qqEnabled?: boolean // QQ binding availability.
     smsLoginEnabled?: boolean // SMS code login availability for phone binding.
     dingtalkEnabled?: boolean // DingTalk binding availability.
@@ -291,6 +292,7 @@ const props = withDefaults(
     linuxdoEnabled: false, // Linux DO binding availability.
     telegramEnabled: false, // Telegram binding availability.
     discordEnabled: false, // Discord binding availability.
+    giteeEnabled: false, // Gitee binding availability.
     qqEnabled: false, // QQ binding availability.
     smsLoginEnabled: false, // SMS code login availability for phone binding.
     dingtalkEnabled: false, // DingTalk binding availability.
@@ -547,6 +549,7 @@ function isProviderEnabledForBinding(provider: ConfigurableBindingProvider): boo
   }
   if (provider === 'telegram') return props.telegramEnabled
   if (provider === 'discord') return props.discordEnabled
+  if (provider === 'gitee') return props.giteeEnabled
   if (provider === 'qq') {
     return props.qqEnabled
   }
@@ -629,6 +632,17 @@ const providerItems = computed(() => [
       (getBindingDetails('discord')?.can_bind ?? true),
     canUnbind: Boolean(getBindingStatus('discord') && getBindingDetails('discord')?.can_unbind),
     details: getBindingDetails('discord'),
+  },
+  {
+    provider: 'gitee' as const,
+    label: 'Gitee',
+    bound: getBindingStatus('gitee'),
+    canBind:
+      !getBindingStatus('gitee') &&
+      isProviderEnabledForBinding('gitee') &&
+      (getBindingDetails('gitee')?.can_bind ?? true),
+    canUnbind: Boolean(getBindingStatus('gitee') && getBindingDetails('gitee')?.can_unbind),
+    details: getBindingDetails('gitee'),
   },
   {
     provider: 'qq' as const,

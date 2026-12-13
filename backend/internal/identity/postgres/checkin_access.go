@@ -24,7 +24,9 @@ import (
 // The installed experience plugin enables this site-specific rule; installations
 // without that plugin retain ordinary public-group permissions. The shared domain
 // threshold unlocks free groups when cumulative experience reaches level one.
-// Restrictions remain a transient account field, so earning access removes only
+// Accounts holding a currently active subscription are exempt from the derived
+// denial, so paid entitlement never leaves a subscriber unable to bind the
+// free groups their plan already includes. Restrictions remain a transient account field, so earning access removes only
 // the derived denial while administrator-managed public-group denials retain their
 // independent effect. PostgreSQL plugin storage owns these observations, and
 // unsupported experience readers report service unavailability.
@@ -75,6 +77,14 @@ WHERE groups.rate_multiplier = 0 AND groups.is_exclusive = false
 	AND experience_totals.checkin_exp + experience_totals.invite_count * $3 < $2
 	AND EXISTS (
 		SELECT 1 FROM plugin_installations WHERE plugin_id = 'helstare.exp'
+	)
+	AND NOT EXISTS (
+		SELECT 1 FROM user_subscriptions
+		WHERE user_subscriptions.user_id = experience_totals.user_id
+			AND user_subscriptions.status = 'active'
+			AND user_subscriptions.deleted_at IS NULL
+			AND user_subscriptions.starts_at <= NOW()
+			AND user_subscriptions.expires_at > NOW()
 	)
 ORDER BY experience_totals.user_id, groups.id
 `

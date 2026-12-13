@@ -151,6 +151,10 @@ var (
 	ErrCreativeInvalidModel         = infraerrors.New(infraerrors.CategoryBadRequest, "CREATIVE_INVALID_MODEL", "creative model is not available in this group")
 	ErrCreativeGroupForbidden       = infraerrors.New(infraerrors.CategoryForbidden, "CREATIVE_GROUP_FORBIDDEN", "creative studio is not available for this group")
 	ErrCreativeGroupImageDisabled   = infraerrors.New(infraerrors.CategoryForbidden, "CREATIVE_GROUP_IMAGE_DISABLED", "image generation is disabled for this group")
+	// ErrCreativeRoutingOnlyGroup rejects run creation in a routing-only
+	// group: creative funds reserve before provider selection, so no landed
+	// billing group is known at pricing time.
+	ErrCreativeRoutingOnlyGroup = infraerrors.New(infraerrors.CategoryForbidden, "CREATIVE_ROUTING_ONLY_GROUP", "creative studio is not available for routing-only groups")
 
 	ErrCreativeRunIdempotencyConflict = infraerrors.New(infraerrors.CategoryConflict, "CREATIVE_IDEMPOTENCY_CONFLICT", "idempotency key reused with different creative request")
 	ErrCreativeOutputNotFound         = infraerrors.New(infraerrors.CategoryNotFound, "CREATIVE_OUTPUT_NOT_FOUND", "creative run output not found")

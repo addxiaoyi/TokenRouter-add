@@ -375,6 +375,7 @@ func (s *Settlement) RecordUsageLog(ctx context.Context, job *BatchImageJob, act
 	requestedModel := BatchImageRequestedModel(job)
 	internalModel := BatchImageInternalModel(job)
 	usageLog := &usage.UsageLog{
+		BillingGroupID:         CloneInt64Ptr(job.BillingGroupID),
 		UserID:                 job.UserID,
 		BillingUserID:          job.BillingUserID,
 		TeamID:                 job.TeamID,
@@ -406,6 +407,11 @@ func (s *Settlement) RecordUsageLog(ctx context.Context, job *BatchImageJob, act
 		SessionID:              job.SessionID,
 		CreatedAt:              createdAt,
 	}
+	if job.BillingGroupID != nil {
+		// Landed rows keep the entry group beside the billing group;
+		// entry-priced rows retain their historical shape.
+		usageLog.GroupID = CloneInt64Ptr(job.GroupID)
+	}
 	s.RecordUsage(ctx, usageLog)
 }
 
@@ -430,7 +436,11 @@ func (s *Settlement) SettlementUnitPrice(ctx context.Context, job *BatchImageJob
 		}
 		return job.BillableUnitPrice, nil
 	}
-	unitPrice, err := s.Quote(ctx, job.Model, job.GroupID, "1K")
+	quoteGroupID := job.GroupID
+	if job.BillingGroupID != nil {
+		quoteGroupID = job.BillingGroupID
+	}
+	unitPrice, err := s.Quote(ctx, job.Model, quoteGroupID, "1K")
 	if err != nil {
 		return 0, err
 	}

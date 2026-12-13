@@ -86,7 +86,10 @@ type UsageLog struct {
 	InboundEndpoint          *string // client facing endpoint
 	UpstreamEndpoint         *string // normalized outbound endpoint
 
-	GroupID        *int64 // selected group identifier
+	GroupID *int64 // selected entry group identifier
+	// BillingGroupID records the landed billing group that priced a
+	// routing-only entry request. Nil means the entry group priced it.
+	BillingGroupID *int64 // landed billing group identifier
 	SubscriptionID *int64 // associated subscription identifier
 
 	InputTokens         int // input token count

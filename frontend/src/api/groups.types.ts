@@ -90,6 +90,9 @@ export interface Group {
   reasoning_effort_mappings?: ReasoningEffortMapping[] // Configured reasoning translations.
   is_exclusive: boolean // Exclusive group access.
   session_isolation_enabled: boolean // Group session isolation.
+  // Routing-only groups only select providers; each landed provider's
+  // designated billing group supplies the rate multiplier for settlement.
+  routing_only: boolean // Landed-group billing routing-only flag.
   status: 'active' | 'inactive' // Current lifecycle state.
 
   // Image generation permissions.
@@ -202,6 +205,7 @@ export interface CreateGroupRequest {
   rate_multiplier?: number // Applied billing multiplier.
   is_exclusive?: boolean // Exclusive group access.
   session_isolation_enabled?: boolean // Group session isolation.
+  routing_only?: boolean // Landed-group billing routing-only flag.
 
   force_openai_fast?: boolean // Fast-mode compatibility switch.
   openai_fast_policy?: GroupOpenAIFastPolicy // Group acceleration policy.
@@ -253,6 +257,7 @@ export interface UpdateGroupRequest {
   rate_multiplier?: number // Applied billing multiplier.
   is_exclusive?: boolean // Exclusive group access.
   session_isolation_enabled?: boolean // Group session isolation.
+  routing_only?: boolean // Landed-group billing routing-only flag.
   status?: 'active' | 'inactive' // Current lifecycle state.
 
   force_openai_fast?: boolean // Fast-mode compatibility switch.
@@ -286,4 +291,24 @@ export interface UpdateGroupRequest {
   require_oauth_only?: boolean // OAuth credential admission requirement.
   require_privacy_set?: boolean // Provider privacy admission requirement.
   copy_providers_from_group_ids?: number[] // Provider source group identifiers.
+}
+
+// ProviderBinding pairs one provider attached to a group with the billing
+// group designated for landed-group billing. A null billing_group_id means
+// no billing group is designated yet, which blocks enabling routing-only
+// billing for the owning group until every binding is assigned.
+export interface ProviderBinding {
+  provider_id: number // Attached provider identifier.
+  provider_name: string // Attached provider display name.
+  platform: string // Attached provider platform.
+  status: string // Attached provider lifecycle status.
+  billing_group_id: number | null // Designated billing group, or null when unset.
+}
+
+// ProviderBindingUpdate assigns or clears one provider binding's billing
+// group. Clearing with null is rejected while the owning group is
+// routing-only, so callers only send null for non-routing-only groups.
+export interface ProviderBindingUpdate {
+  provider_id: number // Attached provider identifier.
+  billing_group_id: number | null // Designated billing group, or null to clear.
 }

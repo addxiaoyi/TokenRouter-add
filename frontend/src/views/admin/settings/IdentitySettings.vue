@@ -1,6 +1,7 @@
 <template>
   <SocialOAuthSettings provider="telegram" :form="form" />
   <SocialOAuthSettings provider="discord" :form="form" />
+  <SocialOAuthSettings provider="gitee" :form="form" />
   <SettingsCard
     :title="t('admin.settings.linuxdo.title')"
     :description="t('admin.settings.linuxdo.description')"

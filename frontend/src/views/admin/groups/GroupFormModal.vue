@@ -31,7 +31,15 @@
           open: showProviderDropdown,
         }"
         :get-rule-key="getRuleSearchKey"
+        :provider-bindings="providerBindings"
+        :provider-bindings-loading="providerBindingsLoading"
+        :provider-bindings-error="providerBindingsError"
+        :provider-bindings-show-errors="providerBindingsShowErrors"
+        :billing-group-options="billingGroupOptions"
+        :saved-routing-only="group?.routing_only ?? false"
         @patch="Object.assign(form, $event)"
+        @provider-binding="updateProviderBindingSelection"
+        @retry-provider-bindings="retryProviderBindings"
         @configure-scheduler="openAdvancedSchedulerOverrides"
         @add-rule="addRoutingRule"
         @remove-rule="removeRoutingRule"
@@ -104,7 +112,17 @@ import { useAppStore } from '@/stores/app'
 import { useOnboardingStore } from '@/stores/onboarding'
 import { adminAPI } from '@/api/admin'
 import { protocolCatalog } from '@/api/admin/protocolCapabilities'
-import type { AdminGroup, GroupAdvancedSchedulerOverrides } from '@/api/groups.types'
+import type {
+  AdminGroup,
+  GroupAdvancedSchedulerOverrides,
+  ProviderBinding,
+} from '@/api/groups.types'
+import {
+  buildBillingGroupOptions,
+  providerBindingUpdates,
+  routingOnlySaveBlocker,
+  unsetProviderBindings,
+} from '@/components/admin/group/groupProviderBindings'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import GroupAdvancedSchedulerOverridesModal from '@/components/admin/group/GroupAdvancedSchedulerOverridesModal.vue'
@@ -150,7 +168,9 @@ import {
 // Model-candidate lookups, routing-rule provider hydration, and per-rule
 // debounced provider searches each carry cancellation or sequence guards so
 // closing the dialog, switching groups, or deleting a rule discards stale
-// responses before they can mutate active editor state.
+// responses before they can mutate active editor state. Landed-billing
+// provider designations load with the edit session and save before the
+// group update, so enabling routing-only billing completes in one submit.
 
 // Props supplies dialog visibility, editor mode, the target group in edit mode,
 // and the full group list used to filter fallback and provider-copy options.
@@ -199,6 +219,21 @@ let routingRulesTouched = false
 // modelsListCandidatesTracker rejects out-of-order model candidate responses.
 const modelsListCandidatesTracker = createModelsListCandidatesTracker()
 
+// providerBindings holds landed-billing designations for the edited group.
+// Null means the list has not loaded or failed, which blocks a routing-only
+// save because completeness cannot be verified client-side.
+const providerBindings = ref<ProviderBinding[] | null>(null)
+const providerBindingsLoading = ref(false)
+const providerBindingsError = ref<string | null>(null)
+const providerBindingsShowErrors = ref(false)
+
+// providerBindingsSeq and providerBindingsPromise guard binding loads the
+// same way routing hydration is guarded: late responses for a closed dialog
+// or a different group are discarded, and submission can await the load
+// already in flight instead of starting a second one.
+let providerBindingsSeq = 0
+let providerBindingsPromise: Promise<void> | null = null
+
 // resolveRuleKey and getRuleSearchKey assign stable search keys to routing rule objects.
 const resolveRuleKey = createStableObjectKeyResolver<GroupModelRoutingRule>('group-rule')
 const getRuleSearchKey = (rule: GroupModelRoutingRule) => `${props.mode}-${resolveRuleKey(rule)}`
@@ -246,6 +281,12 @@ const groupSelectOptions = computed(() =>
     t,
     props.mode === 'edit' ? (props.group?.id ?? null) : null,
   ),
+)
+
+// billingGroupOptions lists groups that may bill landed requests for this
+// group's providers, excluding routing-only groups and the group itself.
+const billingGroupOptions = computed(() =>
+  buildBillingGroupOptions(props.allGroups, props.group?.id ?? null, t),
 )
 
 // buildAvailabilityProbeModelOptions returns deduplicated model choices after the empty option.
@@ -314,10 +355,63 @@ async function loadModelsListCandidates(mode: 'create' | 'edit', groupID: number
   }
 }
 
+// loadProviderBindings fetches landed-billing designations for the edited
+// group. Superseded loads are discarded; failures keep bindings null and
+// surface the server message beside a retry control.
+function loadProviderBindings(groupID: number): Promise<void> {
+  const seq = ++providerBindingsSeq
+  providerBindingsLoading.value = true
+  providerBindingsError.value = null
+  const request = (async () => {
+    try {
+      const bindings = await adminAPI.groups.getProviderBindings(groupID)
+      if (seq !== providerBindingsSeq) return
+      // Copy rows so picker edits stay local until the save sequence sends them.
+      providerBindings.value = bindings.map((binding) => ({ ...binding }))
+    } catch (error) {
+      if (seq !== providerBindingsSeq) return
+      providerBindings.value = null
+      providerBindingsError.value = extractApiErrorMessage(
+        error,
+        t('admin.groups.routingOnly.bindingsLoadFailed'),
+      )
+    } finally {
+      if (seq === providerBindingsSeq) {
+        providerBindingsLoading.value = false
+        providerBindingsPromise = null
+      }
+    }
+  })()
+  providerBindingsPromise = request
+  return request
+}
+
+// retryProviderBindings reloads designations for the group being edited.
+function retryProviderBindings() {
+  if (props.mode === 'edit' && props.group) {
+    void loadProviderBindings(props.group.id)
+  }
+}
+
+// updateProviderBindingSelection records one picker choice in local state;
+// nothing is sent until the modal save sequence runs.
+function updateProviderBindingSelection(providerId: number, billingGroupId: number | null) {
+  const binding = providerBindings.value?.find((row) => row.provider_id === providerId)
+  if (binding) {
+    binding.billing_group_id = billingGroupId
+  }
+}
+
 // resetEditorDraft cancels pending searches, invalidates background hydrations,
 // and restores clean creation defaults on the shared draft.
 function resetEditorDraft() {
   routingHydrationSeq += 1
+  providerBindingsSeq += 1
+  providerBindingsPromise = null
+  providerBindings.value = null
+  providerBindingsLoading.value = false
+  providerBindingsError.value = null
+  providerBindingsShowErrors.value = false
   routingRulesTouched = false
   modelRoutingRules.value.forEach((rule) => {
     providerSearchRunner.clearKey(getRuleSearchKey(rule))
@@ -344,6 +438,11 @@ function startEditSession(targetGroup: AdminGroup) {
   settingsRef.value?.resetValidation()
   resetModelsListState(targetGroup.models_list_config)
   modelRoutingRules.value = buildPlaceholderRoutingRules(targetGroup.model_routing)
+  providerBindings.value = null
+  providerBindingsShowErrors.value = false
+  // Load designations up front so toggling routing-only on shows current
+  // assignments immediately instead of waiting on a fetch.
+  void loadProviderBindings(targetGroup.id)
   void loadModelsListCandidates('edit', targetGroup.id)
   void hydrateRoutingRulesConcurrently(
     targetGroup.model_routing,
@@ -502,6 +601,33 @@ async function validateForm(): Promise<boolean> {
 const handleSubmit = async () => {
   if (props.mode === 'edit' && !props.group) return
   if (!protocolCatalog.value || submitting.value || !(await validateForm())) return
+  if (props.mode === 'edit' && form.routing_only) {
+    // Verify designations before sending anything: enabling routing-only
+    // billing with an unset provider would be rejected by the server, and
+    // blocking here keeps the whole modal save atomic from the admin's view.
+    if (providerBindings.value === null) {
+      if (providerBindingsPromise) {
+        await providerBindingsPromise
+      } else if (props.group) {
+        await loadProviderBindings(props.group.id)
+      }
+    }
+    const blocker = routingOnlySaveBlocker(providerBindings.value)
+    if (blocker) {
+      providerBindingsShowErrors.value = true
+      appStore.showError(
+        blocker === 'unset'
+          ? t('admin.groups.routingOnly.unsetBlocker', {
+              names: unsetProviderBindings(providerBindings.value ?? [])
+                .map((binding) => binding.provider_name)
+                .join(', '),
+            })
+          : (providerBindingsError.value ?? t('admin.groups.routingOnly.bindingsLoadFailed')),
+      )
+      await settingsRef.value?.revealField('[data-group-field="provider-bindings"]')
+      return
+    }
+  }
   if (submitting.value || !props.show) return
   if (props.mode === 'edit' && !props.group) return
 
@@ -526,6 +652,16 @@ const handleSubmit = async () => {
       return
     }
 
+    // Persist designations before the group update so enabling routing-only
+    // billing in this same save sees every provider already assigned. When
+    // the draft turns routing-only off, bindings are left untouched.
+    if (form.routing_only && providerBindings.value?.length) {
+      const refreshed = await adminAPI.groups.updateProviderBindings(
+        props.group!.id,
+        providerBindingUpdates(providerBindings.value),
+      )
+      providerBindings.value = refreshed.map((binding) => ({ ...binding }))
+    }
     const payload = buildUpdateGroupRequest(
       form,
       modelRoutingRules.value,

@@ -21,6 +21,8 @@ type ProviderGroup struct {
 	ProviderID int64 `json:"provider_id,omitempty"`
 	// GroupID holds the value of the "group_id" field.
 	GroupID int64 `json:"group_id,omitempty"`
+	// Billing group for landed-group billing; null keeps entry-group billing
+	BillingGroupID *int64 `json:"billing_group_id,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
 	CreatedAt time.Time `json:"created_at,omitempty"`
 	// Edges holds the relations/edges for other nodes in the graph.
@@ -67,7 +69,7 @@ func (*ProviderGroup) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case providergroup.FieldProviderID, providergroup.FieldGroupID:
+		case providergroup.FieldProviderID, providergroup.FieldGroupID, providergroup.FieldBillingGroupID:
 			values[i] = new(sql.NullInt64)
 		case providergroup.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -97,6 +99,13 @@ func (_m *ProviderGroup) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field group_id", values[i])
 			} else if value.Valid {
 				_m.GroupID = value.Int64
+			}
+		case providergroup.FieldBillingGroupID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field billing_group_id", values[i])
+			} else if value.Valid {
+				_m.BillingGroupID = new(int64)
+				*_m.BillingGroupID = value.Int64
 			}
 		case providergroup.FieldCreatedAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -154,6 +163,11 @@ func (_m *ProviderGroup) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("group_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GroupID))
+	builder.WriteString(", ")
+	if v := _m.BillingGroupID; v != nil {
+		builder.WriteString("billing_group_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("created_at=")
 	builder.WriteString(_m.CreatedAt.Format(time.ANSIC))

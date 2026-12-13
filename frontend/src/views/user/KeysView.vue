@@ -2598,7 +2598,7 @@ const loadUsageStats = async (items: ApiKey[], controller: AbortController) => {
 // log the error and keep previous groups.
 const loadGroups = async () => {
   try {
-    const available = await userGroupsAPI.getAvailable(scope.value)
+    const available = await userGroupsAPI.getAvailable(scope.value, undefined, false)
     groups.value = available
     // Automatic and balance modes reuse the visible scope groups; subscription mode keeps its separately restricted choices when the general list reloads.
     if (formData.value.billing_mode !== 'subscription') {
@@ -2634,7 +2634,7 @@ const loadFormGroups = async () => {
 
   formGroupsLoading.value = true
   try {
-    const available = await userGroupsAPI.getAvailable(scope.value, subscriptionID)
+    const available = await userGroupsAPI.getAvailable(scope.value, subscriptionID, false)
     // Subscription changes and dialog closure invalidate this sequence; discard
     // the obsolete result before pruning bindings in a later form draft.
     if (requestID !== formGroupsRequestID) return

@@ -234,6 +234,15 @@ type GroupMembership struct {
 	ProviderID int64     // associated provider record identity
 	GroupID    int64     // associated routing group identity
 	CreatedAt  time.Time // association record creation timestamp
+	// BillingGroupID names the group whose pricing applies when this binding
+	// serves a request that entered a routing-only group. Nil keeps
+	// entry-group billing, and loaders clear it when the billing group no
+	// longer exists.
+	BillingGroupID *int64
+	// BillingGroupRateMultiplier is the billing group's rate multiplier,
+	// hydrated alongside BillingGroupID so billing need not reload the group.
+	// It stays zero when BillingGroupID is nil.
+	BillingGroupRateMultiplier float64
 	// Provider and Group contain hydrated association endpoints when available.
 	// Provider can point to the owning record itself, and CloneRecord redirects
 	// that endpoint to its destination while copying group configuration separately.

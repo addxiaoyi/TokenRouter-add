@@ -247,10 +247,27 @@ func NewMetricsQueries(db *sql.DB) ops.MetricsSource {
 	return &MetricsQueries{&Advisory{db}, db}
 }
 
-// usageTTFTSQL derives the same nullable delay as timing.Performance.TTFTMs.
-// Alias is an internal table alias, never user input. Both ordered offsets must
-// belong to the persisted exchange; absent historical JSON contributes no sample.
+// usageTTFTSQL references the precomputed ttft_ms column maintained by the
+// usage_logs_timing_metrics trigger. Alias is an internal table alias, never
+// user input. Reading the stored column keeps 24-hour monitoring aggregates
+// index-only instead of re-parsing each row's timings JSONB document, which
+// previously pushed those endpoints past their query timeout. The stored
+// value equals usageTTFTExprSQL applied at write time, including NULL for
+// non-streaming or incomplete observations.
 func usageTTFTSQL(alias string) string {
+	if alias == "" {
+		return "ttft_ms"
+	}
+	return alias + ".ttft_ms"
+}
+
+// usageTTFTExprSQL derives the same nullable delay as timing.Performance.TTFTMs
+// from the timings JSONB document. Alias is an internal table alias, never user
+// input. Both ordered offsets must belong to the persisted exchange; absent
+// historical JSON contributes no sample. Production aggregates read the
+// precomputed ttft_ms column instead; this expression remains the reference
+// derivation the trigger implements and tests compare against.
+func usageTTFTExprSQL(alias string) string {
 	column := "timings"
 	if alias != "" {
 		column = alias + ".timings"
@@ -260,16 +277,30 @@ func usageTTFTSQL(alias string) string {
 	return "(CASE WHEN " + column + "->>'upstream_stream'='true' AND " + end + ">=" + start + " THEN " + end + "-" + start + " END)"
 }
 
-// usageTPSSQL derives average output speed from attempt start to last useful content.
+// usageTPSSQL references the precomputed tps_value column maintained by the
+// usage_logs_timing_metrics trigger. Alias is a trusted internal table alias,
+// never user input. The stored value equals usageTPSExprSQL applied at write
+// time, so averages keep the same eligibility and one-decimal rounding while
+// monitoring aggregates stay index-only over the last 24 hours of usage.
+func usageTPSSQL(alias string) string {
+	if alias == "" {
+		return "tps_value"
+	}
+	return alias + ".tps_value"
+}
+
+// usageTPSExprSQL derives average output speed from attempt start to last useful content.
 // Alias is a trusted internal table alias, never user input. Eligibility and rounding
 // match timing.Performance.TPS so model averages use the same estimates as usage DTOs.
+// Production aggregates read the precomputed tps_value column instead; this
+// expression remains the reference derivation the trigger implements.
 //
 // Single-chunk output qualifies when the attempt has a positive observed interval.
 // Missing endpoints, nonstreaming exchanges, incomplete usage or nonpositive output
 // tokens produce SQL NULL, keeping unavailable estimates out of averages rather than
 // counting them as zero speed. First-event and first-output timestamps do not select
 // this interval, so changing the TTFT mode cannot alter throughput.
-func usageTPSSQL(alias string) string {
+func usageTPSExprSQL(alias string) string {
 	prefix := ""
 	if alias != "" {
 		prefix = alias + "."

@@ -393,6 +393,7 @@ type UserIdentitySummarySet struct {
 	QQ       UserIdentitySummary `json:"qq"`       // QQ provider relationship view
 	Telegram UserIdentitySummary `json:"telegram"` // Telegram provider relationship view
 	Discord  UserIdentitySummary `json:"discord"`  // Discord provider relationship view
+	Gitee    UserIdentitySummary `json:"gitee"`    // Gitee provider relationship view
 	Phone    UserIdentitySummary `json:"phone"`    // phone number relationship view
 }
 

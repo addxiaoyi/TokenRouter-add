@@ -301,6 +301,12 @@ func (Group) Fields() []ent.Field {
 		field.Bool("session_isolation_enabled").
 			Default(false).
 			Comment("Enables session isolation"),
+		// routing_only marks a group that only selects providers. Requests
+		// entering it are priced from the billing group recorded on the landed
+		// provider binding instead of this group's own rate multiplier.
+		field.Bool("routing_only").
+			Default(false).
+			Comment("Group only routes; billing resolves from the landed binding's billing group"),
 	}
 }
 

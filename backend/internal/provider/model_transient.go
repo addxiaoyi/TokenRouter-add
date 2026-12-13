@@ -30,8 +30,11 @@ const (
 	openAIModelTransientStreakTTL = 30 * time.Minute
 	// Cooldown durations govern escalation after repeated failures: the second
 	// failure uses the short interval, and later failures use the long interval.
-	openAIModelTransientShortCooldown = 10 * time.Second // second consecutive failure pause
-	openAIModelTransientLongCooldown  = 45 * time.Second // third and later failure pause
+	// Both pauses stay brief because a group served by one provider has no
+	// alternative route during a cooldown, so a long pause turns a momentary
+	// upstream jitter into a burst of routing rejections for every retry.
+	openAIModelTransientShortCooldown = 2 * time.Second // second consecutive failure pause
+	openAIModelTransientLongCooldown  = 3 * time.Second // third and later failure pause
 	// Capacity and input length limits bound retained state for arbitrary requested
 	// models. Oversized trimmed inputs are ignored rather than stored as cache keys.
 	openAIModelTransientDefaultMax    = 4096 // default retained pair count

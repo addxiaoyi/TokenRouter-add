@@ -78,7 +78,7 @@ func socialStartFixture(captcha bool) *SocialHandler {
 // URL and HttpOnly ceremony cookies. State, callback, and verifier stay isolated
 // by provider, and secrets never enter the browser redirect.
 func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
-	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord} {
+	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord, identity.SocialGitee} {
 		t.Run(provider, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(recorder)
@@ -91,7 +91,13 @@ func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
 			require.NotContains(t, authorize.String(), "private")
 			query := authorize.Query()
 			require.Equal(t, "https://shop.example/api/v1/auth/oauth/"+provider+"/callback", query.Get("redirect_uri"))
-			require.Equal(t, "S256", query.Get("code_challenge_method"))
+			if provider == identity.SocialGitee {
+				// Gitee does not document PKCE, so no challenge is sent.
+				require.Empty(t, query.Get("code_challenge"))
+				require.Empty(t, query.Get("code_challenge_method"))
+			} else {
+				require.Equal(t, "S256", query.Get("code_challenge_method"))
+			}
 			cookies := map[string]string{}
 			for _, cookie := range recorder.Result().Cookies() {
 				value, err := DecodeCookieValue(cookie.Value)
@@ -101,14 +107,20 @@ func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
 				require.True(t, cookie.Secure)
 			}
 			require.Equal(t, query.Get("state"), cookies[provider+"_oauth_state"])
-			require.Equal(t, oauthpkce.Challenge(cookies[provider+"_oauth_verifier"]), query.Get("code_challenge"))
-			if provider == identity.SocialTelegram {
+			if provider != identity.SocialGitee {
+				require.Equal(t, oauthpkce.Challenge(cookies[provider+"_oauth_verifier"]), query.Get("code_challenge"))
+			}
+			switch provider {
+			case identity.SocialTelegram:
 				require.Equal(t, "oauth.telegram.org", authorize.Host)
 				require.Equal(t, "openid profile", query.Get("scope"))
 				require.Equal(t, cookies[provider+"_oauth_nonce"], query.Get("nonce"))
-			} else {
+			case identity.SocialDiscord:
 				require.Equal(t, "discord.com", authorize.Host)
 				require.Equal(t, "identify email", query.Get("scope"))
+			case identity.SocialGitee:
+				require.Equal(t, "gitee.com", authorize.Host)
+				require.Equal(t, "user_info", query.Get("scope"))
 			}
 		})
 	}

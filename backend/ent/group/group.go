@@ -102,6 +102,8 @@ const (
 	FieldReasoningEffortMappings = "reasoning_effort_mappings"
 	// FieldSessionIsolationEnabled holds the string denoting the session_isolation_enabled field in the database.
 	FieldSessionIsolationEnabled = "session_isolation_enabled"
+	// FieldRoutingOnly holds the string denoting the routing_only field in the database.
+	FieldRoutingOnly = "routing_only"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeAPIKeyCompositeGroups holds the string denoting the api_key_composite_groups edge name in mutations.
@@ -226,6 +228,7 @@ var Columns = []string{
 	FieldMaxReasoningEffortOverLimit,
 	FieldReasoningEffortMappings,
 	FieldSessionIsolationEnabled,
+	FieldRoutingOnly,
 }
 
 var (
@@ -340,6 +343,8 @@ var (
 	DefaultReasoningEffortMappings []accessview.ReasoningEffortMapping
 	// DefaultSessionIsolationEnabled holds the default value on creation for the "session_isolation_enabled" field.
 	DefaultSessionIsolationEnabled bool
+	// DefaultRoutingOnly holds the default value on creation for the "routing_only" field.
+	DefaultRoutingOnly bool
 )
 
 // OrderOption defines the ordering options for the Group queries.
@@ -508,6 +513,11 @@ func ByMaxReasoningEffortOverLimit(opts ...sql.OrderTermOption) OrderOption {
 // BySessionIsolationEnabled orders the results by the session_isolation_enabled field.
 func BySessionIsolationEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSessionIsolationEnabled, opts...).ToFunc()
+}
+
+// ByRoutingOnly orders the results by the routing_only field.
+func ByRoutingOnly(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldRoutingOnly, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

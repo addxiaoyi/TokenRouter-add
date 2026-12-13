@@ -133,6 +133,7 @@ type PublicAuth struct {
 	QQ, SMSLogin bool
 	Telegram     bool // configured Telegram login availability
 	Discord      bool // configured Discord login availability
+	Gitee        bool // configured Gitee login availability
 	// OIDCName supplies the provider's displayed label; GoogleClientID supplies
 	// the browser Google identifier; TencentRegion supplies the Tencent SDK region;
 	// AliyunRegion supplies the Aliyun SDK region. The same auth converter owns
@@ -330,6 +331,7 @@ func (s *PublicService) GetPublicSettings(ctx context.Context) (*PublicSettings,
 		QQOAuthEnabled:              input.Auth.QQ,
 		TelegramOAuthEnabled:        input.Auth.Telegram,
 		DiscordOAuthEnabled:         input.Auth.Discord,
+		GiteeOAuthEnabled:           input.Auth.Gitee,
 		SMSLoginEnabled:             input.Auth.SMSLogin,
 		DingTalkOAuthEnabled:        input.Auth.DingTalk,
 		WeChatOAuthEnabled:          input.Auth.WeChat,
@@ -660,6 +662,7 @@ func (s *PublicService) GetPublicSettingsForInjection(ctx context.Context) (any,
 		QQOAuthEnabled                      bool                         `json:"qq_oauth_enabled"`                        // QQ login availability
 		TelegramOAuthEnabled                bool                         `json:"telegram_oauth_enabled"`                  // Telegram login availability
 		DiscordOAuthEnabled                 bool                         `json:"discord_oauth_enabled"`                   // Discord login availability
+		GiteeOAuthEnabled                   bool                         `json:"gitee_oauth_enabled"`                     // Gitee login availability
 		SMSLoginEnabled                     bool                         `json:"sms_login_enabled"`                       // SMS code login availability
 		DingTalkOAuthEnabled                bool                         `json:"dingtalk_oauth_enabled"`                  // DingTalk login availability
 		WeChatOAuthEnabled                  bool                         `json:"wechat_oauth_enabled"`                    // WeChat login availability
@@ -758,6 +761,7 @@ func (s *PublicService) GetPublicSettingsForInjection(ctx context.Context) (any,
 		QQOAuthEnabled:                      settings.QQOAuthEnabled,
 		TelegramOAuthEnabled:                settings.TelegramOAuthEnabled,
 		DiscordOAuthEnabled:                 settings.DiscordOAuthEnabled,
+		GiteeOAuthEnabled:                   settings.GiteeOAuthEnabled,
 		SMSLoginEnabled:                     settings.SMSLoginEnabled,
 		DingTalkOAuthEnabled:                settings.DingTalkOAuthEnabled,
 		WeChatOAuthEnabled:                  settings.WeChatOAuthEnabled,

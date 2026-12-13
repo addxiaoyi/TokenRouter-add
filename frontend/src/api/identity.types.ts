@@ -19,6 +19,7 @@ export type UserAuthProvider =
   | 'phone'
   | 'telegram'
   | 'discord'
+  | 'gitee'
 
 // UserAuthBindingStatus describes the provider identity bound to an account.
 export interface UserAuthBindingStatus {

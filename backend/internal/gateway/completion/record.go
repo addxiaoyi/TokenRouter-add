@@ -262,6 +262,7 @@ func (s *Recorder) BuildRecordUsageLog(
 		IPAddress:          OptionalTrimmedStringPtr(input.IPAddress),
 		SessionID:          OptionalTrimmedStringPtr(input.ClientSessionID),
 		GroupID:            apiKey.GroupID,
+		BillingGroupID:     billingGroupID(apiKey),
 		SubscriptionID:     optionalSubscriptionID(subscription),
 		CreatedAt:          time.Now(),
 	}
@@ -570,6 +571,7 @@ func (s *Recorder) RecordOpenAI(ctx context.Context, input *Input) error {
 	if apiKey.GroupID != nil {
 		usageLog.GroupID = apiKey.GroupID
 	}
+	usageLog.BillingGroupID = billingGroupID(apiKey)
 	if subscription != nil {
 		usageLog.SubscriptionID = &subscription.ID
 	}
@@ -637,7 +639,12 @@ func (s *Recorder) resolvePreliminaryFunding(
 		subscriptionMultiplier: defaultMultiplier,
 		balanceMultiplier:      defaultMultiplier,
 	}
+	// Subscription coverage stays entry-group based even when landed billing
+	// prices the request from another group.
 	funding.subscription = s.resolveSubscription(ctx, key, current, userID, key.GroupID)
+	if key.BillingGroup != nil {
+		return s.resolveLandedPreliminaryFunding(ctx, key, funding, userID)
+	}
 	if key.GroupID != nil && key.Group != nil {
 		groupDefault := key.Group.RateMultiplier
 		funding.subscriptionMultiplier = groupDefault
@@ -656,6 +663,49 @@ func (s *Recorder) resolvePreliminaryFunding(
 		)
 	}
 	return funding
+}
+
+// resolveLandedPreliminaryFunding prices a routing-only entry request from
+// its landed billing group. Allocation defaults and the balance user override
+// resolve against the billing group; a subscription plan rate is read by
+// billing group only when the plan covers the entry group, falling back to
+// the billing group multiplier rather than the entry rate or recorder
+// default. Coverage itself was already resolved against the entry group.
+func (s *Recorder) resolveLandedPreliminaryFunding(
+	ctx context.Context,
+	key *KeySnapshot,
+	funding preliminaryFunding,
+	userID int64,
+) preliminaryFunding {
+	billingGroup := key.BillingGroup
+	funding.subscriptionMultiplier = billingGroup.RateMultiplier
+	funding.balanceMultiplier = billingGroup.RateMultiplier
+	if funding.subscription == nil {
+		funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, billingGroup.ID, billingGroup.RateMultiplier)
+		funding.baseMultiplier = funding.balanceMultiplier
+		return funding
+	}
+	funding.baseMultiplier = billingGroup.RateMultiplier
+	if key.GroupID != nil && SubscriptionPlanIncludesGroup(funding.subscription.Plan, *key.GroupID) {
+		if multiplier, ok := planGroupRateMultiplier(funding.subscription.Plan, billingGroup.ID); ok {
+			funding.baseMultiplier = multiplier
+		}
+	}
+	return funding
+}
+
+// planGroupRateMultiplier reads a positive plan rate for one group without
+// the coverage check SubscriptionPlanGroupRateMultiplier applies; landed
+// billing checks coverage against the entry group and the rate against the
+// billing group.
+func planGroupRateMultiplier(plan *billing.SubscriptionPlan, groupID int64) (float64, bool) {
+	if plan == nil || groupID <= 0 {
+		return 0, false
+	}
+	if multiplier, ok := plan.GroupRateMultipliers[groupID]; ok && multiplier > 0 {
+		return multiplier, true
+	}
+	return 0, false
 }
 
 // RecordCyber snapshots eligible Cyber inputs and invokes ordinary completion

@@ -52,6 +52,7 @@ export type SettingsForm = Omit<
   linuxdo_connect_client_secret: string // LinuxDo client secret
   telegram_oauth_client_secret: string // Write-only authorization secret draft.
   discord_oauth_client_secret: string // Write-only authorization secret draft.
+  gitee_oauth_client_secret: string // Write-only authorization secret draft.
   qq_connect_client_secret: string // QQ client secret
   sms_juhe_key: string // Juhe SMS key
   dingtalk_connect_client_secret: string // DingTalk client secret
@@ -258,10 +259,15 @@ export function createSettingsForm() {
     telegram_oauth_client_secret_configured: false,
     telegram_oauth_redirect_url: '',
     discord_oauth_enabled: false,
+    gitee_oauth_enabled: false,
     discord_oauth_client_id: '',
+    gitee_oauth_client_id: '',
     discord_oauth_client_secret: '',
+    gitee_oauth_client_secret: '',
     discord_oauth_client_secret_configured: false,
+    gitee_oauth_client_secret_configured: false,
     discord_oauth_redirect_url: '',
+    gitee_oauth_redirect_url: '',
     qq_connect_enabled: false,
     qq_connect_client_id: '',
     qq_connect_client_secret: '',

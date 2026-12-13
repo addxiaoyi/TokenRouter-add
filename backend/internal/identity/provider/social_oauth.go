@@ -5,14 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/identity"
 )
 
-// social_oauth.go resolves Telegram and Discord accounts through their fixed
+// social_oauth.go resolves Telegram, Discord, and Gitee accounts through their fixed
 // authorization protocols. Telegram reuses the existing OIDC code exchange and
 // cryptographic ID-token verifier; Discord reads its authenticated user resource.
 // Neither provider's nickname or email can replace the stable external subject
@@ -47,6 +49,11 @@ func (SocialClient) Resolve(ctx context.Context, options identity.SocialOAuthOpt
 	if err != nil {
 		return nil, err
 	}
+	if !cfg.UsePKCE {
+		// Providers without documented PKCE support receive no verifier, matching
+		// the authorization request that omitted the challenge.
+		verifier = ""
+	}
 	token, err := OidcExchangeCode(ctx, cfg, code, options.RedirectURL, verifier)
 	if err != nil {
 		return nil, fmt.Errorf("%s authorization code exchange failed", options.Provider)
@@ -55,11 +62,14 @@ func (SocialClient) Resolve(ctx context.Context, options identity.SocialOAuthOpt
 		return socialTelegramProfile(ctx, cfg, token.IDToken, nonce)
 	}
 	if token.AccessToken == "" || strings.ContainsAny(token.AccessToken, " \t\r\n") || !strings.EqualFold(token.TokenType, "Bearer") {
-		return nil, fmt.Errorf("discord did not return a usable access token")
+		return nil, fmt.Errorf("%s did not return a usable access token", options.Provider)
 	}
 	status, body, err := doIdentityOAuthRequest(ctx, http.MethodGet, cfg.UserInfoURL, "Bearer "+token.AccessToken, nil, nil)
 	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("discord account lookup failed")
+		return nil, fmt.Errorf("%s account lookup failed", options.Provider)
+	}
+	if options.Provider == identity.SocialGitee {
+		return socialGiteeProfile(body)
 	}
 	return socialDiscordProfile(body)
 }
@@ -107,6 +117,37 @@ func socialDiscordProfile(body []byte) (*identity.SocialOAuthProfile, error) {
 	}
 	if discordAvatar.MatchString(user.Avatar) {
 		profile.AvatarURL = "https://cdn.discordapp.com/avatars/" + user.ID + "/" + user.Avatar + ".png"
+	}
+	return profile, nil
+}
+
+// socialGiteeProfile interprets authenticated Gitee user fields without inferring ownership.
+// A positive numeric ID is mandatory and becomes the stable subject. The login
+// name and display name remain optional suggestions. Gitee reports no email
+// verification flag, so its public email field is discarded instead of becoming
+// a signup suggestion; pending signup collects and verifies an email locally.
+// Only HTTPS avatar URLs are retained as profile suggestions.
+func socialGiteeProfile(body []byte) (*identity.SocialOAuthProfile, error) {
+	var user struct {
+		ID        int64  `json:"id"`         // stable Gitee account ID
+		Login     string `json:"login"`      // public account username
+		Name      string `json:"name"`       // public display name
+		AvatarURL string `json:"avatar_url"` // optional public avatar URL
+	}
+	if err := json.Unmarshal(body, &user); err != nil || user.ID <= 0 {
+		return nil, fmt.Errorf("gitee returned an invalid account identity")
+	}
+	profile := &identity.SocialOAuthProfile{
+		Subject: strconv.FormatInt(user.ID, 10), Username: strings.TrimSpace(user.Login),
+		DisplayName: strings.TrimSpace(user.Name),
+	}
+	if profile.DisplayName == "" {
+		// Accounts without a display name still provide their public login name,
+		// which remains an optional profile suggestion and never an identity key.
+		profile.DisplayName = profile.Username
+	}
+	if avatar, err := url.Parse(strings.TrimSpace(user.AvatarURL)); err == nil && avatar.Scheme == "https" && avatar.Hostname() != "" {
+		profile.AvatarURL = avatar.String()
 	}
 	return profile, nil
 }

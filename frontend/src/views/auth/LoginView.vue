@@ -203,6 +203,12 @@
           :disabled="authActionDisabled"
           @start="handleOAuthStart"
         />
+        <SocialOAuthSection
+          v-if="giteeOAuthEnabled"
+          provider="gitee"
+          :disabled="authActionDisabled"
+          @start="handleOAuthStart"
+        />
         <QQOAuthSection
           v-if="qqOAuthEnabled"
           :disabled="authActionDisabled"
@@ -344,6 +350,7 @@ const linuxdoOAuthEnabled = ref<boolean>(false) // public LinuxDo login enable f
 const qqOAuthEnabled = ref<boolean>(false) // public QQ login enable flag
 const telegramOAuthEnabled = ref(false) // public Telegram login availability
 const discordOAuthEnabled = ref(false) // public Discord login availability
+const giteeOAuthEnabled = ref(false) // public Gitee login availability
 const smsLoginEnabled = ref<boolean>(false) // public SMS code login enable flag
 const dingtalkOAuthEnabled = ref<boolean>(false) // public DingTalk login enable flag
 const wechatOAuthEnabled = ref<boolean>(false) // public WeChat web-login availability
@@ -470,6 +477,7 @@ const showOAuthLogin = computed(
       qqOAuthEnabled.value ||
       telegramOAuthEnabled.value ||
       discordOAuthEnabled.value ||
+      giteeOAuthEnabled.value ||
       dingtalkOAuthEnabled.value ||
       wechatOAuthEnabled.value ||
       oidcOAuthEnabled.value ||
@@ -540,6 +548,7 @@ onMounted(async () => {
     qqOAuthEnabled.value = settings.qq_oauth_enabled === true
     telegramOAuthEnabled.value = settings.telegram_oauth_enabled === true
     discordOAuthEnabled.value = settings.discord_oauth_enabled === true
+    giteeOAuthEnabled.value = settings.gitee_oauth_enabled === true
     smsLoginEnabled.value = settings.sms_login_enabled === true
     dingtalkOAuthEnabled.value = settings.dingtalk_oauth_enabled ?? false
     wechatOAuthEnabled.value = isWeChatWebOAuthEnabled(settings)

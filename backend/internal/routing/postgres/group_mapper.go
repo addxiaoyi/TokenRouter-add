@@ -40,6 +40,7 @@ func GroupFromEnt(g *dbent.Group) *routing.Group {
 		Hydrated:                        true,
 		DuplicateOperationID:            derefString(g.DuplicateOperationID),
 		SessionIsolationEnabled:         g.SessionIsolationEnabled,
+		RoutingOnly:                     g.RoutingOnly,
 		AllowImageGeneration:            g.AllowImageGeneration,
 		AllowBatchImageGeneration:       g.AllowBatchImageGeneration,
 		RoutingPolicy:                   routingPolicy,

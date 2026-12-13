@@ -71,6 +71,10 @@ type Candidate struct {
 	// persistent Live lease has separate cleanup.
 	ReleaseFunc func()       // owned ordinary provider slot cleanup
 	Target      CreateTarget // qualified Live creation provider target
+	// BillingGroupID names the landed billing group on the selected
+	// provider's entry-group binding, when one is configured. Creator
+	// stamps it on the call record only for routing-only entry groups.
+	BillingGroupID *int64 // candidate landed billing group
 }
 
 // CreatePorts supplies attestation, routing, model tracing, and observer
@@ -135,6 +139,15 @@ func liveGroupID(id *int64) int64 {
 		return 0
 	}
 	return *id
+}
+
+// liveBillingGroupID stamps the candidate's landed billing group only when
+// the entry group is routing-only; otherwise zero keeps entry attribution.
+func liveBillingGroupID(identity session.LiveCallIdentity, candidate *Candidate) int64 {
+	if !identity.GroupRoutingOnly || candidate == nil || candidate.BillingGroupID == nil || *candidate.BillingGroupID <= 0 {
+		return 0
+	}
+	return *candidate.BillingGroupID
 }
 
 // Create opens a Live call while the caller holds its ordinary user slot. A
@@ -280,6 +293,7 @@ func (s *Creator) Create(
 			UserID:                identity.UserID,
 			TeamID:                liveGroupID(identity.TeamID),
 			GroupID:               liveGroupID(identity.GroupID),
+			BillingGroupID:        liveBillingGroupID(identity, provider),
 			SubscriptionID:        liveGroupID(identity.SubscriptionID),
 			LeaseID:               leaseID,
 			Model:                 model,

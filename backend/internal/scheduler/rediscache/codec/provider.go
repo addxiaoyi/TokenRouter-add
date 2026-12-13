@@ -104,6 +104,11 @@ type providerGroupWire struct {
 	ProviderID int64     // associated provider record identity
 	GroupID    int64     // associated routing group identity
 	CreatedAt  time.Time // membership creation timestamp
+	// BillingGroupID and BillingGroupRateMultiplier carry landed-group
+	// billing through the snapshot; payloads cached before they existed
+	// decode both as unset, which keeps entry-group billing.
+	BillingGroupID             *int64  // optional landed billing group identity
+	BillingGroupRateMultiplier float64 // billing group rate multiplier
 	// Provider points to the memoized wire node when a hydrated provider exists,
 	// so repeated Record references share the conversion result.
 	Provider *providerWire // optional hydrated provider node
@@ -220,7 +225,7 @@ func recordToWire(value *provider.Record, seen map[*provider.Record]*providerWir
 	if value.ProviderGroups != nil {
 		out.ProviderGroups = make([]providerGroupWire, len(value.ProviderGroups))
 		for i, g := range value.ProviderGroups {
-			out.ProviderGroups[i] = providerGroupWire{ProviderID: g.ProviderID, GroupID: g.GroupID, CreatedAt: g.CreatedAt, Provider: recordToWire(g.Provider, seen), Group: encodeGroup(g.Group)}
+			out.ProviderGroups[i] = providerGroupWire{ProviderID: g.ProviderID, GroupID: g.GroupID, CreatedAt: g.CreatedAt, BillingGroupID: g.BillingGroupID, BillingGroupRateMultiplier: g.BillingGroupRateMultiplier, Provider: recordToWire(g.Provider, seen), Group: encodeGroup(g.Group)}
 		}
 	}
 	return out
@@ -301,7 +306,7 @@ func recordFromWire(value *providerWire) *provider.Record {
 	if value.ProviderGroups != nil {
 		out.ProviderGroups = make([]provider.GroupMembership, len(value.ProviderGroups))
 		for i, g := range value.ProviderGroups {
-			out.ProviderGroups[i] = provider.GroupMembership{ProviderID: g.ProviderID, GroupID: g.GroupID, CreatedAt: g.CreatedAt, Provider: recordFromWire(g.Provider), Group: decodeGroup(g.Group)}
+			out.ProviderGroups[i] = provider.GroupMembership{ProviderID: g.ProviderID, GroupID: g.GroupID, CreatedAt: g.CreatedAt, BillingGroupID: g.BillingGroupID, BillingGroupRateMultiplier: g.BillingGroupRateMultiplier, Provider: recordFromWire(g.Provider), Group: decodeGroup(g.Group)}
 		}
 	}
 	out.PrepareQoderCatalog()

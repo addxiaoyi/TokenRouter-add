@@ -257,6 +257,7 @@ func copyRecordInto(out, record *Record, seen map[*Record]*Record) {
 		out.ProviderGroups = make([]GroupMembership, len(record.ProviderGroups))
 		for i, link := range record.ProviderGroups {
 			out.ProviderGroups[i] = link
+			out.ProviderGroups[i].BillingGroupID = clonePointer(link.BillingGroupID)
 			out.ProviderGroups[i].Provider = cloneRecord(link.Provider, seen)
 			out.ProviderGroups[i].Group = accessview.CloneGroupConfig(link.Group)
 		}

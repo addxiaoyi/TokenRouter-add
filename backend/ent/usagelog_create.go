@@ -305,6 +305,20 @@ func (_c *UsageLogCreate) SetNillableGroupID(v *int64) *UsageLogCreate {
 	return _c
 }
 
+// SetBillingGroupID sets the "billing_group_id" field.
+func (_c *UsageLogCreate) SetBillingGroupID(v int64) *UsageLogCreate {
+	_c.mutation.SetBillingGroupID(v)
+	return _c
+}
+
+// SetNillableBillingGroupID sets the "billing_group_id" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableBillingGroupID(v *int64) *UsageLogCreate {
+	if v != nil {
+		_c.SetBillingGroupID(*v)
+	}
+	return _c
+}
+
 // SetSubscriptionID sets the "subscription_id" field.
 func (_c *UsageLogCreate) SetSubscriptionID(v int64) *UsageLogCreate {
 	_c.mutation.SetSubscriptionID(v)
@@ -1281,6 +1295,10 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 		_spec.SetField(usagelog.FieldBillingMode, field.TypeString, value)
 		_node.BillingMode = &value
 	}
+	if value, ok := _c.mutation.BillingGroupID(); ok {
+		_spec.SetField(usagelog.FieldBillingGroupID, field.TypeInt64, value)
+		_node.BillingGroupID = &value
+	}
 	if value, ok := _c.mutation.InputTokens(); ok {
 		_spec.SetField(usagelog.FieldInputTokens, field.TypeInt, value)
 		_node.InputTokens = value
@@ -1966,6 +1984,30 @@ func (u *UsageLogUpsert) UpdateGroupID() *UsageLogUpsert {
 // ClearGroupID clears the value of the "group_id" field.
 func (u *UsageLogUpsert) ClearGroupID() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldGroupID)
+	return u
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (u *UsageLogUpsert) SetBillingGroupID(v int64) *UsageLogUpsert {
+	u.Set(usagelog.FieldBillingGroupID, v)
+	return u
+}
+
+// UpdateBillingGroupID sets the "billing_group_id" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateBillingGroupID() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldBillingGroupID)
+	return u
+}
+
+// AddBillingGroupID adds v to the "billing_group_id" field.
+func (u *UsageLogUpsert) AddBillingGroupID(v int64) *UsageLogUpsert {
+	u.Add(usagelog.FieldBillingGroupID, v)
+	return u
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (u *UsageLogUpsert) ClearBillingGroupID() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldBillingGroupID)
 	return u
 }
 
@@ -3166,6 +3208,34 @@ func (u *UsageLogUpsertOne) UpdateGroupID() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearGroupID() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearGroupID()
+	})
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (u *UsageLogUpsertOne) SetBillingGroupID(v int64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetBillingGroupID(v)
+	})
+}
+
+// AddBillingGroupID adds v to the "billing_group_id" field.
+func (u *UsageLogUpsertOne) AddBillingGroupID(v int64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddBillingGroupID(v)
+	})
+}
+
+// UpdateBillingGroupID sets the "billing_group_id" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateBillingGroupID() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateBillingGroupID()
+	})
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (u *UsageLogUpsertOne) ClearBillingGroupID() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearBillingGroupID()
 	})
 }
 
@@ -4651,6 +4721,34 @@ func (u *UsageLogUpsertBulk) UpdateGroupID() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearGroupID() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearGroupID()
+	})
+}
+
+// SetBillingGroupID sets the "billing_group_id" field.
+func (u *UsageLogUpsertBulk) SetBillingGroupID(v int64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetBillingGroupID(v)
+	})
+}
+
+// AddBillingGroupID adds v to the "billing_group_id" field.
+func (u *UsageLogUpsertBulk) AddBillingGroupID(v int64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddBillingGroupID(v)
+	})
+}
+
+// UpdateBillingGroupID sets the "billing_group_id" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateBillingGroupID() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateBillingGroupID()
+	})
+}
+
+// ClearBillingGroupID clears the value of the "billing_group_id" field.
+func (u *UsageLogUpsertBulk) ClearBillingGroupID() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearBillingGroupID()
 	})
 }
 

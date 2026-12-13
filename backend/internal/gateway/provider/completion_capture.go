@@ -219,6 +219,9 @@ func CaptureMessages(ctx context.Context, in *MessagesCapture) *completion.Input
 		QuotaUpdates:       in.APIKeyService != nil,
 		PricingUsageFields: in.PricingUsageFields,
 	}
+	if out.APIKey != nil {
+		out.APIKey.BillingGroup = LandedBillingGroup(in.APIKey, in.Provider)
+	}
 	if out.Result != nil && out.Result.Timings == nil {
 		if observed := timing.PerformanceFromContext(ctx); observed != nil {
 			out.Result.Timings = observed
@@ -262,6 +265,9 @@ func CaptureOpenAI(ctx context.Context, in *OpenAICapture) *completion.Input {
 		PricingAt:                in.PricingAt,
 		PricingUsageFields:       in.PricingUsageFields,
 		RequestedReasoningEffort: requeststate.CanonicalRequestedReasoningEffort(in.RequestBody),
+	}
+	if out.APIKey != nil {
+		out.APIKey.BillingGroup = LandedBillingGroup(in.APIKey, in.Provider)
 	}
 	if out.Result != nil && out.Result.Timings == nil {
 		if observed := timing.PerformanceFromContext(ctx); observed != nil {

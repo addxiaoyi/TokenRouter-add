@@ -198,8 +198,8 @@ func TestGenerateSessionHash_NilSessionContextBackwardCompatible(t *testing.T) {
 
 // TestGenerateSessionHash_ContinuousConversation_HashChangesWithMessages grows
 // an Anthropic conversation through three distinct transcript snapshots. Every
-// hash is nonempty and each pair differs as additional readable message text
-// enters the fallback.
+// hash is nonempty and equal because the fallback anchors on the first user
+// message.
 func TestGenerateSessionHash_ContinuousConversation_HashChangesWithMessages(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
@@ -213,9 +213,9 @@ func TestGenerateSessionHash_ContinuousConversation_HashChangesWithMessages(t *t
 	require.NotEmpty(t, h1)
 	require.NotEmpty(t, h2)
 	require.NotEmpty(t, h3)
-	require.NotEqual(t, h1, h2, "different conversation rounds should produce different hashes")
-	require.NotEqual(t, h2, h3, "each new round should produce a different hash")
-	require.NotEqual(t, h1, h3, "round 1 and round 3 should differ")
+	require.Equal(t, h1, h2, "different conversation rounds should keep the anchored hash")
+	require.Equal(t, h2, h3, "each new round should keep the anchored hash")
+	require.Equal(t, h1, h3, "round 1 and round 3 should match")
 }
 
 // TestGenerateSessionHash_ContinuousConversation_SameRoundSameHash parses the
@@ -303,8 +303,8 @@ func TestGenerateSessionHash_ResponsesInputDoesNotOverrideHigherPrioritySources(
 }
 
 // TestGenerateSessionHash_MessageRollback changes the final user message in a
-// multi-turn Anthropic transcript. The compared hashes differ, confirming that
-// this Messages fallback includes the edited last-turn text.
+// multi-turn Anthropic transcript. The compared hashes match because the
+// fallback anchors on the first user message, not the edited last turn.
 func TestGenerateSessionHash_MessageRollback(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
@@ -313,7 +313,7 @@ func TestGenerateSessionHash_MessageRollback(t *testing.T) {
 
 	hOrig := svc.GenerateSessionHash(original)
 	hRollback := svc.GenerateSessionHash(rollback)
-	require.NotEqual(t, hOrig, hRollback, "rollback with different last message should produce different hash")
+	require.Equal(t, hOrig, hRollback, "rollback with different last message should keep the anchored hash")
 }
 
 // TestGenerateSessionHash_MessageRollbackSameContent reparses the same shorter
@@ -457,9 +457,8 @@ func TestGenerateSessionHash_MultipleUsersSameFirstMessage(t *testing.T) {
 }
 
 // TestGenerateSessionHash_SameUserGrowingConversation extends one user's
-// Messages transcript through successive odd-length prefixes. Each round
-// produces a new nonempty hash, while repeating an unchanged round returns the
-// same value.
+// Messages transcript through successive odd-length prefixes. Each round keeps
+// the same nonempty anchored hash, and repeating a round returns it too.
 func TestGenerateSessionHash_SameUserGrowingConversation(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "browser", APIKeyID: 42}
@@ -474,7 +473,7 @@ func TestGenerateSessionHash_SameUserGrowingConversation(t *testing.T) {
 		h := svc.GenerateSessionHash(parsed)
 		require.NotEmpty(t, h, "round %d hash should not be empty", round)
 		if prevHash != "" {
-			require.NotEqual(t, prevHash, h, "round %d hash should differ from previous round", round)
+			require.Equal(t, prevHash, h, "round %d hash should match previous round", round)
 		}
 		prevHash = h
 		h2 := svc.GenerateSessionHash(parsed)
@@ -483,8 +482,8 @@ func TestGenerateSessionHash_SameUserGrowingConversation(t *testing.T) {
 }
 
 // TestGenerateSessionHash_MultipleUserMessages changes the second of five user
-// messages in one conversation. The hash differs even though the first user
-// message is unchanged, covering full Messages text selection.
+// messages in one conversation. The hash stays equal because the fallback
+// anchors on the first user message.
 func TestGenerateSessionHash_MultipleUserMessages(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
@@ -494,7 +493,7 @@ func TestGenerateSessionHash_MultipleUserMessages(t *testing.T) {
 
 	parsed2 := mustParseSessionHashRequest(t, anthropicSessionBody(nil, []any{msg("user", "first"), msg("user", "CHANGED"), msg("user", "third"), msg("user", "fourth"), msg("user", "fifth")}, ""), ctx)
 	h2 := svc.GenerateSessionHash(parsed2)
-	require.NotEqual(t, h, h2, "changing any message should change the hash")
+	require.Equal(t, h, h2, "changing a later message should keep the anchored hash")
 }
 
 // TestGenerateSessionHash_MessageOrderMatters reverses two readable
@@ -591,8 +590,8 @@ func TestGenerateSessionHash_SessionContextWithEmptyFields(t *testing.T) {
 }
 
 // TestGenerateSessionHash_LongConversation builds twenty user/assistant pairs
-// and adds one more pair. The first hash is nonempty and the extension changes
-// it as new readable text enters the Messages fallback.
+// and adds one more pair. The hash is nonempty and unchanged because the
+// fallback anchors on the first user message.
 func TestGenerateSessionHash_LongConversation(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "test", APIKeyID: 1}
@@ -609,7 +608,7 @@ func TestGenerateSessionHash_LongConversation(t *testing.T) {
 	moreMessages := append(append([]any{}, messages...), msg("user", "one more"), msg("assistant", "ok"))
 	parsed2 := mustParseSessionHashRequest(t, anthropicSessionBody("System prompt", moreMessages, ""), ctx)
 	h2 := svc.GenerateSessionHash(parsed2)
-	require.NotEqual(t, h, h2, "adding more messages to long conversation should change hash")
+	require.Equal(t, h, h2, "adding more messages to long conversation should keep the anchored hash")
 }
 
 // TestGenerateSessionHash_GeminiContentsProducesHash parses a Gemini user-text
@@ -655,8 +654,8 @@ func TestGenerateSessionHash_GeminiSameContentsSameHash(t *testing.T) {
 }
 
 // TestGenerateSessionHash_GeminiMultiTurnHashChanges extends a Gemini request
-// with a model reply and later question. Both hashes are nonempty and differ
-// as the parsed parts add readable message text to the fallback.
+// with a model reply and later question. Both hashes are nonempty and equal
+// because the fallback anchors on the first user message.
 func TestGenerateSessionHash_GeminiMultiTurnHashChanges(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "1.2.3.4", UserAgent: "gemini-cli", APIKeyID: 1}
@@ -667,7 +666,7 @@ func TestGenerateSessionHash_GeminiMultiTurnHashChanges(t *testing.T) {
 	h2 := svc.GenerateSessionHash(round2)
 	require.NotEmpty(t, h1)
 	require.NotEmpty(t, h2)
-	require.NotEqual(t, h1, h2, "Gemini multi-turn should produce different hashes per round")
+	require.Equal(t, h1, h2, "Gemini multi-turn should keep the anchored hash per round")
 }
 
 // TestGenerateSessionHash_GeminiDifferentUsersSameContentDifferentHash uses
@@ -730,9 +729,8 @@ func TestGenerateSessionHash_GeminiNonTextPartsIgnored(t *testing.T) {
 }
 
 // TestGenerateSessionHash_GeminiMultiTurnHashNotSticky compares three growing
-// Gemini transcripts under one source identity. The three hashes differ
-// pairwise, and reparsing the second transcript returns its previous hash for
-// unchanged content.
+// Gemini transcripts under one source identity. The anchored hashes match
+// across rounds, and reparsing the second transcript returns the same hash.
 func TestGenerateSessionHash_GeminiMultiTurnHashNotSticky(t *testing.T) {
 	svc := &hashTestAdapter{}
 	ctx := &SessionContext{ClientIP: "10.0.0.1", UserAgent: "gemini-cli", APIKeyID: 42}
@@ -748,9 +746,9 @@ func TestGenerateSessionHash_GeminiMultiTurnHashNotSticky(t *testing.T) {
 		hashes[i] = svc.GenerateSessionHash(parsed)
 		require.NotEmpty(t, hashes[i], "round %d hash should not be empty", i+1)
 	}
-	require.NotEqual(t, hashes[0], hashes[1], "round 1 vs 2 hash should differ (contents grow)")
-	require.NotEqual(t, hashes[1], hashes[2], "round 2 vs 3 hash should differ (contents grow)")
-	require.NotEqual(t, hashes[0], hashes[2], "round 1 vs 3 hash should differ")
+	require.Equal(t, hashes[0], hashes[1], "round 1 vs 2 hash should match (anchored)")
+	require.Equal(t, hashes[1], hashes[2], "round 2 vs 3 hash should match (anchored)")
+	require.Equal(t, hashes[0], hashes[2], "round 1 vs 3 hash should match (anchored)")
 
 	parsedAgain := mustParseGeminiSessionHashRequest(t, rounds[1], ctx)
 	h2Again := svc.GenerateSessionHash(parsedAgain)
@@ -1010,4 +1008,20 @@ func buildSystemCacheableRequest(parts int) *requeststate.ParsedRequest {
 		panic(err)
 	}
 	return parsed
+}
+
+// TestGenerateSessionHash_StableAcrossTurns appends assistant and user turns
+// after the first user message. The fallback hash stays identical so sticky
+// affinity survives conversation growth.
+func TestGenerateSessionHash_StableAcrossTurns(t *testing.T) {
+	svc := &hashTestAdapter{}
+	first := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{msg("user", "hello")}, ""), nil)
+	grown := mustParseSessionHashRequest(t, anthropicSessionBody("You are a helpful assistant.", []any{
+		msg("user", "hello"),
+		msg("assistant", "hi there"),
+		msg("user", "another question"),
+	}, ""), nil)
+
+	require.NotEmpty(t, svc.GenerateSessionHash(first))
+	require.Equal(t, svc.GenerateSessionHash(first), svc.GenerateSessionHash(grown))
 }

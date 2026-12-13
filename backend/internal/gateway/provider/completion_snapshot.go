@@ -124,6 +124,46 @@ func ProjectCompletionKey(v *apikey.APIKey) *completion.KeySnapshot {
 	return completion.SnapshotKey(out)
 }
 
+// LandedBillingGroup resolves the landed billing group for one executed
+// request. It returns a snapshot only when the key's entry group is
+// routing-only and the serving provider's binding for that entry group names
+// a billing group; every other shape (flag off, missing group evidence, or a
+// binding without a billing group, such as a provider added after the group
+// became routing-only) returns nil so entry-group billing applies and the
+// request never fails on billing resolution.
+func LandedBillingGroup(key *apikey.APIKey, prov *provider.Record) *completion.GroupSnapshot {
+	if key == nil || key.Group == nil || prov == nil {
+		return nil
+	}
+	entryGroupID := key.Group.ID
+	if key.GroupID != nil && *key.GroupID > 0 {
+		entryGroupID = *key.GroupID
+	}
+	return LandedBillingGroupSnapshot(entryGroupID, key.Group.RoutingOnly, prov.ProviderGroups)
+}
+
+// LandedBillingGroupSnapshot applies the landed-billing rule to explicit
+// entry-group evidence and provider memberships. The snapshot carries the
+// billing group ID and the membership's hydrated rate multiplier; billing
+// settings (peak, search, audio) load fresh at record time.
+func LandedBillingGroupSnapshot(entryGroupID int64, routingOnly bool, memberships []provider.GroupMembership) *completion.GroupSnapshot {
+	if !routingOnly || entryGroupID <= 0 {
+		return nil
+	}
+	for _, membership := range memberships {
+		if membership.GroupID != entryGroupID || membership.BillingGroupID == nil || *membership.BillingGroupID <= 0 {
+			continue
+		}
+		return &completion.GroupSnapshot{
+			ID:                 *membership.BillingGroupID,
+			RateMultiplier:     membership.BillingGroupRateMultiplier,
+			Location:           time.Local,
+			SupportsOpenAIFast: true,
+		}
+	}
+	return nil
+}
+
 // ProjectCompletionPayer captures payer ID and balance with a user
 // notification summary. Nil input returns nil; the summary retains some user
 // references until completion.Snapshot narrows and copies the notification

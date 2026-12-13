@@ -172,7 +172,8 @@ func buildSchedulerMetadataProvider(provider providercore.Record) providercore.R
 }
 
 // filterSchedulerProviderGroups copies positive-ID memberships as scalar
-// provider/group identities and creation times. Empty or wholly invalid input
+// provider/group identities, creation times, and landed billing group
+// references. Empty or wholly invalid input
 // returns nil; hydrated provider and group records are omitted from the new
 // entries.
 func filterSchedulerProviderGroups(providerGroups []providercore.GroupMembership) []providercore.GroupMembership {
@@ -185,11 +186,17 @@ func filterSchedulerProviderGroups(providerGroups []providercore.GroupMembership
 		if ag.GroupID <= 0 {
 			continue
 		}
-		filtered = append(filtered, providercore.GroupMembership{
-			ProviderID: ag.ProviderID,
-			GroupID:    ag.GroupID,
-			CreatedAt:  ag.CreatedAt,
-		})
+		membership := providercore.GroupMembership{
+			ProviderID:                 ag.ProviderID,
+			GroupID:                    ag.GroupID,
+			CreatedAt:                  ag.CreatedAt,
+			BillingGroupRateMultiplier: ag.BillingGroupRateMultiplier,
+		}
+		if ag.BillingGroupID != nil {
+			billingGroupID := *ag.BillingGroupID
+			membership.BillingGroupID = &billingGroupID
+		}
+		filtered = append(filtered, membership)
 	}
 	if len(filtered) == 0 {
 		return nil

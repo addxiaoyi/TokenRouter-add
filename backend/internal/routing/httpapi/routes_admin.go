@@ -57,5 +57,7 @@ func RegisterGroupRoutes(admin *gin.RouterGroup, endpoint *GroupHandler) {
 		adminapi.Register(groups, ManagementOperations["groups.rpm_overrides.update"], endpoint.BatchSetGroupRPMOverrides)
 		adminapi.Register(groups, ManagementOperations["groups.rpm_overrides.delete"], endpoint.ClearGroupRPMOverrides)
 		adminapi.Register(groups, ManagementOperations["groups.api_keys.list"], endpoint.GetGroupAPIKeys)
+		adminapi.Register(groups, ManagementOperations["groups.provider_bindings.list"], endpoint.ListProviderBindings)
+		adminapi.Register(groups, ManagementOperations["groups.provider_bindings.update"], endpoint.UpdateProviderBindings)
 	}
 }

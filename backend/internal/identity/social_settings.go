@@ -7,7 +7,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 )
 
-// social_settings.go prepares runtime Telegram and Discord settings and their
+// social_settings.go prepares runtime Telegram, Discord, and Gitee settings and their
 // administrator views. Credentials remain available only in internal snapshots
 // and submitted updates; response views replace each secret with a presence flag.
 // Blank submitted secrets retain stored credentials, while an empty callback
@@ -33,6 +33,12 @@ type SocialOAuthSettings struct {
 	// saved credential, and response serialization uses SocialOAuthView instead.
 	DiscordOAuthClientSecret string `json:"discord_oauth_client_secret"`
 	DiscordOAuthRedirectURL  string `json:"discord_oauth_redirect_url"` // optional registered backend callback
+	GiteeOAuthEnabled        bool   `json:"gitee_oauth_enabled"`        // Gitee login switch
+	GiteeOAuthClientID       string `json:"gitee_oauth_client_id"`      // Gitee authorization client ID
+	// GiteeOAuthClientSecret stays server-side; blank update text retains the
+	// saved credential, and response serialization uses SocialOAuthView instead.
+	GiteeOAuthClientSecret string `json:"gitee_oauth_client_secret"`
+	GiteeOAuthRedirectURL  string `json:"gitee_oauth_redirect_url"` // optional registered backend callback
 }
 
 // SocialOAuthView exposes editable provider configuration without returning client secrets.
@@ -45,6 +51,10 @@ type SocialOAuthView struct {
 	DiscordOAuthClientID                string `json:"discord_oauth_client_id"`                 // Discord authorization client ID
 	DiscordOAuthClientSecretConfigured  bool   `json:"discord_oauth_client_secret_configured"`  // saved credential presence
 	DiscordOAuthRedirectURL             string `json:"discord_oauth_redirect_url"`              // optional registered backend callback
+	GiteeOAuthEnabled                   bool   `json:"gitee_oauth_enabled"`                     // Gitee login switch
+	GiteeOAuthClientID                  string `json:"gitee_oauth_client_id"`                   // Gitee authorization client ID
+	GiteeOAuthClientSecretConfigured    bool   `json:"gitee_oauth_client_secret_configured"`    // saved credential presence
+	GiteeOAuthRedirectURL               string `json:"gitee_oauth_redirect_url"`                // optional registered backend callback
 }
 
 // SocialOAuthSettingsFromValues reads stored social credentials without startup fallbacks.
@@ -60,6 +70,10 @@ func SocialOAuthSettingsFromValues(values map[string]string) SocialOAuthSettings
 		DiscordOAuthClientID:      strings.TrimSpace(values["discord_oauth_client_id"]),
 		DiscordOAuthClientSecret:  strings.TrimSpace(values["discord_oauth_client_secret"]),
 		DiscordOAuthRedirectURL:   strings.TrimSpace(values["discord_oauth_redirect_url"]),
+		GiteeOAuthEnabled:         values["gitee_oauth_enabled"] == "true",
+		GiteeOAuthClientID:        strings.TrimSpace(values["gitee_oauth_client_id"]),
+		GiteeOAuthClientSecret:    strings.TrimSpace(values["gitee_oauth_client_secret"]),
+		GiteeOAuthRedirectURL:     strings.TrimSpace(values["gitee_oauth_redirect_url"]),
 	}
 }
 
@@ -74,6 +88,10 @@ func (s SocialOAuthSettings) PublicView() SocialOAuthView {
 		DiscordOAuthClientID:                s.DiscordOAuthClientID,
 		DiscordOAuthClientSecretConfigured:  s.DiscordOAuthClientSecret != "",
 		DiscordOAuthRedirectURL:             s.DiscordOAuthRedirectURL,
+		GiteeOAuthEnabled:                   s.GiteeOAuthEnabled,
+		GiteeOAuthClientID:                  s.GiteeOAuthClientID,
+		GiteeOAuthClientSecretConfigured:    s.GiteeOAuthClientSecret != "",
+		GiteeOAuthRedirectURL:               s.GiteeOAuthRedirectURL,
 	}
 }
 
@@ -87,11 +105,17 @@ func (s SocialOAuthSettings) appendUpdates(updates map[string]string) {
 	updates["discord_oauth_enabled"] = strconv.FormatBool(s.DiscordOAuthEnabled)
 	updates["discord_oauth_client_id"] = strings.TrimSpace(s.DiscordOAuthClientID)
 	updates["discord_oauth_redirect_url"] = strings.TrimSpace(s.DiscordOAuthRedirectURL)
+	updates["gitee_oauth_enabled"] = strconv.FormatBool(s.GiteeOAuthEnabled)
+	updates["gitee_oauth_client_id"] = strings.TrimSpace(s.GiteeOAuthClientID)
+	updates["gitee_oauth_redirect_url"] = strings.TrimSpace(s.GiteeOAuthRedirectURL)
 	if secret := strings.TrimSpace(s.TelegramOAuthClientSecret); secret != "" {
 		updates["telegram_oauth_client_secret"] = secret
 	}
 	if secret := strings.TrimSpace(s.DiscordOAuthClientSecret); secret != "" {
 		updates["discord_oauth_client_secret"] = secret
+	}
+	if secret := strings.TrimSpace(s.GiteeOAuthClientSecret); secret != "" {
+		updates["gitee_oauth_client_secret"] = secret
 	}
 }
 
@@ -104,7 +128,7 @@ func (s SocialOAuthSettings) appendUpdates(updates map[string]string) {
 // a live client ID while leaving it enabled. Secret preservation has already
 // removed blank secrets from updates; those entries consequently use storage.
 func validateSocialOAuthUpdates(updates, current map[string]string) error {
-	for _, provider := range []string{SocialTelegram, SocialDiscord} {
+	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee} {
 		prefix := provider + "_oauth_"
 		effective := make(map[string]string, 4)
 		touched := false

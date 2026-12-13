@@ -563,6 +563,20 @@ func (_c *GroupCreate) SetNillableSessionIsolationEnabled(v *bool) *GroupCreate 
 	return _c
 }
 
+// SetRoutingOnly sets the "routing_only" field.
+func (_c *GroupCreate) SetRoutingOnly(v bool) *GroupCreate {
+	_c.mutation.SetRoutingOnly(v)
+	return _c
+}
+
+// SetNillableRoutingOnly sets the "routing_only" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableRoutingOnly(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetRoutingOnly(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *GroupCreate) AddAPIKeyIDs(ids ...int64) *GroupCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -824,6 +838,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultSessionIsolationEnabled
 		_c.mutation.SetSessionIsolationEnabled(v)
 	}
+	if _, ok := _c.mutation.RoutingOnly(); !ok {
+		v := group.DefaultRoutingOnly
+		_c.mutation.SetRoutingOnly(v)
+	}
 	return nil
 }
 
@@ -967,6 +985,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.SessionIsolationEnabled(); !ok {
 		return &ValidationError{Name: "session_isolation_enabled", err: errors.New(`ent: missing required field "Group.session_isolation_enabled"`)}
+	}
+	if _, ok := _c.mutation.RoutingOnly(); !ok {
+		return &ValidationError{Name: "routing_only", err: errors.New(`ent: missing required field "Group.routing_only"`)}
 	}
 	return nil
 }
@@ -1162,6 +1183,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SessionIsolationEnabled(); ok {
 		_spec.SetField(group.FieldSessionIsolationEnabled, field.TypeBool, value)
 		_node.SessionIsolationEnabled = value
+	}
+	if value, ok := _c.mutation.RoutingOnly(); ok {
+		_spec.SetField(group.FieldRoutingOnly, field.TypeBool, value)
+		_node.RoutingOnly = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -1887,6 +1912,18 @@ func (u *GroupUpsert) UpdateSessionIsolationEnabled() *GroupUpsert {
 	return u
 }
 
+// SetRoutingOnly sets the "routing_only" field.
+func (u *GroupUpsert) SetRoutingOnly(v bool) *GroupUpsert {
+	u.Set(group.FieldRoutingOnly, v)
+	return u
+}
+
+// UpdateRoutingOnly sets the "routing_only" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateRoutingOnly() *GroupUpsert {
+	u.SetExcluded(group.FieldRoutingOnly)
+	return u
+}
+
 // UpdateNewValues updates the mutable fields using the new values that were set on create.
 // Using this option is equivalent to using:
 //
@@ -2590,6 +2627,20 @@ func (u *GroupUpsertOne) SetSessionIsolationEnabled(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateSessionIsolationEnabled() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateSessionIsolationEnabled()
+	})
+}
+
+// SetRoutingOnly sets the "routing_only" field.
+func (u *GroupUpsertOne) SetRoutingOnly(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetRoutingOnly(v)
+	})
+}
+
+// UpdateRoutingOnly sets the "routing_only" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateRoutingOnly() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateRoutingOnly()
 	})
 }
 
@@ -3462,6 +3513,20 @@ func (u *GroupUpsertBulk) SetSessionIsolationEnabled(v bool) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateSessionIsolationEnabled() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateSessionIsolationEnabled()
+	})
+}
+
+// SetRoutingOnly sets the "routing_only" field.
+func (u *GroupUpsertBulk) SetRoutingOnly(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetRoutingOnly(v)
+	})
+}
+
+// UpdateRoutingOnly sets the "routing_only" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateRoutingOnly() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateRoutingOnly()
 	})
 }
 

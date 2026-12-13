@@ -215,6 +215,11 @@ func SessionIsolationEnabled(v bool) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldSessionIsolationEnabled, v))
 }
 
+// RoutingOnly applies equality check predicate on the "routing_only" field. It's identical to RoutingOnlyEQ.
+func RoutingOnly(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldRoutingOnly, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCreatedAt, v))
@@ -1498,6 +1503,16 @@ func SessionIsolationEnabledEQ(v bool) predicate.Group {
 // SessionIsolationEnabledNEQ applies the NEQ predicate on the "session_isolation_enabled" field.
 func SessionIsolationEnabledNEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldNEQ(FieldSessionIsolationEnabled, v))
+}
+
+// RoutingOnlyEQ applies the EQ predicate on the "routing_only" field.
+func RoutingOnlyEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldRoutingOnly, v))
+}
+
+// RoutingOnlyNEQ applies the NEQ predicate on the "routing_only" field.
+func RoutingOnlyNEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldRoutingOnly, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

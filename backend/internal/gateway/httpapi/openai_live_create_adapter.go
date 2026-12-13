@@ -71,6 +71,11 @@ func (p *liveCreatePorts) Select(ctx context.Context, groupID *int64, model stri
 	}
 	result := &gatewaylive.Candidate{Acquired: selection.Acquired, ReleaseFunc: selection.ReleaseFunc}
 	if selection.Provider != nil {
+		if groupID != nil {
+			if landed := gatewayprovider.LandedBillingGroupSnapshot(*groupID, true, selection.Provider.Record.ProviderGroups); landed != nil {
+				result.BillingGroupID = &landed.ID
+			}
+		}
 		result.ID = selection.Provider.Record.ID
 		result.Concurrency = selection.Provider.Record.Concurrency
 		result.Target = &liveCreateTarget{service: p.service, provider: selection.Provider, groupID: groupID}

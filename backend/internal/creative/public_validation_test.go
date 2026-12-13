@@ -59,3 +59,13 @@ func TestCreativeTargetValidationDoesNotEnumerate(t *testing.T) {
 	require.Zero(t, fixture.inventoryReads)
 	require.Equal(t, 1, fixture.providerReads)
 }
+
+// TestCreativeRejectsRoutingOnlyGroup validates run creation against a
+// routing-only group. Creative funds reserve before provider selection, so
+// validation rejects with the dedicated routing-only error.
+func TestCreativeRejectsRoutingOnlyGroup(t *testing.T) {
+	fixture := &targetQueryFixture{routingOnly: true}
+	service := newTargetQueryPublic(fixture)
+	_, err := service.ValidateCreateParams(context.Background(), 1, &CreateCreativeRunParamsPublic{GroupID: 1, Model: "gpt-image-2", Operation: CreativeOperationGenerate, Prompt: "test"})
+	require.ErrorIs(t, err, ErrCreativeRoutingOnlyGroup)
+}

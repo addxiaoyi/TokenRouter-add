@@ -261,6 +261,7 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *routi
 		SetIsExclusive(groupIn.IsExclusive).
 		SetStatus(groupIn.Status).
 		SetSessionIsolationEnabled(groupIn.SessionIsolationEnabled).
+		SetRoutingOnly(groupIn.RoutingOnly).
 		SetAllowImageGeneration(groupIn.AllowImageGeneration).
 		SetAllowBatchImageGeneration(groupIn.AllowBatchImageGeneration).
 		SetRoutingPolicy(routingPolicy).
@@ -463,6 +464,7 @@ func (r *GroupStore) Update(ctx context.Context, groupIn *routing.Group) error {
 		SetIsExclusive(groupIn.IsExclusive).
 		SetStatus(groupIn.Status).
 		SetSessionIsolationEnabled(groupIn.SessionIsolationEnabled).
+		SetRoutingOnly(groupIn.RoutingOnly).
 		SetAllowImageGeneration(groupIn.AllowImageGeneration).
 		SetAllowBatchImageGeneration(groupIn.AllowBatchImageGeneration).
 		SetRoutingPolicy(routingPolicy).
@@ -1175,6 +1177,90 @@ func (r *GroupStore) BindProvidersToGroup(ctx context.Context, groupID int64, pr
 	}
 
 	return nil
+}
+
+// ListProviderBindings returns the group's memberships joined with provider
+// display fields, ordered by provider ID. Soft-deleted providers are omitted
+// because they cannot serve requests; a group without visible memberships
+// yields an empty slice.
+func (r *GroupStore) ListProviderBindings(ctx context.Context, groupID int64) ([]routing.GroupProviderBinding, error) {
+	sqlq := r.sqlExecutorFromContext(ctx)
+	rows, err := sqlq.QueryContext(
+		ctx,
+		`SELECT ag.provider_id, a.name, a.platform, a.status, ag.billing_group_id
+		 FROM provider_groups ag
+		 JOIN providers a ON a.id = ag.provider_id
+		 WHERE ag.group_id = $1 AND a.deleted_at IS NULL
+		 ORDER BY ag.provider_id`,
+		groupID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	bindings := make([]routing.GroupProviderBinding, 0)
+	for rows.Next() {
+		var binding routing.GroupProviderBinding
+		var billingGroupID sql.NullInt64
+		if err := rows.Scan(&binding.ProviderID, &binding.ProviderName, &binding.Platform, &binding.Status, &billingGroupID); err != nil {
+			return nil, err
+		}
+		if billingGroupID.Valid {
+			binding.BillingGroupID = &billingGroupID.Int64
+		}
+		bindings = append(bindings, binding)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return bindings, nil
+}
+
+// UpdateProviderBindingBillingGroups writes each update's landed billing
+// group onto the matching membership row of the group. Rows are matched by
+// (provider_id, group_id), so an update naming an unbound provider changes
+// nothing; administration rejects such selections before calling. Empty
+// input skips mutation and notification, and scheduler-event errors are
+// logged after the writes succeed.
+func (r *GroupStore) UpdateProviderBindingBillingGroups(ctx context.Context, groupID int64, updates []routing.GroupProviderBindingUpdate) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	sqlq := r.sqlExecutorFromContext(ctx)
+	for _, update := range updates {
+		var billingGroupID any
+		if update.BillingGroupID != nil {
+			billingGroupID = *update.BillingGroupID
+		}
+		if _, err := sqlq.ExecContext(
+			ctx,
+			"UPDATE provider_groups SET billing_group_id = $1 WHERE provider_id = $2 AND group_id = $3",
+			billingGroupID,
+			update.ProviderID,
+			groupID,
+		); err != nil {
+			return err
+		}
+	}
+	// Notify after the writes so scheduler snapshots reload the bindings with
+	// their billing groups. A supplied transaction still belongs to its
+	// enclosing owner, which decides whether the changes commit.
+	if err := r.options.Enqueue(ctx, sqlq, &groupID); err != nil {
+		logger.LegacyPrintf("repository.group", "[SchedulerOutbox] enqueue update provider binding billing groups failed: group=%d err=%v", groupID, err)
+	}
+	return nil
+}
+
+// CountProviderBindingsByBillingGroup counts memberships outside
+// excludeGroupID that name billingGroupID as their landed billing group.
+func (r *GroupStore) CountProviderBindingsByBillingGroup(ctx context.Context, billingGroupID, excludeGroupID int64) (int64, error) {
+	sqlq := r.sqlExecutorFromContext(ctx)
+	var count int64
+	err := postgresinfra.ScanSingleRow(ctx, sqlq,
+		"SELECT COUNT(*) FROM provider_groups WHERE billing_group_id = $1 AND group_id <> $2",
+		[]any{billingGroupID, excludeGroupID}, &count)
+	return count, err
 }
 
 // UpdateSortOrders writes the final supplied order for each unique positive

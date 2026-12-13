@@ -100,6 +100,33 @@
           setting="is_exclusive"
           data-tour="group-form-exclusive"
         />
+        <SettingToggleRow
+          :id="`${idPrefix}-routing-only`"
+          v-model="form.routing_only"
+          :label="t('admin.groups.routingOnly.title')"
+          :hint="t('admin.groups.routingOnly.hint')"
+          setting="routing_only"
+        />
+        <p
+          v-if="mode === 'create' && form.routing_only"
+          class="rounded-control bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+        >
+          {{ t('admin.groups.routingOnly.createHint') }}
+        </p>
+        <GroupProviderBindingsFields
+          v-if="mode === 'edit' && (form.routing_only || savedRoutingOnly)"
+          :id-prefix="idPrefix"
+          :bindings="providerBindings"
+          :options="billingGroupOptions"
+          :loading="providerBindingsLoading"
+          :load-error="providerBindingsError"
+          :disabled="!form.routing_only"
+          :show-errors="providerBindingsShowErrors"
+          @update-binding="
+            (providerId, billingGroupId) => emit('providerBinding', providerId, billingGroupId)
+          "
+          @retry="emit('retryProviderBindings')"
+        />
       </SettingsSection>
       <SettingsSection :title="t('admin.groups.settings.marketplace')">
         <SettingToggleRow
@@ -497,12 +524,15 @@ import GroupModelsListFields from './GroupModelsListFields.vue'
 import GroupClientProtocolSelector from './GroupClientProtocolSelector.vue'
 import ReasoningEffortPolicyFields from './ReasoningEffortPolicyFields.vue'
 import GroupRequestCompatibilityFields from './GroupRequestCompatibilityFields.vue'
+import GroupProviderBindingsFields from './GroupProviderBindingsFields.vue'
+import type { ProviderBinding } from '@/api/groups.types'
 import type { ModelsListState } from '@/components/admin/group/groupsModelsList'
 import type {
   GroupProviderSearchState,
   GroupModelRoutingRule,
   GroupRoutingProvider,
   GroupSettingsDraft,
+  GroupSettingsOption,
   GroupSettingsOptions,
 } from './groupSettingsTypes'
 
@@ -517,18 +547,36 @@ import type {
 // let page submission locate business validation failures in the appropriate tab.
 
 // props supplies parent-owned editor values and display controls consumed by the fields below.
-const props = defineProps<{
-  mode: 'create' | 'edit' // selected editor mode
-  // modelValue supplies the parent-owned value edited by these controls. Updates are emitted to
-  // the parent for publication back through this prop.
-  modelValue: GroupSettingsDraft
-  options: GroupSettingsOptions // available form choices
-  routingRules: GroupModelRoutingRule[] // page-owned routing rules
-  modelsList: ModelsListState // editable model-list state
-  modelsListLoading: boolean // candidate loading flag
-  providerSearch: GroupProviderSearchState // page-owned search state
-  getRuleKey: (rule: GroupModelRoutingRule) => string // stable rule-key resolver
-}>()
+// Provider binding props stay optional so creation, which has no bindings yet, renders only
+// the routing-only toggle and its after-creation hint.
+const props = withDefaults(
+  defineProps<{
+    mode: 'create' | 'edit' // selected editor mode
+    // modelValue supplies the parent-owned value edited by these controls. Updates are emitted to
+    // the parent for publication back through this prop.
+    modelValue: GroupSettingsDraft
+    options: GroupSettingsOptions // available form choices
+    routingRules: GroupModelRoutingRule[] // page-owned routing rules
+    modelsList: ModelsListState // editable model-list state
+    modelsListLoading: boolean // candidate loading flag
+    providerSearch: GroupProviderSearchState // page-owned search state
+    getRuleKey: (rule: GroupModelRoutingRule) => string // stable rule-key resolver
+    providerBindings?: ProviderBinding[] | null // landed-billing binding rows
+    providerBindingsLoading?: boolean // binding list loading flag
+    providerBindingsError?: string | null // binding list load failure message
+    providerBindingsShowErrors?: boolean // blocked-save banner visibility
+    billingGroupOptions?: GroupSettingsOption[] // candidate billing groups
+    savedRoutingOnly?: boolean // persisted routing-only state before edits
+  }>(),
+  {
+    providerBindings: null,
+    providerBindingsLoading: false,
+    providerBindingsError: null,
+    providerBindingsShowErrors: false,
+    billingGroupOptions: () => [],
+    savedRoutingOnly: false,
+  },
+)
 // emit forwards typed edits and actions to the parent that owns the displayed draft.
 const emit = defineEmits<{
   patch: [
@@ -571,6 +619,11 @@ const emit = defineEmits<{
     from: number, // source list index
     to: number, // destination list index
   ] // source and destination indexes
+  providerBinding: [
+    providerId: number, // provider whose designation changed
+    billingGroupId: number | null, // newly designated billing group
+  ] // binding designation change
+  retryProviderBindings: [] // reload the binding list
 }>()
 // t resolves the current locale messages used by labels, validation, and action notifications.
 const { t, locale } = useI18n()

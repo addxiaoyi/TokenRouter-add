@@ -56,7 +56,7 @@ idempotency_key, request_hash, manifest_hash,
 retry_count, version, session_id, output_expires_at, input_deleted_at, output_deleted_at, downloaded_at, user_deleted_at,
 last_error_code, last_error_message,
 billing_mode, preferred_subscription_id,
-created_at, updated_at, submitted_at, started_at, finished_at, settled_at`
+created_at, updated_at, submitted_at, started_at, finished_at, settled_at, billing_group_id`
 
 	batchImageJobSelectSQL = `SELECT ` + batchImageJobColumns + ` FROM batch_image_jobs`
 
@@ -1171,7 +1171,7 @@ INSERT INTO batch_image_jobs (
     pricing_snapshot_version,
     currency, hold_id,
     idempotency_key, request_hash, manifest_hash, retry_count, session_id, output_expires_at,
-    billing_mode, preferred_subscription_id
+    billing_mode, preferred_subscription_id, billing_group_id
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
     $15, $16, $17, $18, $19,
@@ -1183,7 +1183,7 @@ INSERT INTO batch_image_jobs (
     $39,
     $40, $41,
     $42, $43, $44, $45, $46, $47,
-    $48, $49
+    $48, $49, $50
 )
 RETURNING `+batchImageJobColumns,
 		params.BatchID, params.UserID, params.BillingUserID, params.TeamID, params.APIKeyID, params.ProviderID, params.GroupID, params.Platform, params.Model, requestedModel, internalModel, params.TaskName, params.ParentBatchID, params.Status,
@@ -1196,7 +1196,7 @@ RETURNING `+batchImageJobColumns,
 		params.PricingSnapshotVersion,
 		params.Currency, params.HoldID,
 		params.IdempotencyKey, params.RequestHash, params.ManifestHash, params.RetryCount, params.SessionID, params.OutputExpiresAt,
-		params.BillingMode, params.PreferredSubscriptionID,
+		params.BillingMode, params.PreferredSubscriptionID, params.BillingGroupID,
 	))
 }
 
@@ -1260,6 +1260,7 @@ func scanBatchImageJob(row rowScanner) (*batchimage.BatchImageJob, error) {
 	var outputExpiresAt, inputDeletedAt, outputDeletedAt, downloadedAt, userDeletedAt sql.NullTime
 	var lastErrorCode, lastErrorMessage sql.NullString
 	var submittedAt, startedAt, finishedAt, settledAt sql.NullTime
+	var billingGroupID sql.NullInt64
 
 	err := row.Scan(
 		&job.ID, &job.BatchID, &job.UserID, &job.BillingUserID, &teamID, &apiKeyID, &providerID, &groupID, &job.Platform, &job.Model, &job.RequestedModel, &job.InternalModel, &job.TaskName, &parentBatchID, &job.Status,
@@ -1276,7 +1277,7 @@ func scanBatchImageJob(row rowScanner) (*batchimage.BatchImageJob, error) {
 		&job.RetryCount, &job.Version, &sessionID, &outputExpiresAt, &inputDeletedAt, &outputDeletedAt, &downloadedAt, &userDeletedAt,
 		&lastErrorCode, &lastErrorMessage,
 		&job.BillingMode, &preferredSubscriptionID,
-		&job.CreatedAt, &job.UpdatedAt, &submittedAt, &startedAt, &finishedAt, &settledAt,
+		&job.CreatedAt, &job.UpdatedAt, &submittedAt, &startedAt, &finishedAt, &settledAt, &billingGroupID,
 	)
 	if err != nil {
 		return nil, err
@@ -1286,6 +1287,7 @@ func scanBatchImageJob(row rowScanner) (*batchimage.BatchImageJob, error) {
 	job.TeamID = batchImageNullInt64Ptr(teamID)
 	job.ProviderID = batchImageNullInt64Ptr(providerID)
 	job.GroupID = batchImageNullInt64Ptr(groupID)
+	job.BillingGroupID = batchImageNullInt64Ptr(billingGroupID)
 	job.PreferredSubscriptionID = batchImageNullInt64Ptr(preferredSubscriptionID)
 	job.ProviderJobName = batchImageNullStringPtr(providerJobName)
 	job.ProviderInputRef = batchImageNullStringPtr(providerInputRef)

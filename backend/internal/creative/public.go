@@ -71,6 +71,10 @@ type GroupView struct {
 	// group is selected.
 	// client restricted group flag
 	ClaudeCodeOnly bool
+	// RoutingOnly marks a group that only selects providers and prices from
+	// landed billing groups; creative runs reserve before provider
+	// selection, so such groups cannot create runs.
+	RoutingOnly bool
 	// IsExclusive supplies the user binding check, while Active and
 	// AllowImageGeneration gate creative admission. Discovery and submission
 	// require these current group flags before a model can create funded work.

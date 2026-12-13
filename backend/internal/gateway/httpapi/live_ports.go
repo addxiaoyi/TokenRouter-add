@@ -79,7 +79,7 @@ func (a LivePorts) APIKey(c *gin.Context) (*LiveAPIKey, bool) {
 	}
 	result := &LiveAPIKey{ID: key.ID, UserID: key.UserID, TeamID: key.TeamID, GroupID: key.GroupID, ModelMapping: apikey.CloneModelMapping(key.ModelMapping)}
 	if key.Group != nil {
-		result.Group = &LiveGroup{AllowLive: key.Group.AllowLive}
+		result.Group = &LiveGroup{AllowLive: key.Group.AllowLive, RoutingOnly: key.Group.RoutingOnly}
 	}
 	return result, true
 }

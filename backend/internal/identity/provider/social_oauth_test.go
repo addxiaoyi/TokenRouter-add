@@ -132,3 +132,32 @@ func TestSocialDiscordProfileRequiresStableIdentity(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+// TestSocialGiteeProfileRequiresStableIdentity checks the numeric subject,
+// unverified public email handling, and avatar scheme independently. A login
+// name or nonpositive ID never becomes a usable authentication subject.
+func TestSocialGiteeProfileRequiresStableIdentity(t *testing.T) {
+	profile, err := socialGiteeProfile([]byte(`{"id":123456789,"login":"sample","name":"Display","email":"user@example.com","avatar_url":"https://foruda.gitee.com/avatar.png"}`))
+	require.NoError(t, err)
+	require.Equal(t, "123456789", profile.Subject)
+	require.Equal(t, "sample", profile.Username)
+	require.Equal(t, "Display", profile.DisplayName)
+	require.Empty(t, profile.Email)
+	require.Equal(t, "https://foruda.gitee.com/avatar.png", profile.AvatarURL)
+	profile, err = socialGiteeProfile([]byte(`{"id":42,"login":"sample","avatar_url":"http://example.com/avatar.png"}`))
+	require.NoError(t, err)
+	require.Equal(t, "sample", profile.DisplayName)
+	require.Empty(t, profile.AvatarURL)
+	for _, body := range []string{`{}`, `{"id":0}`, `{"id":-1}`, `{"id":"123"}`, `invalid`} {
+		_, err := socialGiteeProfile([]byte(body))
+		require.Error(t, err)
+	}
+	cfg, err := (identity.SocialOAuthOptions{Provider: identity.SocialGitee, ClientID: "client", ClientSecret: "secret"}).ProtocolOptions()
+	require.NoError(t, err)
+	require.Equal(t, "https://gitee.com/oauth/authorize", cfg.AuthorizeURL)
+	require.Equal(t, "https://gitee.com/oauth/token", cfg.TokenURL)
+	require.Equal(t, "https://gitee.com/api/v5/user", cfg.UserInfoURL)
+	require.Equal(t, "user_info", cfg.Scopes)
+	require.Equal(t, "client_secret_post", cfg.TokenAuthMethod)
+	require.False(t, cfg.UsePKCE)
+}

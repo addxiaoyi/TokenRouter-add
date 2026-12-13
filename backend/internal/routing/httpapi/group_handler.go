@@ -62,6 +62,9 @@ type CreateGroupRequest struct {
 	// assigned to another group; GroupAdmin stores the selected group isolation
 	// policy.
 	SessionIsolationEnabled bool `json:"session_isolation_enabled"` // cross-group session isolation input
+	// RoutingOnly creates a group that only selects providers; copied
+	// providers then need billing groups before it can serve priced traffic.
+	RoutingOnly bool `json:"routing_only"` // landed-group billing routing-only input
 
 	// AllowImageGeneration and AllowBatchImageGeneration supply legacy
 	// permissions when complete protocols are omitted or legacy protocols are
@@ -181,6 +184,9 @@ type UpdateGroupRequest struct {
 	// supplied true rejects designated sessions whose recorded first owner is
 	// another group, and false permits that cross-group use.
 	SessionIsolationEnabled *bool `json:"session_isolation_enabled"` // cross-group session isolation input
+	// RoutingOnly retains the stored setting when nil. Enabling it is
+	// rejected until every provider binding names a valid billing group.
+	RoutingOnly *bool `json:"routing_only"` // landed-group billing routing-only input
 	// Status accepts active or inactive through JSON binding; an omitted or
 	// empty string leaves the stored activation state unchanged.
 	Status string `json:"status" binding:"omitempty,oneof=active inactive"` // active or inactive state patch
@@ -340,6 +346,13 @@ type GroupAdministration interface {
 	// UpdateGroupSortOrders persists supplied display-order changes for the
 	// listed group IDs.
 	UpdateGroupSortOrders(context.Context, []routing.GroupSortOrderUpdate) error
+	// ListGroupProviderBindings returns the group's provider bindings with
+	// their landed billing groups.
+	ListGroupProviderBindings(context.Context, int64) ([]routing.GroupProviderBinding, error)
+	// UpdateGroupProviderBindings applies landed billing group assignments
+	// to existing bindings and returns the refreshed list. Unbound
+	// providers and invalid billing groups are rejected before any write.
+	UpdateGroupProviderBindings(context.Context, int64, []routing.GroupProviderBindingUpdate) ([]routing.GroupProviderBinding, error)
 }
 
 // GroupHandler binds group administration, linked-resource readers, and HTTP
@@ -517,6 +530,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		RateMultiplier:                  req.RateMultiplier,
 		IsExclusive:                     req.IsExclusive,
 		SessionIsolationEnabled:         req.SessionIsolationEnabled,
+		RoutingOnly:                     req.RoutingOnly,
 		RoutingPolicy:                   req.RoutingPolicy,
 		AllowImageGeneration:            req.AllowImageGeneration,
 		AllowBatchImageGeneration:       req.AllowBatchImageGeneration,
@@ -654,6 +668,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		RateMultiplier:                  req.RateMultiplier,
 		IsExclusive:                     req.IsExclusive,
 		SessionIsolationEnabled:         req.SessionIsolationEnabled,
+		RoutingOnly:                     req.RoutingOnly,
 		Status:                          req.Status,
 		RoutingPolicy:                   req.RoutingPolicy,
 		AllowImageGeneration:            req.AllowImageGeneration,

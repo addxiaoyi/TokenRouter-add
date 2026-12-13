@@ -182,6 +182,13 @@ export const publicRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: false, title: 'Discord Login', titleKey: 'auth.social.callbackTitle' },
   },
   {
+    path: '/auth/gitee/callback',
+    name: 'giteeOAuthCallback',
+    component: () => import('@/views/auth/OidcCallbackView.vue'),
+    props: { provider: 'gitee' },
+    meta: { requiresAuth: false, title: 'Gitee Login', titleKey: 'auth.social.callbackTitle' },
+  },
+  {
     path: '/auth/oidc/callback',
     name: 'OIDCOAuthCallback',
     component: () => import('@/views/auth/OidcCallbackView.vue'),

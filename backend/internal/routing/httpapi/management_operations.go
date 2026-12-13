@@ -181,6 +181,37 @@ var ManagementOperations = map[string]*adminapi.Operation{
 		BrowserPath: "/admin/groups",
 		Input:       adminapi.Arguments("/api/v1/admin/groups/:id/models-list-candidates", []string{"platform"}, nil),
 	}),
+	"groups.provider_bindings.list": adminapi.Define(adminapi.Operation{
+		ID:      "groups.provider_bindings.list",
+		Module:  "groups",
+		Title:   "List Group Provider Bindings",
+		TitleZH: "查询分组提供商绑定",
+		Description: "ListProviderBindings returns the route group's provider bindings with each binding's landed " +
+			"billing group, which prices requests the binding serves for a routing-only entry group. A null " +
+			"billing_group_id keeps entry-group billing. This operation is available through read_operation.",
+		Method:      "GET",
+		Path:        "/api/v1/admin/groups/:id/provider-bindings",
+		ReadOnly:    true,
+		Response:    "json",
+		BrowserPath: "/admin/groups",
+		Input:       adminapi.Arguments("/api/v1/admin/groups/:id/provider-bindings", []string{}, nil),
+	}),
+	"groups.provider_bindings.update": adminapi.Define(adminapi.Operation{
+		Examples: []map[string]any{{"path": map[string]string{"id": "1"}, "body": map[string]any{"bindings": []map[string]any{{"provider_id": 2, "billing_group_id": 3}}}}},
+		ID:       "groups.provider_bindings.update",
+		Module:   "groups",
+		Title:    "Update Group Provider Bindings",
+		TitleZH:  "更新分组提供商绑定计费分组",
+		Description: "UpdateProviderBindings strictly decodes bulk landed billing group assignments for existing " +
+			"bindings of the route's group and returns the refreshed binding list. Providers not bound to the " +
+			"group and billing groups that are missing, the group itself, or routing-only are rejected before " +
+			"any write; a null billing_group_id clears an assignment unless the group is routing-only.",
+		Method:      "PUT",
+		Path:        "/api/v1/admin/groups/:id/provider-bindings",
+		Response:    "json",
+		BrowserPath: "/admin/groups",
+		Input:       adminapi.Arguments("/api/v1/admin/groups/:id/provider-bindings", []string{}, (*UpdateGroupProviderBindingsRequest)(nil)),
+	}),
 	"groups.rate_multipliers.delete": adminapi.Define(adminapi.Operation{
 		ID:      "groups.rate_multipliers.delete",
 		Module:  "groups",

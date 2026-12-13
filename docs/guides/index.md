@@ -16,7 +16,7 @@
 
 ## 登录与身份绑定
 
-- [Telegram 和 Discord 登录配置](social_login.md)
+- [Telegram、Discord 和 Gitee 登录配置](social_login.md)
 
 ## 插件开发与发布
 
