@@ -849,6 +849,11 @@ export default {
     apiKeyPlaceholder: 'sk-ant-api03-...',
     apiKeyHint: 'Your Claude Console API Key',
     upstreamRequestIdHeader: 'Upstream ID',
+    usageCorrection: 'Usage Correction',
+    usageCorrectionFactor: 'Usage Correction Factor',
+    usageCorrectionFactorHint: 'When the upstream scales long-context input tokens, enter the scale (e.g. 1.4); billing divides by it. Empty or 1 disables correction',
+    usageCorrectionThreshold: 'Threshold (input tokens)',
+    usageCorrectionThresholdHint: 'Correction applies above this total input; default 272000',
     upstreamRequestIdHeaderPlaceholder: 'Default: X-Request-ID',
     upstreamRequestIdHeaderHelp: {
       intro:

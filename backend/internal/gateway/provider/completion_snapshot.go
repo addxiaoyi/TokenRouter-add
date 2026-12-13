@@ -66,6 +66,8 @@ func ProjectCompletionProvider(v *provider.Record) *completion.ProviderSnapshot 
 		ID:                             v.ID,
 		CacheTTLOverrideEnabled:        v.IsCacheTTLOverrideEnabled(),
 		CacheTTLOverrideTarget:         v.GetCacheTTLOverrideTarget(),
+		UsageCorrectionFactor:          v.UsageCorrectionFactor(),
+		UsageCorrectionThreshold:       v.UsageCorrectionThreshold(),
 		AnthropicOAuthOrSetupToken:     v.IsAnthropicOAuthOrSetupToken(),
 		Type:                           v.Type,
 		Platform:                       v.Platform,

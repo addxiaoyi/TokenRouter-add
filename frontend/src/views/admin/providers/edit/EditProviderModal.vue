@@ -740,6 +740,39 @@
             />
           </SettingsSection>
 
+          <SettingsSection :title="t('admin.providers.usageCorrection')">
+            <div>
+              <label for="edit-usage-correction-factor" class="input-label">
+                {{ t('admin.providers.usageCorrectionFactor') }}
+              </label>
+              <input
+                id="edit-usage-correction-factor"
+                v-model.number="usageCorrectionFactor"
+                type="number"
+                step="0.01"
+                min="1"
+                class="input"
+                placeholder="1"
+              />
+              <p class="input-hint">{{ t('admin.providers.usageCorrectionFactorHint') }}</p>
+            </div>
+            <div>
+              <label for="edit-usage-correction-threshold" class="input-label">
+                {{ t('admin.providers.usageCorrectionThreshold') }}
+              </label>
+              <input
+                id="edit-usage-correction-threshold"
+                v-model.number="usageCorrectionThreshold"
+                type="number"
+                step="1000"
+                min="0"
+                class="input"
+                placeholder="272000"
+              />
+              <p class="input-hint">{{ t('admin.providers.usageCorrectionThresholdHint') }}</p>
+            </div>
+          </SettingsSection>
+
           <HeaderOverrideFields
             v-if="headerOverrideCapable"
             v-model:enabled="headerOverrideEnabled"
@@ -1196,6 +1229,8 @@ const {
   autoPause5hDisabled,
   autoPause7dDisabled,
   upstreamRequestIdHeader,
+  usageCorrectionFactor,
+  usageCorrectionThreshold,
   allowOverages,
   antigravityProjectId,
   antigravityWhitelistModels,

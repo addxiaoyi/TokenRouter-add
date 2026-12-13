@@ -450,6 +450,8 @@ export function applyProviderExtraPatch(
     autoPause5hDisabled,
     autoPause7dDisabled,
     upstreamRequestIdHeader,
+    usageCorrectionFactor,
+    usageCorrectionThreshold,
     allowOverages,
     tlsFingerprintEnabled,
     tlsFingerprintProfileId,
@@ -809,6 +811,27 @@ export function applyProviderExtraPatch(
       newExtra.upstream_request_id_header = nextUpstreamRequestIdHeader
     } else {
       delete newExtra.upstream_request_id_header
+    }
+    updatePayload.extra = newExtra
+  }
+  // Usage correction applies to every provider type: a factor above 1
+  // divides scaled upstream input tokens above the threshold before billing.
+  {
+    const currentExtra =
+      (updatePayload.extra as Record<string, unknown>) ||
+      (provider.extra as Record<string, unknown>) ||
+      {}
+    const newExtra: Record<string, unknown> = { ...currentExtra }
+    if (usageCorrectionFactor.value != null && usageCorrectionFactor.value > 1) {
+      newExtra.usage_correction_factor = usageCorrectionFactor.value
+      if (usageCorrectionThreshold.value != null && usageCorrectionThreshold.value > 0) {
+        newExtra.usage_correction_threshold = Math.round(usageCorrectionThreshold.value)
+      } else {
+        delete newExtra.usage_correction_threshold
+      }
+    } else {
+      delete newExtra.usage_correction_factor
+      delete newExtra.usage_correction_threshold
     }
     updatePayload.extra = newExtra
   }

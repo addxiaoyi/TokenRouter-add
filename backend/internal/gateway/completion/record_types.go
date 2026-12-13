@@ -141,8 +141,13 @@ type ProviderSnapshot struct {
 	// CacheTTLOverrideEnabled and CacheTTLOverrideTarget describe provider cache
 	// category policy read after Input.CacheOverrideTarget. An enabled provider
 	// policy wins even with a blank target, suppressing global injection lookup.
-	CacheTTLOverrideEnabled    bool    // provider TTL override enabled
-	CacheTTLOverrideTarget     string  // selected cache TTL bucket
+	CacheTTLOverrideEnabled bool   // provider TTL override enabled
+	CacheTTLOverrideTarget  string // selected cache TTL bucket
+	// UsageCorrectionFactor divides scaled upstream input tokens back to
+	// real counts when total input exceeds UsageCorrectionThreshold.
+	// Values at or below 1 disable correction.
+	UsageCorrectionFactor      float64 // input-token divisor, 1 means off
+	UsageCorrectionThreshold   int     // total-input threshold for correction
 	AnthropicOAuthOrSetupToken bool    // Anthropic injection eligibility
 	Platform                   string  // executing provider platform
 	ID                         int64   // executing provider identifier

@@ -207,6 +207,8 @@ export function hydrateProviderFormDraft(
     autoPause5hDisabled,
     autoPause7dDisabled,
     upstreamRequestIdHeader,
+    usageCorrectionFactor,
+    usageCorrectionThreshold,
     allowOverages,
     antigravityProjectId,
     antigravityModelRestrictionMode,
@@ -492,6 +494,14 @@ export function hydrateProviderFormDraft(
   autoPause5hDisabled.value = extra?.auto_pause_5h_disabled === true
   autoPause7dDisabled.value = extra?.auto_pause_7d_disabled === true
   upstreamRequestIdHeader.value = readUpstreamRequestIdHeader(extra)
+  usageCorrectionFactor.value =
+    typeof extra?.usage_correction_factor === 'number' && extra.usage_correction_factor > 1
+      ? extra.usage_correction_factor
+      : null
+  usageCorrectionThreshold.value =
+    typeof extra?.usage_correction_threshold === 'number' && extra.usage_correction_threshold > 0
+      ? extra.usage_correction_threshold
+      : null
   openaiPassthroughEnabled.value = false
   openaiFlattenNamespacesEnabled.value = false
   editPlanType.value = ''

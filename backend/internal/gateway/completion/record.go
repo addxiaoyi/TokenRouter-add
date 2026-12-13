@@ -67,6 +67,7 @@ func (s *Recorder) RecordAnthropic(ctx context.Context, input *Input, opts *Pric
 	provider := input.Provider
 	subscription := input.Subscription
 	s.normalizeResult(result, provider, false, provider, input.RequestID)
+	applyUsageCorrection(&result.Usage, provider, false)
 
 	// Sticky-switch billing reclassifies observed uncached input before pricing; add
 	// it to existing cache reads once and clear input so those tokens are not charged twice.
@@ -330,6 +331,7 @@ func (s *Recorder) RecordOpenAI(ctx context.Context, input *Input) error {
 		}
 	}
 	s.normalizeResult(result, billingProvider, true, provider, input.RequestID)
+	applyUsageCorrection(&result.Usage, provider, true)
 
 	// Cache reads and writes overlap inclusive OpenAI input; subtract both once,
 	// using EffectiveCacheWriteTotal when outer cache_write_tokens was omitted,

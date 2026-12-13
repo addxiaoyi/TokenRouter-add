@@ -150,6 +150,8 @@ export function createProviderFormDraft(mode: ProviderFormMode = 'edit') {
     autoPause5hDisabled: ref(false), // Five hour pause exemption.
     autoPause7dDisabled: ref(false), // Seven day pause exemption.
     upstreamRequestIdHeader: ref(''), // Upstream response identifier header.
+    usageCorrectionFactor: ref<number | null>(null), // Input-token divisor for scaled upstream usage; null or 1 means off.
+    usageCorrectionThreshold: ref<number | null>(null), // Total-input threshold above which correction applies.
     allowOverages: ref(false), // Antigravity AI Credits allowance.
     antigravityProjectId: ref(''), // Antigravity billing project identifier.
     antigravityModelRestrictionMode: ref<'whitelist' | 'mapping'>('whitelist'), // Antigravity restriction editor mode.
@@ -383,6 +385,8 @@ export function resetPlatformScopedDraft(
   draft.headerOverrideEnabled.value = false
   draft.headerOverrideRows.value = []
   draft.upstreamRequestIdHeader.value = ''
+  draft.usageCorrectionFactor.value = null
+  draft.usageCorrectionThreshold.value = null
   draft.grokOAuthCustomBaseUrlEnabled.value = false
   draft.grokOAuthBaseUrl.value = ''
   draft.grokClientToolCacheEnabled.value = true
