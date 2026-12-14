@@ -246,9 +246,9 @@ func (s userMonitoring) visibleGroups(ctx context.Context, userID int64) ([]ops.
 		if group.ProviderCount <= 0 {
 			continue
 		}
-		visible := ops.MonitoringGroup{ID: group.ID, Name: group.Name, Description: group.Description}
+		visible := ops.MonitoringGroup{ID: group.ID, Name: group.Name, Description: group.Description, RoutingOnly: group.RoutingOnly}
 		hideRate, _ := group.RoutingPolicy.FeaturesConfig["hide_marketplace_rate_multiplier"].(bool)
-		if !hideRate {
+		if !hideRate && !group.RoutingOnly {
 			rate := group.RateMultiplier
 			visible.RateMultiplier = &rate
 		}

@@ -30,6 +30,7 @@ const props = defineProps<{
   name: string // Authorized group display name.
   description?: string | null // Optional group purpose description.
   multiplier?: number | null // Displayed group billing multiplier.
+  routingOnly?: boolean // Failover routing group billed by landed group; replaces multiplier.
   referenceMultiplier?: number | null // Effective official-price reference ratio.
   modelCount?: number // Catalog requestable model count.
   stats?: MonitoringGroup | null // Permission-scoped aggregate observation window.
@@ -151,7 +152,13 @@ function bucketTitle(time: number, rate: number | null): string {
   >
     <div class="group-monitor-heading">
       <span class="group-monitor-name" :title="name">{{ name }}</span>
-      <span v-if="multiplier != null" class="shrink-0 text-xs text-gray-500 dark:text-dark-300"
+      <span
+        v-if="routingOnly"
+        class="shrink-0 text-xs text-gray-500 dark:text-dark-300"
+        :title="t('common.routingOnly')"
+        >{{ t('common.routingOnlyShort') }}</span
+      >
+      <span v-else-if="multiplier != null" class="shrink-0 text-xs text-gray-500 dark:text-dark-300"
         >×{{ multiplier }}</span
       >
       <span v-if="!compact" class="group-monitor-status" :data-status="status">

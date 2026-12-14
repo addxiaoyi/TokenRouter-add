@@ -21,6 +21,7 @@ export type KeyGroupSelectOption = {
   displayBrand: string | null // Trimmed brand identifier or null.
   rate: number // Base group rate multiplier.
   userRate: number | null // User-specific rate override or null.
+  routingOnly: boolean // Failover routing group billed by landed group; no own rate.
 }
 
 /**
@@ -45,6 +46,7 @@ export function buildKeyGroupOptions(
     displayBrand: group.display_brand?.trim() || null,
     rate: group.rate_multiplier,
     userRate: userGroupRates[group.id] ?? null,
+    routingOnly: Boolean(group.routing_only),
   }))
 }
 

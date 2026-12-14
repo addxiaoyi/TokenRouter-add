@@ -58,7 +58,8 @@ const facts = computed(() => {
 })
 const cacheRead = computed(() => {
   const pricing = props.quote?.model.pricing
-  if (!pricing || props.entry.price.kind !== 'token') return undefined
+  if (!pricing || props.entry.price.kind !== 'token' || props.quote?.group.routing_only)
+    return undefined
   // Match the index's primary price source before reading cache prices, keeping
   // base quotes separate from context-specific intervals even inside one group.
   const hasBaseRate = [pricing.input_price_per_token, pricing.output_price_per_token].some(
@@ -144,11 +145,13 @@ function copyID(): void {
     <div class="offer-pricing">
       <span class="offer-price-kind">
         <strong>{{
-          t(
-            entry.price.kind !== 'unpriced' && entry.price.varies
-              ? 'marketplace.catalogStartingPrice'
-              : 'marketplace.catalogPrice',
-          )
+          entry.price.kind === 'routing_only'
+            ? t('common.routingOnlyShort')
+            : t(
+                entry.price.kind !== 'unpriced' && entry.price.varies
+                  ? 'marketplace.catalogStartingPrice'
+                  : 'marketplace.catalogPrice',
+              )
         }}</strong>
         <span>· {{ t(`marketplace.referenceBilling.${entry.price.kind}`) }}</span>
       </span>

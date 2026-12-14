@@ -39,7 +39,7 @@
       />
 
       <span
-        v-if="rateMultiplier !== undefined"
+        v-if="routingOnly || rateMultiplier !== undefined"
         :class="[
           'inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold',
           ratePillClass,
@@ -49,6 +49,7 @@
           <span class="mr-1 line-through opacity-50">{{ rateMultiplier }}x</span>
           <span class="font-bold">{{ userRateMultiplier }}x</span>
         </template>
+        <template v-else-if="routingOnly">{{ t('common.routingOnlyShort') }}</template>
         <template v-else> {{ rateMultiplier }}x {{ t('common.multiplier') }} </template>
       </span>
       <span
@@ -92,6 +93,7 @@ interface Props {
   name: string /* group display name */
   displayBrand?: string | null /* configured display brand */
   rateMultiplier?: number /* ordinary billing multiplier */
+  routingOnly?: boolean /* failover routing group billed by landed group; replaces rate pill */
   /**
    * userRateMultiplier replaces the visible ordinary rate when both rates exist and
    * differ; null keeps the ordinary multiplier presentation.
@@ -121,6 +123,7 @@ const props = withDefaults(defineProps<Props>(), {
   showCheckmark: true,
   userRateMultiplier: null,
   peakRateEnabled: false,
+  routingOnly: false,
 })
 
 /**
@@ -135,6 +138,7 @@ const brandName = computed(() => props.displayBrand?.trim() || '')
  */
 const hasCustomRate = computed(() => {
   return (
+    !props.routingOnly &&
     props.userRateMultiplier !== null &&
     props.userRateMultiplier !== undefined &&
     props.rateMultiplier !== undefined &&
@@ -147,7 +151,7 @@ const hasCustomRate = computed(() => {
  * end times.
  */
 const hasPeakRate = computed(() => {
-  return Boolean(props.peakRateEnabled && props.peakStart && props.peakEnd)
+  return Boolean(!props.routingOnly && props.peakRateEnabled && props.peakStart && props.peakEnd)
 })
 
 /**

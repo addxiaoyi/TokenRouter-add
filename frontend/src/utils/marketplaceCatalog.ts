@@ -48,6 +48,8 @@ export type ModelPriceSummary =
   | { kind: 'token'; input: number | null; output: number | null; varies: boolean }
   | { kind: 'image' | 'video' | 'per_request'; amount: number; varies: boolean }
   | { kind: 'unpriced' }
+  // Routing-only groups quote no price of their own; billing follows the landed group.
+  | { kind: 'routing_only' }
 
 // ModelSearchEntry is one searchable model merged across every group that offers it.
 export interface ModelSearchEntry {
@@ -167,6 +169,7 @@ interface ModelAccumulator {
   searchTerms: Set<string> // Attribute terms in insertion order.
   groupCount: number // Appearances counted so far.
   quotes: PricedQuote[] // Priced appearances in group order.
+  routingOnly: boolean // Offered by a routing-only group with no own price.
 }
 
 // buildModelIndex merges marketplace groups into one search entry per model ID. Groups
@@ -180,7 +183,14 @@ export function buildModelIndex(groups: readonly MarketplaceGroup[]): ModelSearc
     for (const model of group.models) {
       let entry = byId.get(model.id)
       if (!entry) {
-        entry = { model, brands: new Set(), searchTerms: new Set(), groupCount: 0, quotes: [] }
+        entry = {
+          model,
+          brands: new Set(),
+          searchTerms: new Set(),
+          groupCount: 0,
+          quotes: [],
+          routingOnly: false,
+        }
         byId.set(model.id, entry)
       }
       entry.brands.add(brand)
@@ -188,6 +198,12 @@ export function buildModelIndex(groups: readonly MarketplaceGroup[]): ModelSearc
         entry.searchTerms.add(term)
       }
       entry.groupCount++
+      if (group.routing_only) {
+        // A routing-only group's catalog amounts are base references, not a
+        // price users pay; never let them become the displayed quote.
+        entry.routingOnly = true
+        continue
+      }
       const quote = quoteFor(model.pricing)
       if (quote) {
         entry.quotes.push(quote)
@@ -200,6 +216,9 @@ export function buildModelIndex(groups: readonly MarketplaceGroup[]): ModelSearc
     brands: [...entry.brands],
     searchTerms: [...entry.searchTerms],
     groupCount: entry.groupCount,
-    price: summarizePrices(entry.quotes),
+    price:
+      entry.quotes.length || !entry.routingOnly
+        ? summarizePrices(entry.quotes)
+        : { kind: 'routing_only' as const },
   }))
 }

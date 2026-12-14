@@ -338,7 +338,12 @@ watch(
                 :data-status="groupState(group.id)"
                 :title="t(`monitoring.${groupState(group.id)}`)"
               ></span
-              ><span v-if="!group.hide_rate_multiplier" class="reference-group-ratio"
+              ><span
+                v-if="group.routing_only"
+                class="reference-group-ratio"
+                :title="t('common.routingOnly')"
+                >{{ t('common.routingOnlyShort') }}</span
+              ><span v-else-if="!group.hide_rate_multiplier" class="reference-group-ratio"
                 >×{{ group.rate_multiplier }}</span
               ></button
             ></div
@@ -576,6 +581,7 @@ watch(
             :name="group.name"
             :description="group.description"
             :multiplier="group.hide_rate_multiplier ? null : group.rate_multiplier"
+            :routing-only="group.routing_only"
             :reference-multiplier="group.hide_max_discount ? null : group.official_price_ratio"
             :model-count="group.model_count"
             :stats="monitoring.byID.value.get(group.id)"
@@ -724,6 +730,7 @@ watch(
               ? null
               : catalog.selectedOffer.value.group.rate_multiplier
           "
+          :routing-only="catalog.selectedOffer.value.group.routing_only"
           :reference-multiplier="
             catalog.selectedOffer.value.group.hide_max_discount
               ? null
@@ -734,11 +741,19 @@ watch(
           :window-start="monitoring.snapshot.value?.start"
           :bucket-minutes="monitoring.snapshot.value?.bucket_minutes"
         />
-        <ModelPriceSummary v-if="selectedQuote" :price="selectedQuote" :token-unit="tokenUnit" />
-        <ModelPricingPanel
-          :key="catalog.selectedOffer.value.group.id"
-          :model="catalog.selectedOffer.value.model"
-        />
+        <p
+          v-if="catalog.selectedOffer.value.group.routing_only"
+          class="text-sm text-gray-600 dark:text-dark-300"
+        >
+          {{ t('common.routingOnly') }}
+        </p>
+        <template v-else>
+          <ModelPriceSummary v-if="selectedQuote" :price="selectedQuote" :token-unit="tokenUnit" />
+          <ModelPricingPanel
+            :key="catalog.selectedOffer.value.group.id"
+            :model="catalog.selectedOffer.value.model"
+          />
+        </template>
       </div>
     </BaseDialog>
   </div>

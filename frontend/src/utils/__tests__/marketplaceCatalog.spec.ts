@@ -157,3 +157,24 @@ it('marks output-only token price variation', () => {
   ])[0]
   expect(entry.price).toMatchObject({ kind: 'token', varies: true })
 })
+
+// Routing-only groups have no price of their own: their base catalog amounts
+// must never become the displayed quote, and a model offered only there
+// reports landed-group billing instead of a price.
+it('excludes routing-only group quotes from price summaries', () => {
+  const only = buildModelIndex([
+    group(1, [tokenModel('auto-only', 0.000001, 0.000002)], { routing_only: true }),
+  ])
+  expect(only[0].price).toEqual({ kind: 'routing_only' })
+
+  const mixed = buildModelIndex([
+    group(1, [tokenModel('mixed', 0.000001, 0.000002)], { routing_only: true }),
+    group(2, [tokenModel('mixed', 0.000004, 0.000008)]),
+  ])
+  expect(mixed[0].price).toMatchObject({
+    kind: 'token',
+    input: 0.000004,
+    output: 0.000008,
+    varies: false,
+  })
+})

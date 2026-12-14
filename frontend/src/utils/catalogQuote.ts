@@ -30,7 +30,7 @@ export interface CatalogQuote {
 // a single original offer cannot vary across the other groups in that catalog.
 function samePrice(left: ModelPriceSummary, right: ModelPriceSummary): boolean {
   if (left.kind !== right.kind) return false
-  if (left.kind === 'unpriced') return true
+  if (left.kind === 'unpriced' || left.kind === 'routing_only') return true
   if (left.kind === 'token' && right.kind === 'token')
     return left.input === right.input && left.output === right.output
   return 'amount' in left && 'amount' in right && left.amount === right.amount

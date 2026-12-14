@@ -63,6 +63,7 @@ type MonitoringGroup struct {
 	Name           string   `json:"name"`            // visible group display name
 	Description    string   `json:"description"`     // publicly displayed group description
 	RateMultiplier *float64 `json:"rate_multiplier"` // nil when the group hides its price multiplier
+	RoutingOnly    bool     `json:"routing_only"`    // failover routing group billed by landed group, no own multiplier
 	Success        int64    `json:"success"`         // successful requests in selected window
 	Errors         int64    `json:"errors"`          // failed requests in selected window
 	SuccessRate    *float64 `json:"success_rate"`    // percentage; nil means no observations

@@ -311,6 +311,7 @@
                   :name="row.group.display_name || row.group.name"
                   :display-brand="row.group.display_brand"
                   :rate-multiplier="row.group.rate_multiplier"
+                  :routing-only="row.group.routing_only"
                   :user-rate-multiplier="userGroupRates[row.group.id]"
                 />
                 <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{
@@ -801,6 +802,7 @@
                 :name="(option as unknown as GroupOption).label"
                 :display-brand="(option as unknown as GroupOption).displayBrand"
                 :rate-multiplier="(option as unknown as GroupOption).rate"
+                :routing-only="(option as unknown as GroupOption).routingOnly"
                 :user-rate-multiplier="(option as unknown as GroupOption).userRate"
               />
               <span v-else class="text-gray-400">{{ t('keys.selectGroup') }}</span>
@@ -812,6 +814,7 @@
                   (option as unknown as GroupOption).userRate ??
                   (option as unknown as GroupOption).rate
                 "
+                :routing-only="(option as unknown as GroupOption).routingOnly"
                 :stats="groupMonitoring.byID.value.get(Number(option.value))"
                 :window-end="groupMonitoring.snapshot.value?.end"
                 :window-start="groupMonitoring.snapshot.value?.start"
@@ -1689,6 +1692,7 @@ interface GroupOption {
   displayBrand: string | null // Optional badge brand identifier.
   rate: number // Default group billing multiplier.
   userRate: number | null // Account-specific multiplier when present.
+  routingOnly: boolean // Failover routing group billed by landed group; no own rate.
 }
 
 // Route scope, account presentation, clipboard support, and onboarding state connect key-
