@@ -16,7 +16,10 @@
         searchable
         :placeholder="t('keys.useKeyModal.selectModel')"
       />
-      <p v-if="!ccModelOptions.length" class="input-hint">{{ t('keys.useKeyModal.noModels') }}</p>
+      <p v-if="loading" class="input-hint">{{ t('common.loading') }}</p>
+      <p v-else-if="!ccModelOptions.length" class="input-hint">
+        {{ t('keys.useKeyModal.noModels') }}
+      </p>
       <button type="button" class="btn btn-primary" :disabled="!ccModel" @click="handleConfirm">
         {{ t('common.confirm') }}
       </button>
@@ -62,7 +65,8 @@ import { resolveKeyGroupWithModels } from './keysPresentation'
 
 const props = defineProps<{
   keyRow: ApiKey | null // Target API key selected for CC-Switch import or null when closed.
-  groups: Group[] // Loaded routing groups supplying allowed protocols and models.
+  groups: Group[] // Routing groups with model expansion for the model picker.
+  loading?: boolean // Reports whether the model catalog request is in flight.
   publicSettings: PublicSettings | null // Public site settings supplying base URL and site name.
 }>()
 

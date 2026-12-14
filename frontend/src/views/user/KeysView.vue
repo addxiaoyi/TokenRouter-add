@@ -1555,7 +1555,8 @@
 
     <KeyCcSwitchImportModal
       :key-row="pendingCcsRow"
-      :groups="groups"
+      :groups="ccGroups"
+      :loading="ccGroupsLoading"
       :public-settings="publicSettings"
       @close="closeCcsClientSelect"
     />
@@ -1851,6 +1852,11 @@ const showUseKeyModal = ref(false)
 const showTfCliImportDialog = ref(false)
 const showColumnDropdown = ref(false)
 const pendingCcsRow = ref<ApiKey | null>(null)
+// ccGroups carries model expansion for the CC-Switch import modal only; the key
+// list loads groups without models, so the modal fetches its own catalog on open.
+const ccGroups = ref<Group[]>([])
+const ccGroupsLoading = ref(false)
+let ccGroupsRequestID = 0
 const tfImportKey = ref<ApiKey | null>(null)
 const selectedKey = ref<ApiKey | null>(null)
 // Action-menu and group-selector state retains the row target and viewport position, while
@@ -3227,14 +3233,36 @@ const selectedCompositeGroups = computed(() =>
   })),
 )
 
-// importToCcswitch selects the target key row to open KeyCcSwitchImportModal.
-const importToCcswitch = (row: ApiKey) => {
+// importToCcswitch opens KeyCcSwitchImportModal for the target key row and loads
+// groups with model expansion for its model picker. The key list deliberately
+// loads groups without models, so reusing that catalog would leave the picker
+// empty; a request sequence discards results after the modal closes or reopens.
+const importToCcswitch = async (row: ApiKey) => {
   pendingCcsRow.value = row
+  ccGroups.value = []
+  ccGroupsLoading.value = true
+  const requestID = ++ccGroupsRequestID
+  try {
+    const available = await userGroupsAPI.getAvailable(scope.value, undefined, true)
+    if (requestID !== ccGroupsRequestID) return
+    ccGroups.value = available
+  } catch (error) {
+    // Keep the modal open with an empty picker so the failure stays visible as
+    // no models instead of silently importing with a stale catalog.
+    console.error('Failed to load CC-Switch import groups:', error)
+  } finally {
+    if (requestID === ccGroupsRequestID) {
+      ccGroupsLoading.value = false
+    }
+  }
 }
 
-// closeCcsClientSelect closes KeyCcSwitchImportModal and releases its pending key record.
+// closeCcsClientSelect closes KeyCcSwitchImportModal, releases its pending key
+// record, and invalidates any in-flight model catalog request.
 const closeCcsClientSelect = () => {
   pendingCcsRow.value = null
+  ccGroupsRequestID++
+  ccGroupsLoading.value = false
 }
 
 // formatResetTime delegates reset countdown formatting to keysPresentation.

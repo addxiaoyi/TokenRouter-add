@@ -619,6 +619,24 @@ describe('user KeysView column settings', () => {
     )
   })
 
+  // The key list loads groups without model expansion for speed, so opening the
+  // CC-Switch import modal must fetch its own catalog with models; otherwise the
+  // model picker is empty even though the key's group has usable models.
+  it('loads groups with models when opening cc-switch import', async () => {
+    const wrapper = await mountView()
+    getAvailableGroups.mockClear()
+    getAvailableGroups.mockResolvedValue([
+      { id: 42, name: 'Claude', allowed_protocols: ['anthropic_messages'], models: ['claude-x'] },
+    ])
+
+    await getButtonByText(wrapper, 'More').trigger('click')
+    await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+    await flushPromises()
+
+    expect(getAvailableGroups).toHaveBeenCalledWith('personal', undefined, true)
+    wrapper.unmount()
+  })
+
   // The user requests rotation and then cancels its confirmation. The test protects the
   // confirmation requirement and checks that no secret-rotation request is issued.
   it('轮换先确认，取消时不发送请求', async () => {
