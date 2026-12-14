@@ -10,8 +10,9 @@ import (
 // overrides and shared request counters.
 // User RPM admission first resolves the group allowance, including an
 // authentication-snapshot override, then checks the user-wide count. A
-// nonpositive supplied override disables group counting but leaves a positive
-// user allowance active, whereas a missing override permits repository lookup
+// zero supplied override disables group counting but leaves a positive
+// user allowance active, and a negative override blocks the group outright
+// as the daily-limit marker, whereas a missing override permits repository lookup
 // and group defaults.
 //
 // Both checks increment before comparing with the allowance, and rejected
@@ -27,6 +28,11 @@ import (
 var (
 	ErrGroupRPMExceeded = apperror.TooManyRequests("GROUP_RPM_EXCEEDED", "group requests-per-minute limit exceeded")
 	ErrUserRPMExceeded  = apperror.TooManyRequests("USER_RPM_EXCEEDED", "user requests-per-minute limit exceeded")
+	// ErrGroupDailyLimitExceeded rejects a user whose daily allowance for
+	// the group is exhausted. Operations tooling marks that state with a
+	// negative RPM override, which admission treats as a hard block until
+	// the override is restored to the user's normal allowance.
+	ErrGroupDailyLimitExceeded = apperror.TooManyRequests("GROUP_DAILY_LIMIT_EXCEEDED", "daily request limit for this group exceeded, please retry tomorrow")
 )
 
 // RPMUser holds authenticated user limits and the optional captured group
@@ -38,7 +44,8 @@ type RPMUser struct {
 	// recorded even when it rejects the request.
 	RPMLimit int // requests per minute
 	// UserGroupRPMOverride takes precedence over repository lookup when
-	// present. A nonpositive pointed value disables group counting; nil
+	// present. A zero pointed value disables group counting and a negative
+	// value blocks the group as the daily-limit marker; nil
 	// leaves lookup and the group default available.
 	UserGroupRPMOverride *int // captured group allowance override
 }
@@ -47,7 +54,8 @@ type RPMUser struct {
 type RPMGroup struct {
 	ID int64 // admission counter identity
 	// RPMLimit supplies the shared group allowance when no user-group
-	// override was found. A nonpositive value skips group counting while
+	// override was found. A zero value skips group counting, a negative value blocks
+	// the group as the daily-limit marker, while
 	// the user's allowance can still apply.
 	RPMLimit int // requests per minute
 }
@@ -57,7 +65,8 @@ type RPMGroup struct {
 type RPMOverrides interface {
 	// GetRPMOverrideByUserAndGroup returns the optional user-group
 	// allowance override. Nil means the group default applies, while a
-	// supplied nonpositive value disables group counting; lookup errors
+	// supplied zero value disables group counting and a negative value blocks
+	// the group as the daily-limit marker; lookup errors
 	// are handled by the admission consumer.
 	GetRPMOverrideByUserAndGroup(context.Context, int64, int64) (*int, error)
 }
@@ -81,7 +90,8 @@ func NewRPMAdmission(cache UserRPMCache, overrides RPMOverrides, diagnostics Dia
 // callers perform funding checks before invoking it.
 //
 // The authenticated user-group override wins over repository lookup, and
-// supplied nonpositive overrides skip that group increment. A group rejection
+// supplied zero overrides skip that group increment and negative
+// overrides reject as the daily-limit marker. A group rejection
 // returns before total counting. Counter errors are logged and skip that
 // check, while later successful user counting can still reject. Each
 // successful increment remains recorded even when its allowance rejects the
@@ -115,10 +125,15 @@ func (s *RPMAdmission) Check(ctx context.Context, user *RPMUser, group *RPMGroup
 		}
 
 		if override != nil {
-			// A supplied nonpositive override disables this group
-			// counter. Leave the later user-wide gate reachable so
-			// its positive allowance still applies to admitted
-			// requests.
+			// A negative override is the daily-limit block marker set by
+			// operations tooling once the user's daily group allowance is
+			// exhausted; reject before any counting.
+			if *override < 0 {
+				return ErrGroupDailyLimitExceeded
+			}
+			// A supplied zero override disables this group counter.
+			// Leave the later user-wide gate reachable so its positive
+			// allowance still applies to admitted requests.
 			if *override > 0 {
 				count, incErr := s.cache.IncrementUserGroupRPM(ctx, user.ID, group.ID)
 				if incErr != nil {

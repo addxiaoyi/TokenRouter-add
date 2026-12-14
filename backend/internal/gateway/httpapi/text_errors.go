@@ -120,6 +120,10 @@ func BillingErrorDetails(err error) (status int, code, message string, retryAfte
 	}
 	// User and group RPM limits return 429 with the shared rate_limit_exceeded code.
 	// Retry-After is the number of seconds remaining in the current minute.
+	if errors.Is(err, scheduler.ErrGroupDailyLimitExceeded) {
+		msg := apperror.Message(err)
+		return http.StatusTooManyRequests, "rate_limit_exceeded", msg, 0
+	}
 	if errors.Is(err, scheduler.ErrGroupRPMExceeded) || errors.Is(err, scheduler.ErrUserRPMExceeded) {
 		msg := apperror.Message(err)
 		retrySeconds := 60 - int(time.Now().Unix()%60)

@@ -171,6 +171,22 @@ func TestBillingCacheService_CheckRPM_OverrideZeroSkipsGroupButUserStillApplies(
 	require.EqualValues(t, 6, atomic.LoadInt32(&cache.userCalls), "user 计数器应被调用")
 }
 
+// TestBillingCacheService_CheckRPM_NegativeOverrideBlocksGroup verifies the
+// daily-limit marker: a negative override rejects before any counting.
+func TestBillingCacheService_CheckRPM_NegativeOverrideBlocksGroup(t *testing.T) {
+	negative := -1
+	cache := &userRPMCacheStub{}
+	repo := &rpmOverrideRepoStub{override: &negative}
+	svc := newRPMAdmissionFixture(t, cache, repo)
+
+	user := &RPMUser{ID: 1, RPMLimit: 0}
+	group := &RPMGroup{ID: 10, RPMLimit: 100}
+
+	require.ErrorIs(t, svc.Check(context.Background(), user, group), ErrGroupDailyLimitExceeded)
+	require.EqualValues(t, 0, atomic.LoadInt32(&cache.userGroupCalls))
+	require.EqualValues(t, 0, atomic.LoadInt32(&cache.userCalls))
+}
+
 // TestBillingCacheService_CheckRPM_OverrideZeroAndUserZeroIsFullyUnlimited
 // combines an explicit zero group override with a zero user limit. Fifty
 // admission calls must succeed while both counter invocation totals remain
