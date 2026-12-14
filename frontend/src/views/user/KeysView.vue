@@ -117,6 +117,68 @@
               </button>
             </div>
           </div>
+          <div
+            v-if="selectedPageKeys.length > 0"
+            class="flex flex-wrap items-center gap-2 border-t border-black/[0.08] pt-3 dark:border-white/[0.09]"
+            :aria-busy="bulkBusy"
+          >
+            <span role="status" class="mr-1 text-sm text-gray-600 dark:text-gray-300">
+              {{ t('keys.bulkSelectionCount', { count: selectedPageKeys.length }) }}
+            </span>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :disabled="bulkBusy"
+              @click="clearKeySelection"
+            >
+              {{ t('keys.clearSelection') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :disabled="bulkBusy"
+              @click="changeSelectedKeyStatus('active')"
+            >
+              {{ t('keys.bulkEnable') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              :disabled="bulkBusy"
+              @click="changeSelectedKeyStatus('inactive')"
+            >
+              {{ t('keys.bulkDisable') }}
+            </button>
+            <div class="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+              <Select
+                v-model="bulkGroupId"
+                :options="bulkGroupOptions"
+                :placeholder="t('keys.bulkGroupPlaceholder')"
+                :aria-label="t('keys.bulkChangeGroup')"
+                :disabled="bulkBusy"
+                class="min-w-0 flex-1 sm:w-48 sm:flex-none"
+              />
+              <button
+                type="button"
+                class="btn btn-secondary shrink-0"
+                :disabled="bulkBusy || bulkGroupId === undefined"
+                @click="changeSelectedKeyGroup"
+              >
+                {{ t('keys.applyGroup') }}
+              </button>
+            </div>
+            <button
+              type="button"
+              class="btn btn-danger"
+              :disabled="bulkBusy"
+              @click="openBulkDeleteConfirmation"
+            >
+              {{ t('keys.bulkDelete') }}
+            </button>
+            <p class="w-full text-xs text-gray-500 dark:text-dark-400">
+              {{ bulkBusy ? t('common.processing') : t('keys.bulkGroupHint') }}
+            </p>
+          </div>
           <!-- The endpoint strip belongs to the toolbar; its negative margin reduces the default table gap to match the strip's other spacing. -->
           <EndpointPopover
             v-if="availableEndpoints.length > 0"
@@ -133,9 +195,15 @@
           :columns="columns"
           :data="apiKeys"
           :loading="loading"
+          row-key="id"
+          selectable
+          :inert="bulkBusy || undefined"
+          :selected-keys="selectedKeyIds"
+          :selection-label="(row: ApiKey) => row.name"
           :server-side-sort="true"
           default-sort-key="created_at"
           default-sort-order="desc"
+          @update:selectedKeys="updateSelectedKeyIds"
           @sort="handleSort"
         >
           <template #cell-id="{ value }">
@@ -1494,6 +1562,19 @@
       @cancel="showDeleteDialog = false"
     />
 
+    <ConfirmDialog
+      :show="showBulkDeleteDialog"
+      :title="t('keys.bulkDeleteTitle')"
+      :message="t('keys.bulkDeleteConfirmMessage', { count: bulkDeleteTargets.length })"
+      :confirm-text="t('keys.bulkDeleteConfirm')"
+      :cancel-text="t('common.cancel')"
+      :danger="true"
+      :hold-to-confirm="true"
+      :loading="bulkBusy"
+      @confirm="confirmBulkDelete"
+      @cancel="cancelBulkDelete"
+    />
+
     <!-- Reset Quota Confirmation Dialog -->
     <ConfirmDialog
       :show="showResetQuotaDialog"
@@ -1599,7 +1680,7 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import StatusMark from '@/components/common/StatusMark.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
-import Select from '@/components/common/Select.vue'
+import Select, { type SelectOption } from '@/components/common/Select.vue'
 import FilterDropdown from '@/components/common/FilterDropdown.vue'
 import FilterField from '@/components/common/FilterField.vue'
 import FilterOptions from '@/components/common/FilterOptions.vue'
@@ -1656,8 +1737,10 @@ import {
 // KeysView.vue manages API-key listings and the forms used to create, update,
 // rotate, and remove keys for the selected ownership scope. The page coordinates
 // group choices, billing options, usage observations, and per-key dialogs while
-// keeping table column preferences in browser storage. Restriction conversion
-// belongs to keyForm.ts, where creation and update expiry values remain distinct.
+// keeping table column preferences in browser storage. Table selection is scoped
+// to the loaded page, and bulk actions reuse the existing per-key update endpoints.
+// Restriction conversion belongs to keyForm.ts, where creation and update expiry
+// values remain distinct.
 //
 // List queries and usage reads complete independently, so the page maintains
 // request and selection state around refreshes. Credential rotation replaces the
@@ -1837,6 +1920,14 @@ const sortState = ref({
 const filterSearch = ref('')
 const filterStatus = ref('')
 const filterGroupId = ref<string | number>('')
+
+// Bulk selection stores stable API-key IDs from the loaded page. The group draft keeps
+// undefined distinct from null so an explicit ungrouped choice remains actionable.
+const selectedKeyIds = ref<Array<string | number>>([])
+const bulkGroupId = ref<number | null | undefined>(undefined)
+const bulkBusy = ref(false)
+const showBulkDeleteDialog = ref(false)
+const bulkDeleteTargets = ref<ApiKey[]>([])
 
 // Dialog flags and selected records retain the target for each page operation, separating
 // rotation, local CLI import, client import, and general key editing.
@@ -2182,6 +2273,7 @@ const activeFilterCount = computed(
 
 // resetKeyFilters clears status and group conditions and reloads the first list page.
 const resetKeyFilters = () => {
+  selectedKeyIds.value = []
   filterGroupId.value = ''
   filterStatus.value = ''
   pagination.value.page = 1
@@ -2190,6 +2282,7 @@ const resetKeyFilters = () => {
 
 // onFilterChange resets pagination before reloading keys for the current filter values.
 const onFilterChange = () => {
+  selectedKeyIds.value = []
   pagination.value.page = 1
   loadApiKeys()
 }
@@ -2212,6 +2305,16 @@ const formGroupOptions = computed(() =>
   buildKeyGroupOptions(formGroups.value, userGroupRates.value),
 )
 const allGroupOptions = computed(() => buildKeyGroupOptions(groups.value, userGroupRates.value))
+// bulkGroupOptions mirrors ordinary group choices and includes an explicit ungrouped value.
+const bulkGroupOptions = computed<SelectOption[]>(() => [
+  ...allGroupOptions.value.map(({ value, label }) => ({ value, label })),
+  { value: null, label: t('keys.noGroup') },
+])
+// selectedPageKeys resolves selected identities against only the current server page.
+const selectedPageKeys = computed(() => {
+  const selected = new Set(selectedKeyIds.value)
+  return apiKeys.value.filter((key) => selected.has(key.id))
+})
 
 // onCompositeModeChange switches between single-group and prefix-mapped form
 // representations. Enabling creates an initial mapping from the current group when needed,
@@ -2397,6 +2500,7 @@ const isAbortError = (error: unknown) => {
 // finishes, allowing the table to become interactive while cells populate. Cancellation
 // remains silent, and only the owning controller clears loading during completion.
 const loadApiKeys = async () => {
+  selectedKeyIds.value = []
   // Cancel the prior list and its usage batch before assigning a new owner,
   // preventing those requests from publishing after the filter or page changes.
   abortController?.abort()
@@ -2628,12 +2732,14 @@ const closeTfCliImportDialog = () => {
 
 // handlePageChange selects the requested list page and reloads its key records.
 const handlePageChange = (page: number) => {
+  selectedKeyIds.value = []
   pagination.value.page = page
   loadApiKeys()
 }
 
 // handlePageSizeChange stores the page size and reloads the first key page.
 const handlePageSizeChange = (pageSize: number) => {
+  selectedKeyIds.value = []
   pagination.value.page_size = pageSize
   pagination.value.page = 1
   loadApiKeys()
@@ -2641,6 +2747,7 @@ const handlePageSizeChange = (pageSize: number) => {
 
 // handleSort selects list ordering and reloads keys from the first page.
 const handleSort = (key: string, order: 'asc' | 'desc') => {
+  selectedKeyIds.value = []
   sortState.value.sort_by = key
   sortState.value.sort_order = order
   pagination.value.page = 1
@@ -2745,6 +2852,132 @@ const toggleKeyStatus = async (key: ApiKey) => {
   } catch {
     appStore.showError(t('keys.failedToUpdateStatus'))
   }
+}
+
+// updateSelectedKeyIds keeps only keys present in the current server page. DataTable
+// can retain off-page selections, but this screen deliberately scopes mutations to
+// visible records so a stale selection cannot act on a hidden page.
+const updateSelectedKeyIds = (ids: Array<string | number>) => {
+  if (bulkBusy.value) return
+  const visibleIds = new Set(apiKeys.value.map((key) => key.id))
+  selectedKeyIds.value = ids.map(Number).filter((id) => visibleIds.has(id))
+}
+
+// clearKeySelection releases the current page selection and its pending group choice.
+// Running requests retain their targets until completion, so clearing is available
+// only while the batch controls are idle.
+const clearKeySelection = () => {
+  if (bulkBusy.value) return
+  selectedKeyIds.value = []
+  bulkGroupId.value = undefined
+}
+
+// runBulkRequests settles each key mutation independently and counts its outcome.
+// Requests run sequentially because the per-key API has no batch endpoint, and a
+// failure leaves later selected keys eligible to complete their own operation.
+const runBulkRequests = async (keys: ApiKey[], request: (key: ApiKey) => Promise<unknown>) => {
+  let succeeded = 0
+  let failed = 0
+  for (const key of keys) {
+    try {
+      await request(key)
+      succeeded += 1
+    } catch {
+      failed += 1
+    }
+  }
+  return { succeeded, failed }
+}
+
+// applyBulkUpdates runs eligible per-key requests and reports successes, failures,
+// and records skipped by the action policy before refreshing the current page. It
+// clears selection after requests settle so subsequent actions start from fresh data.
+const applyBulkUpdates = async (
+  eligibleKeys: ApiKey[],
+  request: (key: ApiKey) => Promise<unknown>,
+  skipped: number,
+) => {
+  if (bulkBusy.value) return
+  bulkBusy.value = true
+  const { succeeded, failed } = await runBulkRequests(eligibleKeys, request)
+  selectedKeyIds.value = []
+  bulkGroupId.value = undefined
+  appStore.showInfo(
+    t('keys.bulkResult', {
+      succeeded,
+      failed,
+      skipped,
+    }),
+  )
+  bulkBusy.value = false
+  void loadApiKeys()
+}
+
+// changeSelectedKeyStatus updates keys eligible for the requested lifecycle state.
+// It skips team-owner locks, quota exhaustion, expiry, and records already in the
+// requested state; the result count explains why selected rows were left unchanged.
+const changeSelectedKeyStatus = async (status: 'active' | 'inactive') => {
+  const eligibleKeys = selectedPageKeys.value.filter((key) => {
+    if (status === 'inactive') return key.status === 'active' && !key.team_owner_disabled
+    return key.status !== 'active' && !key.team_owner_disabled
+  })
+  const skipped = selectedPageKeys.value.length - eligibleKeys.length
+  await applyBulkUpdates(eligibleKeys, (key) => keysAPI.toggleStatus(key.id, status), skipped)
+}
+
+// changeSelectedKeyGroup applies one group to eligible ordinary keys. Composite,
+// subscription, and already-matching assignments are skipped because their group
+// choices need the full editor or require no update; null selects no group.
+const changeSelectedKeyGroup = async () => {
+  if (bulkGroupId.value === undefined) return
+  const eligibleKeys = selectedPageKeys.value.filter(
+    (key) =>
+      !key.is_composite &&
+      key.billing_mode !== 'subscription' &&
+      key.group_id !== bulkGroupId.value,
+  )
+  const skipped = selectedPageKeys.value.length - eligibleKeys.length
+  const groupId = bulkGroupId.value
+  await applyBulkUpdates(
+    eligibleKeys,
+    (key) => keysAPI.update(key.id, { group_id: groupId }),
+    skipped,
+  )
+}
+
+// openBulkDeleteConfirmation captures the visible selected rows for the dialog.
+// The immutable target list keeps the requested deletion count fixed until the
+// user completes or cancels the hold-to-confirm action.
+const openBulkDeleteConfirmation = () => {
+  if (bulkBusy.value || selectedPageKeys.value.length === 0) return
+  bulkDeleteTargets.value = [...selectedPageKeys.value]
+  showBulkDeleteDialog.value = true
+}
+
+// confirmBulkDelete removes each row in the confirmed snapshot and reports partial
+// failures. It keeps the dialog locked during requests, clears selected identities,
+// and reloads the current page after every targeted request has settled.
+const confirmBulkDelete = async () => {
+  if (bulkBusy.value || bulkDeleteTargets.value.length === 0) return
+  bulkBusy.value = true
+  const { succeeded, failed } = await runBulkRequests(bulkDeleteTargets.value, (key) =>
+    keysAPI.delete(key.id),
+  )
+  showBulkDeleteDialog.value = false
+  bulkDeleteTargets.value = []
+  selectedKeyIds.value = []
+  appStore.showInfo(t('keys.bulkResult', { succeeded, failed, skipped: 0 }))
+  bulkBusy.value = false
+  void loadApiKeys()
+}
+
+// cancelBulkDelete releases the captured target list without changing server data.
+// It ignores cancellation while deletion is active, keeping the visible dialog
+// synchronized with the irreversible requests already sent to the server.
+const cancelBulkDelete = () => {
+  if (bulkBusy.value) return
+  showBulkDeleteDialog.value = false
+  bulkDeleteTargets.value = []
 }
 
 // openKeyActionMenu positions the selected row menu in viewport coordinates for teleporting
@@ -3022,6 +3255,7 @@ const submitKeyForm = async () => {
 // scope-dependent keys, groups, rates, and billing options. Other filter values remain
 // available across the ownership switch.
 const onScopeChange = () => {
+  selectedKeyIds.value = []
   pagination.value.page = 1
   filterGroupId.value = ''
   void Promise.all([
