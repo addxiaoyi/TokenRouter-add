@@ -340,7 +340,7 @@ func (r *SettlementStore) resolveUsableSubscriptionForGroup(ctx context.Context,
 						AND spg.group_id = $4
 				)
 			)
-		ORDER BY us.expires_at ASC, us.starts_at ASC, us.id ASC
+		ORDER BY CASE WHEN (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = us.plan_id) = 0 THEN 2147483647 ELSE (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = us.plan_id) END ASC, us.expires_at ASC, us.starts_at ASC, us.id ASC
 	`,
 		userID,
 		billing.SubscriptionStatusActive,
@@ -1384,7 +1384,7 @@ func allocateUsageBillingSubscriptions(ctx context.Context, tx *sql.Tx, cmd *bil
 `
 	}
 	query += `
-		ORDER BY expires_at ASC, starts_at ASC, id ASC
+		ORDER BY CASE WHEN (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = user_subscriptions.plan_id) = 0 THEN 2147483647 ELSE (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = user_subscriptions.plan_id) END ASC, expires_at ASC, starts_at ASC, id ASC
 		FOR UPDATE
 	`
 	rows, err := tx.QueryContext(ctx, query, args...)
