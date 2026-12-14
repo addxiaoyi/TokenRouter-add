@@ -1254,10 +1254,16 @@ func (s *SubscriptionService) GetUsableSubscription(ctx context.Context, userID 
 			return nil, false, err
 		}
 	}
-	// Order candidate grants by expiry and then start, preserving input order for
-	// exact timestamp ties. This controls which remaining quota snapshot can be
-	// selected first.
+	// Order candidate grants by plan specificity, then expiry and start,
+	// preserving input order for exact ties. A plan restricted to fewer
+	// groups (for example an exclusive-bucket plan covering one group) is
+	// spent before a general plan covering every group, so dedicated quota
+	// is consumed in its own group instead of general quota.
 	sort.SliceStable(subs, func(i, j int) bool {
+		ci, cj := planGroupCount(subs[i]), planGroupCount(subs[j])
+		if ci != cj {
+			return ci < cj
+		}
 		if subs[i].ExpiresAt.Equal(subs[j].ExpiresAt) {
 			return subs[i].StartsAt.Before(subs[j].StartsAt)
 		}
@@ -1283,6 +1289,16 @@ func (s *SubscriptionService) GetUsableSubscription(ctx context.Context, userID 
 		return nil, false, validateErr
 	}
 	return nil, false, ErrSubscriptionNotFound
+}
+
+// planGroupCount returns how many groups a grant's plan is restricted to.
+// An unrestricted plan (empty group list, covering every group) or a missing
+// plan sorts last, after every restricted plan.
+func planGroupCount(sub UserSubscription) int {
+	if sub.Plan == nil || len(sub.Plan.GroupIDs) == 0 {
+		return int(^uint(0) >> 1)
+	}
+	return len(sub.Plan.GroupIDs)
 }
 
 // filterSubscriptionsByGroup delegates positive-group filtering to the

@@ -1325,6 +1325,44 @@ func TestGetUsableSubscription_SkipsExhaustedSubscription(t *testing.T) {
 	require.False(t, needsMaintenance)
 }
 
+// TestGetUsableSubscription_PrefersRestrictedPlan supplies an unrestricted
+// general grant expiring earlier than a grant restricted to one group.
+// Selection must return the restricted grant so dedicated quota is spent
+// before general quota in that group.
+func TestGetUsableSubscription_PrefersRestrictedPlan(t *testing.T) {
+	repo := billingtestkit.NewSubscriptionRepository()
+	now := time.Now()
+	windowStart := now.Add(-time.Hour)
+	repo.Seed(&billing.UserSubscription{
+		ID:               1,
+		UserID:           1,
+		PlanID:           1,
+		StartsAt:         now.Add(-2 * time.Hour),
+		ExpiresAt:        now.Add(time.Hour),
+		Status:           billing.SubscriptionStatusActive,
+		DailyWindowStart: &windowStart,
+		DailyLimitUSD:    billingEligibilityLimitPtr(10),
+		Plan:             &billing.SubscriptionPlan{ID: 1},
+	})
+	repo.Seed(&billing.UserSubscription{
+		ID:               2,
+		UserID:           1,
+		PlanID:           2,
+		StartsAt:         now.Add(-2 * time.Hour),
+		ExpiresAt:        now.Add(2 * time.Hour),
+		Status:           billing.SubscriptionStatusActive,
+		DailyWindowStart: &windowStart,
+		DailyLimitUSD:    billingEligibilityLimitPtr(10),
+		Plan:             &billing.SubscriptionPlan{ID: 2, GroupIDs: []int64{166}},
+	})
+	svc := billing.NewSubscriptionService(subscriptionSelectionGroupFixture{}, repo, nil)
+
+	sub, _, err := svc.GetUsableSubscription(context.Background(), 1)
+
+	require.NoError(t, err)
+	require.Equal(t, int64(2), sub.ID)
+}
+
 // TestGetUsableSubscription_AllExhaustedReturnsNotFound supplies an active
 // grant with no remaining daily capacity. Selection must return not-found
 // after rejecting the only candidate, keeping quota absence distinct from
