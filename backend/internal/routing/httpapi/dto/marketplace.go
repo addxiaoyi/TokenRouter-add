@@ -227,6 +227,9 @@ type ModelMarketplaceGroup struct {
 	DisplayBrand   string  `json:"display_brand"`   // resolved group display brand
 	SortOrder      int     `json:"sort_order"`      // manual group display order
 	RateMultiplier float64 `json:"rate_multiplier"` // group user quote multiplier
+	// RoutingOnly reports a failover routing group billed by landed group;
+	// its rate_multiplier and model quotes are not a price of its own.
+	RoutingOnly bool `json:"routing_only"` // landed-group billing routing-only flag
 	// HideMaxDiscount and HideRateMultiplier independently suppress the group's
 	// marketplace header tags. False keeps each tag eligible for display while
 	// pricing and currency metadata remain available.
@@ -283,6 +286,7 @@ func ModelMarketplaceGroupsFromRouting(groups []routing.ModelMarketplaceGroup) [
 			DisplayBrand:               group.DisplayBrand,
 			SortOrder:                  group.SortOrder,
 			RateMultiplier:             group.RateMultiplier,
+			RoutingOnly:                group.RoutingOnly,
 			HideMaxDiscount:            group.HideMaxDiscount,
 			HideRateMultiplier:         group.HideRateMultiplier,
 			OfficialPriceRatio:         group.OfficialPriceRatio,

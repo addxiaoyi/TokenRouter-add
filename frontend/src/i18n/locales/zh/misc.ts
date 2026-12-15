@@ -33,6 +33,7 @@ export default {
       video: '视频计费',
       per_request: '按次计费',
       unpriced: '暂无定价',
+      routing_only: '按落点分组计费',
     },
     catalogLoadFailed: '无法加载模型目录，请重试。',
     catalogDescription: '{count} 个模型 · {groups} 个可用分组，比较能力与报价。',

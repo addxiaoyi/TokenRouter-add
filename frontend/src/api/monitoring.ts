@@ -54,6 +54,7 @@ export interface MonitoringGroup {
   name: string // Current group display name.
   description?: string // Publicly displayed group description.
   rate_multiplier?: number | null // Null when group pricing metadata is hidden.
+  routing_only?: boolean // Failover routing group billed by landed group; no own multiplier.
   success: number // Successful request observations.
   errors: number // Final failed request observations.
   success_rate: number | null // Percentage; null means no samples.

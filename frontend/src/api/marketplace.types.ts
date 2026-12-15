@@ -175,6 +175,7 @@ export interface MarketplaceGroup {
   display_brand: string // Displayed provider brand.
   sort_order: number // Display sorting position.
   rate_multiplier: number // Applied billing multiplier.
+  routing_only?: boolean // Failover routing group billed by landed group; no own price.
   // hide_max_discount and hide_rate_multiplier independently suppress group header tags.
   // Absent flags keep both tags eligible for display when reading older server responses.
   hide_max_discount?: boolean // Hide discount header tag.

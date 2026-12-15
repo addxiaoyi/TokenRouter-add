@@ -17,6 +17,11 @@ import (
 	routingpostgres "github.com/TokenFlux/TokenRouter/internal/routing/postgres"
 )
 
+// monitoringCacheTTL bounds how stale a shared observation snapshot may be.
+// Thirty seconds halves the per-minute refresh load from marketplace pages
+// while keeping the displayed observation window effectively current.
+const monitoringCacheTTL = 30 * time.Second
+
 // user_monitoring.go assembles user-visible service health with current group grants.
 // Public active groups and explicitly granted exclusive groups are the only
 // inputs to aggregate queries. Administrator identity does not bypass user-view
@@ -43,19 +48,14 @@ type userMonitoring struct {
 	cache        *monitoringSnapshotCache      // shared snapshot cache; nil disables caching
 }
 
-// monitoringCacheTTL bounds how stale a shared observation snapshot may be.
-// Thirty seconds halves the per-minute refresh load from marketplace pages
-// while keeping the displayed observation window effectively current.
-const monitoringCacheTTL = 30 * time.Second
-
 // monitoringSnapshotCache coalesces concurrent aggregate reads per authorized
 // scope and reuses each successful snapshot until its TTL expires. Errors are
 // never cached, so a transient failure retries on the next request instead of
 // pinning an error state for the TTL.
 type monitoringSnapshotCache struct {
-	mu       sync.Mutex                        // guards entries and inflight
-	entries  map[string]monitoringCacheEntry   // successful snapshots by scope key
-	inflight map[string]*monitoringCacheCall   // in-progress computations by scope key
+	mu       sync.Mutex                      // guards entries and inflight
+	entries  map[string]monitoringCacheEntry // successful snapshots by scope key
+	inflight map[string]*monitoringCacheCall // in-progress computations by scope key
 }
 
 // monitoringCacheEntry is one successful snapshot with its expiry.
@@ -246,9 +246,9 @@ func (s userMonitoring) visibleGroups(ctx context.Context, userID int64) ([]ops.
 		if group.ProviderCount <= 0 {
 			continue
 		}
-		visible := ops.MonitoringGroup{ID: group.ID, Name: group.Name, Description: group.Description}
+		visible := ops.MonitoringGroup{ID: group.ID, Name: group.Name, Description: group.Description, RoutingOnly: group.RoutingOnly}
 		hideRate, _ := group.RoutingPolicy.FeaturesConfig["hide_marketplace_rate_multiplier"].(bool)
-		if !hideRate {
+		if !hideRate && !group.RoutingOnly {
 			rate := group.RateMultiplier
 			visible.RateMultiplier = &rate
 		}

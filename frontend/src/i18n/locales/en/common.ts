@@ -11,6 +11,8 @@ export default {
     sending: 'Sending…',
     tryAgain: 'Try again',
     multiplier: 'Multiplier',
+    routingOnly: 'Auto failover routing, billed by landed group',
+    routingOnlyShort: 'Auto failover · landed-group billing',
     rightsReserved: 'All rights reserved.',
 
     ruleIndex: 'Rule #{index}',

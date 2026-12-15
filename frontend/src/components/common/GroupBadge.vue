@@ -45,6 +45,7 @@ interface Props {
   name: string /* group display name */
   displayBrand?: string | null /* configured display brand */
   rateMultiplier?: number /* ordinary billing multiplier */
+  routingOnly?: boolean /* failover routing group billed by landed group; replaces rate label */
   /**
    * userRateMultiplier shows a custom rate when both rates exist and differ; null
    * leaves the ordinary rate label in use.
@@ -76,6 +77,7 @@ const props = withDefaults(defineProps<Props>(), {
   daysRemaining: null,
   userRateMultiplier: null,
   peakRateEnabled: false,
+  routingOnly: false,
 })
 
 /**
@@ -96,6 +98,7 @@ const brandName = computed(() => props.displayBrand?.trim() || '')
  */
 const hasCustomRate = computed(() => {
   return (
+    !props.routingOnly &&
     props.userRateMultiplier !== null &&
     props.userRateMultiplier !== undefined &&
     props.rateMultiplier !== undefined &&
@@ -108,7 +111,13 @@ const hasCustomRate = computed(() => {
  * with both start and end times before rendering the window.
  */
 const hasPeakRate = computed(() => {
-  return Boolean(props.showRate && props.peakRateEnabled && props.peakStart && props.peakEnd)
+  return Boolean(
+    props.showRate &&
+    !props.routingOnly &&
+    props.peakRateEnabled &&
+    props.peakStart &&
+    props.peakEnd,
+  )
 })
 
 /**
@@ -141,6 +150,7 @@ const peakRateTitle = computed(() => {
  */
 const showLabel = computed(() => {
   if (!props.showRate) return false
+  if (props.routingOnly) return true
   if (props.daysRemaining !== null && props.daysRemaining !== undefined) return true
   return props.rateMultiplier !== undefined || hasCustomRate.value
 })
@@ -150,6 +160,7 @@ const showLabel = computed(() => {
  * including a translated expired label for nonpositive days.
  */
 const labelText = computed(() => {
+  if (props.routingOnly) return t('common.routingOnlyShort')
   if (props.daysRemaining !== null && props.daysRemaining !== undefined) {
     if (props.daysRemaining <= 0) {
       return t('admin.users.expired')

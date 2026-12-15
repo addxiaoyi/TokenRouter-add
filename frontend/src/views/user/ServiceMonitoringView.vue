@@ -274,6 +274,7 @@ onBeforeUnmount(() => {
               :name="group.name"
               :description="group.description"
               :multiplier="group.rate_multiplier"
+              :routing-only="group.routing_only"
               :stats="group"
               :window-start="snapshot.start"
               :window-end="snapshot.end"

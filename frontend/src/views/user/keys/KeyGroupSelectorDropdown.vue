@@ -47,6 +47,7 @@
             <GroupMonitorCard
               :name="option.label"
               :multiplier="option.userRate ?? option.rate"
+              :routing-only="option.routingOnly"
               :stats="monitoring?.groups.find((group) => group.id === option.value)"
               :window-end="monitoring?.end"
               :window-start="monitoring?.start"

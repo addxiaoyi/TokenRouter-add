@@ -31,10 +31,12 @@
         :key="group.id"
         class="flex cursor-pointer items-center gap-2 rounded-compact px-2 py-1.5 transition-colors hover:bg-white dark:hover:bg-dark-700"
         :title="
-          t('admin.groups.rateAndProviders', {
-            rate: group.rate_multiplier,
-            count: group.provider_count || 0,
-          })
+          group.routing_only
+            ? t('common.routingOnly')
+            : t('admin.groups.rateAndProviders', {
+                rate: group.rate_multiplier,
+                count: group.provider_count || 0,
+              })
         "
       >
         <input
@@ -48,6 +50,7 @@
           :name="group.name"
           :display-brand="group.display_brand"
           :rate-multiplier="group.rate_multiplier"
+          :routing-only="group.routing_only"
           class="min-w-0 flex-1"
         />
         <span

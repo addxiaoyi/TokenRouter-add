@@ -59,6 +59,10 @@ type ModelMarketplaceGroup struct {
 	DisplayBrand   string  // resolved product brand label
 	SortOrder      int     // saved administrative display position
 	RateMultiplier float64 // base group price scaling factor
+	// RoutingOnly marks a failover routing group with no price of its own;
+	// requests bill at the landed group's multiplier, so display surfaces
+	// must not present RateMultiplier or model quotes as this group's price.
+	RoutingOnly bool // landed-group billing routing-only flag
 	// HideMaxDiscount and HideRateMultiplier suppress independent group header
 	// tags. Only saved boolean true values hide tags; absent feature options keep
 	// the corresponding tag visible.
@@ -355,7 +359,7 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 
 		var officialPriceRatio *float64
 		var officialPriceRMBEquivalent *float64
-		if showDiscount {
+		if showDiscount && !group.RoutingOnly {
 			officialPriceRatio = discountConfig.officialPriceRatio(group.RateMultiplier)
 			officialPriceRMBEquivalent = discountConfig.officialPriceRMBEquivalent(group.RateMultiplier)
 		}
@@ -374,6 +378,7 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 			DisplayBrand:               marketplaceGroupDisplayBrand(group),
 			SortOrder:                  group.SortOrder,
 			RateMultiplier:             group.RateMultiplier,
+			RoutingOnly:                group.RoutingOnly,
 			HideMaxDiscount:            hideMaxDiscount,
 			HideRateMultiplier:         hideRateMultiplier,
 			OfficialPriceRatio:         officialPriceRatio,

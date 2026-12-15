@@ -909,7 +909,8 @@ export default {
     upstreamRequestIdHeader: '上游ID',
     usageCorrection: 'Usage 校正',
     usageCorrectionFactor: 'Usage 校正系数',
-    usageCorrectionFactorHint: '上游长上下文把输入 token 放大时填写放大倍数（如 1.4），计费前除以该系数；留空或 1 表示不校正',
+    usageCorrectionFactorHint:
+      '上游长上下文把输入 token 放大时填写放大倍数（如 1.4），计费前除以该系数；留空或 1 表示不校正',
     usageCorrectionThreshold: '生效阈值（input token）',
     usageCorrectionThresholdHint: '总输入超过该值才校正，默认 272000',
     upstreamRequestIdHeaderPlaceholder: '默认 X-Request-ID',

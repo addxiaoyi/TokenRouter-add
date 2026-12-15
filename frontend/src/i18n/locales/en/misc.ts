@@ -33,6 +33,7 @@ export default {
       video: 'Video billing',
       per_request: 'Per request',
       unpriced: 'Unpriced',
+      routing_only: 'Billed by landed group',
     },
     catalogLoadFailed: 'Could not load the model catalog. Try again.',
     catalogDescription:

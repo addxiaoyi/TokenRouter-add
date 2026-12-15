@@ -170,3 +170,17 @@ func TestMarketplaceExclusiveFlagJSON(t *testing.T) {
 		require.Equal(t, exclusive, fields["is_exclusive"])
 	}
 }
+
+// TestMarketplaceRoutingOnlyJSON confirms the routing-only flag reaches the
+// public response so display surfaces can replace the multiplier and model
+// quotes with landed-group billing copy.
+func TestMarketplaceRoutingOnlyJSON(t *testing.T) {
+	result := ModelMarketplaceGroupsFromRouting([]routing.ModelMarketplaceGroup{{
+		ID: 1, Name: "auto", RateMultiplier: 1, RoutingOnly: true,
+	}})
+	body, err := json.Marshal(result[0])
+	require.NoError(t, err)
+	var fields map[string]any
+	require.NoError(t, json.Unmarshal(body, &fields))
+	require.Equal(t, true, fields["routing_only"])
+}

@@ -11,6 +11,8 @@ export default {
     sending: '发送中…',
     tryAgain: '重试',
     multiplier: '倍率',
+    routingOnly: '自动容灾路由，按落点分组计费',
+    routingOnlyShort: '自动容灾 · 按落点计费',
     rightsReserved: '保留所有权利。',
 
     ruleIndex: '规则 #{index}',

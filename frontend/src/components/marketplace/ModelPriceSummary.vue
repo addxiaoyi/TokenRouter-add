@@ -37,7 +37,10 @@ function amount(value: number | null, scale = 1): string {
 </script>
 
 <template>
-  <div v-if="inline && price.kind !== 'unpriced'" class="price-inline">
+  <div v-if="price.kind === 'routing_only'" class="text-sm text-gray-600 dark:text-dark-300">
+    {{ t('common.routingOnly') }}
+  </div>
+  <div v-else-if="inline && price.kind !== 'unpriced'" class="price-inline">
     <template v-if="price.kind === 'token'">
       <span
         >{{ t('marketplace.input') }} <strong>{{ amount(price.input, tokenScale) }}</strong
