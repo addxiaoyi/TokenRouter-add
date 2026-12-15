@@ -15,8 +15,9 @@ import (
 // letting handlers classify missing configuration separately from transient
 // execution state.
 //
-// The production reader filters on saved active and schedulable flags while
-// leaving transient windows unchecked for this diagnostic query. Unknown
+// The production reader filters on the saved active flag while leaving the
+// scheduling switch and transient windows unchecked for this diagnostic
+// query, so a circuit-broken provider still proves configured support. Unknown
 // evidence, including a missing reader or query failure, returns both flags
 // true so handlers keep the unavailable response. An empty or
 // platform-filtered-empty pool returns both flags false; a populated

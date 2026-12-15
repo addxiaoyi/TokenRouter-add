@@ -662,9 +662,11 @@ func (r *ProviderStore) ListSchedulableUngroupedByPlatforms(ctx context.Context,
 }
 
 // ListModelAvailabilityCandidates returns records whose persistent active
-// status and scheduling switch permit availability inspection. Empty
-// platforms produce an allocated empty slice, and transient pause, expiry,
-// overload and rate-limit windows are intentionally omitted.
+// status permits availability inspection. Empty platforms produce an
+// allocated empty slice. The scheduling switch and transient pause, expiry,
+// overload and rate-limit windows are intentionally omitted: an automatic
+// circuit breaker pauses a provider by clearing its scheduling switch, and
+// that provider still proves the group configures its models.
 //
 // A nonnil groupID selects that group's members through QueryProvidersByGroup
 // and makes includeGrouped irrelevant. With no group, includeGrouped
@@ -683,16 +685,13 @@ func (r *ProviderStore) ListModelAvailabilityCandidates(
 	}
 	if groupID != nil {
 		return r.QueryProvidersByGroup(ctx, *groupID, ProviderGroupQueryOptions{
-			status:               acctcore.StatusActive,
-			schedulable:          true,
-			ignoreTransientState: true,
-			platforms:            platforms,
+			status:    acctcore.StatusActive,
+			platforms: platforms,
 		})
 	}
 
 	preds := []dbpredicate.Provider{
 		dbprovider.StatusEQ(acctcore.StatusActive),
-		dbprovider.SchedulableEQ(true),
 		dbprovider.PlatformIn(platforms...),
 	}
 	if !includeGrouped {

@@ -256,7 +256,8 @@ type stickyCacheFixture struct {
 }
 
 // availabilityRecords filters fixture records by supplied platforms, active
-// status, scheduling flag, and optional group. Group queries inspect
+// status, and optional group, including scheduling-switch-paused records.
+// Group queries inspect
 // ProviderGroups, while includeGrouped allows grouped records in a request
 // lacking an explicit group.
 func (m *mockProviderRepoForPlatform) availabilityRecords(_ context.Context, groupID *int64, platforms []string, includeGrouped bool) ([]gatewayprovider.ExecutionProvider, error) {
@@ -266,7 +267,7 @@ func (m *mockProviderRepoForPlatform) availabilityRecords(_ context.Context, gro
 	}
 	result := make([]gatewayprovider.ExecutionProvider, 0, len(m.providers))
 	for _, acc := range m.providers {
-		if _, ok := platformSet[acc.Record.Platform]; !ok || acc.Record.Status != billing.StatusActive || !acc.Record.Schedulable {
+		if _, ok := platformSet[acc.Record.Platform]; !ok || acc.Record.Status != billing.StatusActive {
 			continue
 		}
 		if groupID != nil {
@@ -996,10 +997,11 @@ func (r schedulerTestOpenAIProviderRepo) ListSchedulableUngroupedByPlatform(ctx 
 	return r.ListSchedulableByPlatform(ctx, platform)
 }
 
-// ListModelAvailabilityCandidates filters active schedulable fixture records by
-// platform and optional group membership. Missing request groups with
-// includeGrouped false fail the membership predicate, yielding an empty
-// diagnosis pool under this fixture.
+// ListModelAvailabilityCandidates filters active fixture records by platform
+// and optional group membership, including records paused by clearing their
+// scheduling switch. Missing request groups with includeGrouped false fail
+// the membership predicate, yielding an empty diagnosis pool under this
+// fixture.
 func (r schedulerTestOpenAIProviderRepo) ListModelAvailabilityCandidates(_ context.Context, groupID *int64, platforms []string, includeGrouped bool) ([]gatewayprovider.ExecutionProvider, error) {
 	platformSet := make(map[string]struct{}, len(platforms))
 	for _, platform := range platforms {
@@ -1007,7 +1009,7 @@ func (r schedulerTestOpenAIProviderRepo) ListModelAvailabilityCandidates(_ conte
 	}
 	result := make([]gatewayprovider.ExecutionProvider, 0, len(r.providers))
 	for _, provider := range r.providers {
-		if _, ok := platformSet[provider.Record.Platform]; !ok || provider.Record.Status != billing.StatusActive || !provider.Record.Schedulable {
+		if _, ok := platformSet[provider.Record.Platform]; !ok || provider.Record.Status != billing.StatusActive {
 			continue
 		}
 		if groupID != nil && !openAIStickyProviderMatchesGroup(&provider, groupID) {

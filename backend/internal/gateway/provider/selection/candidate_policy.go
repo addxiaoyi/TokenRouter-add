@@ -91,6 +91,9 @@ type (
 		// stable while the captured policy is reused for candidate eligibility checks.
 		groupID  *int64 // admitted selection group
 		stickyID int64  // bound provider identifier
+		// platform is the selection platform filter, retained so configured-pool
+		// model diagnosis inspects the same platform scope selection attempted.
+		platform string // selection platform filter
 	}
 )
 
@@ -188,8 +191,11 @@ func resetChatToolObservation(ctx context.Context, id int64, stage chatToolCheck
 // provider for eligibility rechecks. The sticky reader's returned ID supplies
 // window-cost and RPM reserve eligibility even when the read also reports an
 // error; zero selects the ordinary candidate allowance.
-func (s *Compatible) withCandidatePolicy(ctx context.Context, groupID *int64, session string) context.Context {
+func (s *Compatible) withCandidatePolicy(ctx context.Context, groupID *int64, session string, platform ...string) context.Context {
 	state := candidatePolicy{groupID: groupID}
+	if len(platform) > 0 {
+		state.platform = platform[0]
+	}
 	if session != "" && s.cache != nil {
 		// Affinity is optional input for candidate eligibility. Retain the sticky
 		// reader's identifier and discard its error so reserve checks use the
