@@ -8,9 +8,39 @@ export default {
   sections: '指南目录',
   connect: '接入网关',
   examples: '请求示例',
+  clients: '桌面客户端',
+  clientGuide: 'Magpie 与 CC Switch 接入',
+  clientIntro:
+    '从官方渠道下载安装包，添加 Helstare 网关、API 密钥和可用模型，即可在桌面客户端中发送请求。',
+  downloadClient: '下载客户端',
+  clientManual: '使用教程',
+  clientProject: '项目主页',
+  clientModelHint: '可用模型和接口取决于 API 密钥的分组权限。配置上方的网关地址和密钥后，可先查看',
+  clientApps: {
+    magpie: {
+      title: 'Magpie',
+      description: '在一个桌面网关中管理模型供应商，并把可使用的模型接入兼容客户端。',
+      step1: '下载并安装官方 Magpie 版本，打开 Providers（供应商）。',
+      step2: '点击「＋ Add provider」，选择 Custom，名称填写 Helstare。',
+      step3:
+        '填入 API 密钥。OpenAI 地址保留 /v1，Anthropic 地址填网关根地址。按分组支持的协议填写。',
+      step4: '保存后打开 Agents，点击目标客户端的模型名，选中 Helstare 下的模型，再开一个新会话。',
+    },
+    ccswitch: {
+      title: 'CC Switch',
+      description: '集中切换 Claude Code、Codex 等客户端的自定义 API 供应商配置。',
+      step1: '下载并安装官方 CC Switch 版本，选择需要接入的目标客户端。',
+      step2: '点击「添加供应商」，选「自定义配置」，填写名称和 API 密钥。',
+      step3:
+        'Codex 使用 Responses 协议和带 /v1 的 OpenAI 地址；Claude Code 使用 Messages 协议和 Anthropic 根地址。选择分组支持的模型 ID。',
+      step4:
+        '保存并切换到该供应商，再发起一次请求；遇到接口不支持时，请先检查模型页的协议和分组权限。',
+    },
+  },
   errors: '常见错误',
   externalDocs: '外部文档',
   baseUrl: 'OpenAI 兼容接口地址',
+  anthropicUrl: 'Anthropic 兼容接口根地址',
   copyUrl: '复制地址',
   stepKey: '为需要使用的分组创建密钥，在服务端通过 API_KEY 环境变量保存。',
   stepModel: '用该密钥调用 GET /v1/models，将示例中的模型 ID 替换为支持对应接口的可用模型。',

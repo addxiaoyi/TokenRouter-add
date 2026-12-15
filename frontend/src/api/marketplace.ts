@@ -1,25 +1,31 @@
 import { apiClient } from './client'
-import type { MarketplaceGroup, MarketplaceStats } from '@/api/marketplace.types'
+import type { MarketplaceGroup, MarketplaceModel, MarketplaceStats } from '@/api/marketplace.types'
 
 /**
  * marketplace.ts retrieves public and authenticated model groups with summary
- * statistics. The model query disables capacity aggregation because the
- * marketplace display uses prices and availability, and both responses are
- * returned through the shared browser API client. Personal queries use a separate
- * endpoint so homepage callers cannot accidentally include exclusive groups.
+ * statistics. Broad catalogue reads skip capacity aggregation and per-protocol
+ * attribute ranges; callers can request those ranges for detailed inspection.
+ * Personal queries use a separate endpoint so public callers cannot include
+ * exclusive groups accidentally.
  */
 
 /**
- * getMarketplaceModels retrieves marketplace models and returns the server
- * response data.
+ * getMarketplaceModels retrieves the public catalog for browsing and search.
+ * Cards use overall capabilities and protocol labels; the detail dialog fetches
+ * individual protocol ranges only for the selected offer. The homepage can
+ * request counts without model rows when it displays provider categories. A
+ * caller replacing its selection can cancel the read with its own signal.
  */
-export async function getMarketplaceModels(): Promise<MarketplaceGroup[]> {
-  /**
-   * The marketplace needs prices and availability for display; skipping capacity
-   * aggregation reduces the server work needed for this request.
-   */
+export async function getMarketplaceModels(
+  options: { summaryOnly?: boolean; signal?: AbortSignal } = {},
+): Promise<MarketplaceGroup[]> {
   const { data } = await apiClient.get<MarketplaceGroup[]>('/marketplace/models', {
-    params: { include_capacity: false },
+    signal: options.signal,
+    params: {
+      include_capacity: false,
+      omit_protocol_attributes: true,
+      summary_only: options.summaryOnly || undefined,
+    },
   })
   return data
 }
@@ -31,17 +37,37 @@ export async function getMarketplaceModels(): Promise<MarketplaceGroup[]> {
  */
 export async function getAvailableMarketplaceModels(): Promise<MarketplaceGroup[]> {
   const { data } = await apiClient.get<MarketplaceGroup[]>('/marketplace/models/available', {
-    params: { include_capacity: false },
+    params: { include_capacity: false, omit_protocol_attributes: true },
   })
   return data
 }
 
 /**
- * getMarketplaceStats retrieves marketplace stats and returns the server
- * response data.
+ * getMarketplaceOffer requests one model with its protocol ranges. An empty
+ * response means the offer is no longer visible. Match both identifiers even
+ * when a server returns multiple groups during a rolling upgrade.
  */
-export async function getMarketplaceStats(): Promise<MarketplaceStats> {
-  const { data } = await apiClient.get<MarketplaceStats>('/marketplace/stats')
+export async function getMarketplaceOffer(
+  groupID: number,
+  modelID: string,
+  authenticated: boolean,
+  signal: AbortSignal,
+): Promise<MarketplaceModel | undefined> {
+  const path = authenticated ? '/marketplace/models/available' : '/marketplace/models'
+  const { data: groups } = await apiClient.get<MarketplaceGroup[]>(path, {
+    params: { include_capacity: false, group_id: groupID, model: modelID },
+    signal,
+  })
+  return groups.find((group) => group.id === groupID)?.models.find((model) => model.id === modelID)
+}
+
+/**
+ * getMarketplaceStats retrieves public usage counters for the built-in homepage.
+ * Its optional signal lets the page stop a pending read when custom content
+ * replaces the statistics panel or the visitor leaves.
+ */
+export async function getMarketplaceStats(signal?: AbortSignal): Promise<MarketplaceStats> {
+  const { data } = await apiClient.get<MarketplaceStats>('/marketplace/stats', { signal })
   return data
 }
 
@@ -52,6 +78,7 @@ export async function getMarketplaceStats(): Promise<MarketplaceStats> {
 export const marketplaceAPI = {
   getMarketplaceModels,
   getAvailableMarketplaceModels,
+  getMarketplaceOffer,
   getMarketplaceStats,
 }
 

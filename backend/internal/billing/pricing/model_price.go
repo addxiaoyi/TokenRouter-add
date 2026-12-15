@@ -90,6 +90,7 @@ func ResolveModelPricing(model string, catalogPrice *CatalogModelPricing) (*Mode
 		CacheCreationPricePerToken:         defaultWrite,
 		CacheCreationPricePerTokenPriority: catalogPricing.CacheCreationInputTokenCostPriority,
 		CacheReadPricePerToken:             catalogPricing.CacheReadInputTokenCost,
+		CacheReadPricePresent:              catalogPricing.CacheReadPricePresent || catalogPricing.CacheReadInputTokenCost > 0,
 		CacheReadPricePerTokenPriority:     catalogPricing.CacheReadInputTokenCostPriority,
 		CacheCreation5mPrice:               price5m,
 		CacheCreation5mPriceExplicit:       explicit5m || enableBreakdown && (price5m > 0 || catalogPricing.CacheCreationPricePresent),

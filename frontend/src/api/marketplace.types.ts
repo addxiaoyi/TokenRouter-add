@@ -19,8 +19,12 @@ export type MarketplacePriceStatus = 'priced' | 'unpriced'
 export interface MarketplaceServiceTierPricing {
   input_price_per_token?: number // USD per ordinary input token.
   output_price_per_token?: number // USD per output token.
+  // cache_read_price_per_token preserves zero as free cached input; omission means
+  // this service tier has no known cache-read quote to display.
   cache_read_price_per_token?: number // USD per cache-read token.
   cache_write_price_per_token?: number // USD per aggregate cache write.
+  // TTL-specific cache-write fields retain explicit free rates when supplied.
+  cache_write_5m_price_per_token?: number // USD per five-minute cache write.
   cache_write_1h_price_per_token?: number // USD per hourly cache write.
   cache_write_30m_price_per_token?: number // USD per thirty-minute cache write.
   cache_write_12h_price_per_token?: number // USD per twelve-hour cache write.
@@ -35,6 +39,8 @@ export interface MarketplacePricingInterval {
   image_input_price_per_token?: number // Image input price per token.
   output_price_per_token?: number // Output price per token.
   cache_write_price_per_token?: number // Cache write price per token.
+  // TTL-specific cache-write fields retain explicit free rates when supplied.
+  cache_write_5m_price_per_token?: number // Cache write 5m price per token.
   cache_write_1h_price_per_token?: number // Cache write 1h price per token.
   cache_write_30m_price_per_token?: number // USD per thirty-minute cache write.
   cache_write_12h_price_per_token?: number // USD per twelve-hour cache write.
@@ -42,14 +48,17 @@ export interface MarketplacePricingInterval {
   fast_cache_write_12h_price_per_token?: number // Fast USD per twelve-hour cache write.
   flex?: MarketplaceServiceTierPricing // Effective Flex token rates.
   ultrafast?: MarketplaceServiceTierPricing // Effective Ultrafast token rates.
+  // cache_read_price_per_token preserves zero as free cached input within this
+  // interval; omission leaves its cache price unavailable rather than free.
   cache_read_price_per_token?: number // Cache read price per token.
   image_output_price_per_token?: number // Image output price per token.
   fast_input_price_per_token?: number // Fast input price per token.
   fast_image_input_price_per_token?: number // Fast image input price per token.
   fast_output_price_per_token?: number // Fast output price per token.
   fast_cache_write_price_per_token?: number // Fast cache write price per token.
+  fast_cache_write_5m_price_per_token?: number // Fast cache write 5m price per token.
   fast_cache_write_1h_price_per_token?: number // Fast cache write 1h price per token.
-  fast_cache_read_price_per_token?: number // Fast cache read price per token.
+  fast_cache_read_price_per_token?: number // Fast cache-read price; zero is free.
   fast_image_output_price_per_token?: number // Fast image output price per token.
 }
 
@@ -83,6 +92,8 @@ export interface MarketplaceModelPricing {
   image_input_price_per_token?: number // Image input price per token.
   output_price_per_token?: number // Output price per token.
   cache_write_price_per_token?: number // Cache write price per token.
+  // TTL-specific cache-write fields retain explicit free rates when supplied.
+  cache_write_5m_price_per_token?: number // Cache write 5m price per token.
   cache_write_1h_price_per_token?: number // Cache write 1h price per token.
   cache_write_30m_price_per_token?: number // USD per thirty-minute cache write.
   cache_write_12h_price_per_token?: number // USD per twelve-hour cache write.
@@ -90,14 +101,17 @@ export interface MarketplaceModelPricing {
   fast_cache_write_12h_price_per_token?: number // Fast USD per twelve-hour cache write.
   flex?: MarketplaceServiceTierPricing // Effective Flex token rates.
   ultrafast?: MarketplaceServiceTierPricing // Effective Ultrafast token rates.
+  // cache_read_price_per_token includes the group rate and retains explicit zero;
+  // omission means the selected offer has no known cache-read quote.
   cache_read_price_per_token?: number // Cache read price per token.
   image_output_price_per_token?: number // Image output price per token.
   fast_input_price_per_token?: number // Fast input price per token.
   fast_image_input_price_per_token?: number // Fast image input price per token.
   fast_output_price_per_token?: number // Fast output price per token.
   fast_cache_write_price_per_token?: number // Fast cache write price per token.
+  fast_cache_write_5m_price_per_token?: number // Fast cache write 5m price per token.
   fast_cache_write_1h_price_per_token?: number // Fast cache write 1h price per token.
-  fast_cache_read_price_per_token?: number // Fast cache read price per token.
+  fast_cache_read_price_per_token?: number // Fast cache-read price; zero is free.
   fast_image_output_price_per_token?: number // Fast image output price per token.
   context_intervals?: MarketplacePricingInterval[] // Context-length price intervals.
   // Multiplier applied to every token unit price when the final reasoning effort is max.

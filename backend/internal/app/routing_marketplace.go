@@ -66,7 +66,7 @@ func (a marketplaceGroupAccess) AllowedGroupIDs(ctx context.Context, userID int6
 // model-attribute resolver for later queries. Availability comes from recorded
 // user traffic, not probe history.
 func provideMarketplace(groups *routingpostgres.GroupStore, store *settings.Store, catalogue *routing.RequestableCatalogue, prices *billing.PriceResolver, calculator *billing.Calculator, capacity *routing.CapacityService, availability routing.MarketplaceAvailability, cfg *config.Config, attributes *routing.ModelAttributeService) *routing.Marketplace {
-	options := routing.MarketplaceOptions{Attributes: attributes.ResolveMarketplaceGroups, Timezone: cfg.Timezone, Now: time.Now, Warn: slog.Warn}
+	options := routing.MarketplaceOptions{AttributesWithProtocolOptions: attributes.ResolveMarketplaceGroupsWithProtocolAttributes, Timezone: cfg.Timezone, Now: time.Now, Warn: slog.Warn}
 	return routing.NewMarketplace(groups, store, catalogue, catalogue.Resolver, marketplacePrices{prices, calculator}, capacity, availability, options)
 }
 

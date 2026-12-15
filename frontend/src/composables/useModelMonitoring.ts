@@ -14,8 +14,10 @@ import {
 //
 // Changing the account or quoted offers clears the old snapshot synchronously and
 // cancels its request. A generation check also retires completions from transports
-// that finish during cancellation. Same-scope refresh failures retain their known
-// timestamp and expose a warning, while visible mounted pages refresh each minute.
+// that finish during cancellation. Vue batches replacement reads until synchronous
+// filter and pagination updates settle, so only the final visible offers are sent.
+// Same-scope refresh failures retain their known timestamp and expose a warning,
+// while visible mounted pages refresh each minute.
 
 // useModelMonitoring owns request lifetimes for authenticated model observations.
 // Call during setup with at most twenty-four exact offers. An empty set pauses
@@ -33,6 +35,10 @@ export function useModelMonitoring(offers: Ref<readonly MonitoringModelOffer[]>)
   let generation = 0
   let controller: AbortController | undefined
   let timer: ReturnType<typeof setInterval> | undefined
+
+  // scope identifies the account and ordered offers, sharing one invalidation
+  // identity between immediate retirement and the batched replacement request.
+  const scope = computed(() => JSON.stringify([auth.user?.id, auth.isAuthenticated, offers.value]))
 
   // Read state distinguishes authentication, availability, and request failures
   // from successful reads whose quoted models have no measured requests yet.
@@ -76,7 +82,7 @@ export function useModelMonitoring(offers: Ref<readonly MonitoringModelOffer[]>)
   }
 
   watch(
-    [() => auth.user?.id, () => auth.isAuthenticated, () => JSON.stringify(offers.value)],
+    scope,
     () => {
       // Invalidate observations before rendering a new catalog scope; a model's
       // previous quote must never supply the next quote's performance measurements.
@@ -85,10 +91,12 @@ export function useModelMonitoring(offers: Ref<readonly MonitoringModelOffer[]>)
       snapshot.value = null
       loading.value = false
       failed.value = false
-      void refresh()
     },
-    { immediate: true, flush: 'sync' },
+    { flush: 'sync' },
   )
+  // Filters can reset the page in the same update. Read after Vue batches those
+  // changes so intermediate offers never start a request that immediately cancels.
+  watch(scope, () => void refresh(), { immediate: true })
   onMounted(() => {
     // The observation window advances only on a read, so visible pages refresh
     // periodically rather than showing yesterday's samples under today's time label.

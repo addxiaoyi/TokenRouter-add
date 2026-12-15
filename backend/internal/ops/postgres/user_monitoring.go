@@ -200,8 +200,14 @@ func userMonitoringSuccessSQL(alias string) string {
 // model totals, group totals, and interval histories so changing presentation
 // cannot change which failures qualify for the observation window.
 func userMonitoringFailureSQL(alias string) string {
+	return userMonitoringFailureEligibilitySQL(alias) + ` AND ` + userMonitoringCustomerSQL(alias)
+}
+
+// userMonitoringFailureEligibilitySQL selects authenticated terminal service failures.
+// The caller applies the configured Freewatch key exclusion at the narrowest useful scope,
+// keeping group-level reads unchanged while model reads reuse their request-level key set.
+func userMonitoringFailureEligibilitySQL(alias string) string {
 	return alias + `.is_count_tokens=FALSE AND ` + alias + `.user_id IS NOT NULL
-        AND ` + userMonitoringCustomerSQL(alias) + `
         AND COALESCE(` + alias + `.status_code,0)>=400
         AND COALESCE(` + alias + `.error_owner,'')<>'client' AND ` +
 		opsSLACountableSQL(alias+".status_code", alias+".upstream_status_code", alias+".upstream_errors", alias+".error_owner", alias+".is_business_limited", nil)

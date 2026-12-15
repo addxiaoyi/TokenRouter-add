@@ -2,17 +2,25 @@
 import { computed, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue'
 import { observeReducedMotion, observeVisualActivity } from '@/utils/visualActivity'
 
-// GradientASCII.vue renders a procedural WebGL2 light field with sampled ASCII
-// glyphs, optional halo passes, grain, and pointer ripples. Shader programs,
-// glyph textures, and render targets belong to one mounted component and remain
-// allocated while its retained image is outside the viewport.
+// GradientASCII.vue implements the React Bits shader pipeline, rendering field,
+// glyph, halo, and composite passes while retaining theme and interaction settings.
+// WebGL compiles each stage for independent shader workloads and samples each
+// monospaced character through a 60-by-100 atlas cell; the 2D fallback reproduces
+// those field tones and glyph bounds when WebGL is unavailable. Both renderers
+// share the same visibility, reduced-motion, opacity, and setup rules, preventing
+// unsupported devices from replacing the intended artwork with a text overlay.
+
+// The WebGL font atlas refreshes after font loading completes; cleanup retires the
+// active path's observers and GPU resources, and pending callbacks cannot revive it.
 //
-// Viewport intersection and document visibility jointly admit animation frames.
-// Leaving either cancels scheduled work, and re-entry restarts timing without
-// integrating the hidden interval. The live system motion preference suppresses
-// animated field time and transient pointer effects while retaining one static
-// render. Unmount releases observers and GPU resources independently of pending
-// font loading, whose completion checks the renderer's disposal state.
+// Viewport intersection and document visibility admit frames for either renderer.
+// Each path owns its animation handle, observers, input listeners, and canvas
+// sizing, while the WebGL path additionally owns shader programs, glyph textures,
+// and render targets. Leaving view cancels scheduled work; re-entry starts with a
+// fresh clock. Reduced motion retains one static render, and unmount releases the
+// active renderer's resources without relying on pending font loading. A separate
+// canvas keeps 2D drawing available when WebGL has already claimed its surface
+// before shader initialization fails.
 
 export type GradientASCIIShape = 'horizon' | 'pinch' | 'rise' | 'eclipse'
 
@@ -91,6 +99,9 @@ type Target = {
 type Atlas = { texture: WebGLTexture | null; count: number; grid: number[] }
 
 type Point = { x: number; y: number; age: number }
+
+// FallbackField retains the separate palette tones and reveal used by the GPU field pass.
+type FallbackField = { first: number; second: number; blend: number; order: number }
 
 const MAX_COLORS = 8
 const MAX_CLICKS = 4
@@ -420,6 +431,107 @@ const toLab = ([r, g, b]: number[]): number[] => {
   ]
 }
 
+// labToRgb converts a perceptual palette sample back to linear RGB channels.
+const labToRgb = ([l, a, b]: number[]) => {
+  const light = l + 0.3963377774 * a + 0.2158037573 * b
+  const middle = l - 0.1055613458 * a - 0.0638541728 * b
+  const dark = l - 0.0894841775 * a - 1.291485548 * b
+  const lightCube = light ** 3
+  const middleCube = middle ** 3
+  const darkCube = dark ** 3
+  return [
+    4.0767416621 * lightCube - 3.3077115913 * middleCube + 0.2309699292 * darkCube,
+    -1.2684380046 * lightCube + 2.6097574011 * middleCube - 0.3413193965 * darkCube,
+    -0.0041960863 * lightCube - 0.7034186147 * middleCube + 1.707614701 * darkCube,
+  ]
+}
+
+// hash12 supplies the stable per-cell randomness used by shader density and glyph selection.
+const hash12 = (x: number, y: number) => {
+  let first = (((x * 0.1031) % 1) + 1) % 1
+  let second = (((y * 0.1031) % 1) + 1) % 1
+  let third = first
+  const dot = first * (second + 33.33) + second * (third + 33.33) + third * (first + 33.33)
+  first += dot
+  second += dot
+  third += dot
+  const sample = (first + second) * third
+  return sample - Math.floor(sample)
+}
+
+// hash22 creates the deterministic signed noise gradients used by the GPU field shader.
+const hash22 = (x: number, y: number): [number, number] => {
+  let first = (((x * 0.1031) % 1) + 1) % 1
+  let second = (((y * 0.103) % 1) + 1) % 1
+  let third = (((x * 0.0973) % 1) + 1) % 1
+  const dot = first * (second + 33.33) + second * (third + 33.33) + third * (first + 33.33)
+  first += dot
+  second += dot
+  third += dot
+  const firstSample = (first + second) * third
+  const secondSample = (first + third) * second
+  return [
+    (firstSample - Math.floor(firstSample)) * 2 - 1,
+    (secondSample - Math.floor(secondSample)) * 2 - 1,
+  ]
+}
+
+// noise samples the same smoothed gradient grid as the GPU field shader.
+const noise = (x: number, y: number) => {
+  const cellX = Math.floor(x)
+  const cellY = Math.floor(y)
+  const fractionX = x - cellX
+  const fractionY = y - cellY
+  const smoothX = fractionX ** 3 * (fractionX * (fractionX * 6 - 15) + 10)
+  const smoothY = fractionY ** 3 * (fractionY * (fractionY * 6 - 15) + 10)
+  const topLeft = hash22(cellX, cellY)
+  const topRight = hash22(cellX + 1, cellY)
+  const bottomLeft = hash22(cellX, cellY + 1)
+  const bottomRight = hash22(cellX + 1, cellY + 1)
+  const top =
+    topLeft[0] * fractionX +
+    topLeft[1] * fractionY +
+    (topRight[0] * (fractionX - 1) +
+      topRight[1] * fractionY -
+      (topLeft[0] * fractionX + topLeft[1] * fractionY)) *
+      smoothX
+  const bottom =
+    bottomLeft[0] * fractionX +
+    bottomLeft[1] * (fractionY - 1) +
+    (bottomRight[0] * (fractionX - 1) +
+      bottomRight[1] * (fractionY - 1) -
+      (bottomLeft[0] * fractionX + bottomLeft[1] * (fractionY - 1))) *
+      smoothX
+  return 0.5 + 0.5 * (top + (bottom - top) * smoothY)
+}
+
+// sampleGradientColor reproduces the GPU's blended OKLab ramp and sRGB output encoding.
+const sampleGradientColor = (
+  firstTone: number,
+  secondTone: number,
+  blend: number,
+  ramp: number[][],
+): [number, number, number] => {
+  const sampleRamp = (value: number) => {
+    const position = smoothstep(0.3, 1, value) * (ramp.length - 1)
+    const index = Math.floor(position)
+    const fraction = position - index
+    const first = ramp[index] ?? ramp[0] ?? [0, 0, 0]
+    const second = ramp[Math.min(index + 1, ramp.length - 1)] ?? first
+    return first.map((channel, index) => channel + (second[index] - channel) * fraction)
+  }
+  const first = sampleRamp(firstTone)
+  const second = sampleRamp(secondTone)
+  const linear = labToRgb(
+    first.map((channel, index) => channel + (second[index] - channel) * blend),
+  )
+  return linear.map((channel) => {
+    const bounded = clamp(channel, 0, 1)
+    const encoded = bounded <= 0.0031308 ? bounded * 12.92 : 1.055 * bounded ** (1 / 2.4) - 0.055
+    return Math.round(encoded * 255)
+  }) as [number, number, number]
+}
+
 const compile = (gl: WebGL2RenderingContext, type: number, source: string) => {
   const shader = gl.createShader(type)
   if (!shader) return null
@@ -550,8 +662,14 @@ const props = withDefaults(defineProps<GradientASCIIProps>(), {
 
 const containerRef = ref<HTMLDivElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+// fallbackCanvasRef owns the independent 2D surface; usesFallback selects which canvas is visible.
+// Both renderer teardowns remain separate so a failed WebGL startup cannot leave
+// observers, event listeners, or frame handles attached to the fallback path.
+const fallbackCanvasRef = ref<HTMLCanvasElement | null>(null)
+const usesFallback = ref(false)
 let wakeHandler: (() => void) | null = null
 let teardown: (() => void) | null = null
+let teardownFallback: (() => void) | null = null
 
 const settings = computed<Settings>(() => {
   const palette = (
@@ -590,12 +708,510 @@ const settings = computed<Settings>(() => {
   }
 })
 
-// setup compiles the field, halo, blur, and composite passes for this component.
-// It owns their textures, observers, pointer listeners, and pending frames until
-// teardown. Viewport and tab visibility decide when retained GPU state may render;
-// a resumed frame uses a fresh clock. System motion changes retire pointer
-// effects and publish a static field, while font completions can rebuild the
-// atlas only while this renderer remains alive.
+// smoothstep interpolates between edges with a cubic curve.
+const smoothstep = (edge0: number, edge1: number, value: number): number => {
+  const amount = clamp((value - edge0) / (edge1 - edge0), 0, 1)
+  return amount * amount * (3 - 2 * amount)
+}
+
+// sampleFallbackField reproduces the original field shader's palette tones and intro mask.
+// It receives centered shader coordinates and returns the two blended gradient
+// samples separately because the horizon mixes them while the other shapes retain
+// the original single-tone field. Each shape's edge drives the moving intro reveal;
+// dim regions stay transparent instead of turning the space backdrop into lettering.
+const sampleFallbackField = (
+  x: number,
+  y: number,
+  aspect: number,
+  time: number,
+  s: Settings,
+): FallbackField => {
+  const px = x / s.scale
+  const py = y / s.scale
+  const seedX = s.variation * 3.17
+  const seedY = s.variation * 1.91
+  const warpX = noise(px * 1.6 + seedX, py * 1.6 + seedY + time * 0.3) - 0.5
+  const warpY = noise(px * 1.6 + seedY + 4.3, py * 1.6 + seedX - time * 0.24) - 0.5
+  const flow = s.flow * (s.shape === SHAPES.eclipse ? 0.04 : 0.18)
+  const qx = px + warpX * flow
+  const qy = py + warpY * flow
+
+  if (s.shape === SHAPES.horizon) {
+    const span = 0.5 * Math.max(aspect, 1)
+    const horizontal = qx / span
+    const edge = qy - (-0.17 - 0.2 * horizontal * horizontal + 0.02 * Math.sin(time * 0.6))
+    const softness = 0.05 + 0.17 * s.softness
+    const rim = 0.38 * smoothstep(-softness, 0.42, edge)
+    const sunX = 0.08 * Math.sin(time * 0.31) * span
+    const spread = Math.hypot((qx - sunX) / (0.95 * span), (qy - 0.58) / 0.75)
+    const sky = 0.55 + 0.45 * smoothstep(0.2, 0.95, spread)
+    return {
+      first: rim,
+      second: sky,
+      blend: smoothstep(0.18, 0.62, edge),
+      order: clamp(edge * 1.3, 0, 1),
+    }
+  }
+
+  if (s.shape === SHAPES.pinch) {
+    const span = 0.5 * Math.max(aspect, 0.75)
+    const horizontal = qx / span
+    const sway = 0.02 * Math.sin(horizontal * 1.7 + time * 0.55)
+    const breathe = 1 + 0.06 * Math.sin(time * 0.8)
+    const width = (0.13 + 0.22 * horizontal * horizontal) * breathe * (0.85 + 0.35 * s.softness)
+    const distance = Math.abs(qy - sway)
+    const intensity =
+      Math.exp(-((distance / width) ** 2.2)) *
+      (0.42 + 0.58 * Math.exp(-horizontal * horizontal * 1.8))
+    return {
+      first: intensity,
+      second: intensity,
+      blend: 0,
+      order: clamp(distance * 2.4 + Math.abs(horizontal) * 0.3, 0, 1),
+    }
+  }
+
+  if (s.shape === SHAPES.rise) {
+    const wide = Math.max(aspect, 0.9)
+    const centerX = 0.05 * Math.sin(time * 0.45) * wide
+    const centerY = -0.7
+    const radiusX = 0.82 * wide
+    const radiusY = 0.64 * (1 + 0.04 * Math.sin(time * 0.8))
+    const distance = Math.hypot((qx - centerX) / radiusX, (qy - centerY) / radiusY)
+    const softness = 0.6 + 0.55 * s.softness
+    const intensity = clamp(clamp(1 - distance, 0, 1) ** softness * 1.35, 0, 1)
+    return {
+      first: intensity,
+      second: intensity,
+      blend: 0,
+      order: clamp((distance - 0.2) * 1.3, 0, 1),
+    }
+  }
+
+  const fit = Math.min(1, aspect * 1.25)
+  const radius = 0.23 * fit * (1 + 0.015 * Math.sin(time * 0.9))
+  const distanceFromCenter = Math.hypot(qx, qy)
+  const angle = Math.atan2(qy, qx)
+  const rays =
+    noise(Math.cos(angle) * 2.2 + time * 0.08, Math.sin(angle) * 2.2 + time * 0.08) * 0.8 + 0.6
+  const distance = distanceFromCenter - radius
+  const reach = (0.07 + 0.08 * s.softness) * rays * fit
+  const intensity =
+    smoothstep(-0.006, 0.006 + 0.02 * s.softness, distance) *
+    Math.exp(-Math.max(distance, 0) / reach)
+  return {
+    first: intensity,
+    second: intensity,
+    blend: 0,
+    order: clamp(distance * 2, 0, 1),
+  }
+}
+
+// startFallback renders the existing light field with Canvas2D when WebGL cannot produce a usable frame.
+// It uses the same normalized settings, font, shape, palette, visibility state,
+// reduced-motion preference, and frame-rate limit as the WebGL renderer. Its
+// separate canvas and cleanup preserve rendering after WebGL claims its own
+// drawing context. Settings changes wake the active path, and teardown releases
+// only this renderer's observer, listeners, and scheduled frame.
+const startFallback = () => {
+  if (usesFallback.value) return
+  const container = containerRef.value
+  const canvas = fallbackCanvasRef.value
+  const context = canvas?.getContext('2d')
+  if (!container || !canvas || !context) {
+    console.warn('[GradientASCII.vue] Canvas2D fallback is unavailable')
+    return
+  }
+
+  usesFallback.value = true
+  let width = 1
+  let height = 1
+  let ratio = 1
+  let time = 0
+  let glyphTime = 0
+  let raf = 0
+  let last = 0
+  let visible = true
+  let disposed = false
+  let mediaReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  const pointer = { x: 0, y: 0, inside: false }
+  const clicks: Point[] = []
+  const trail: Point[] = []
+  const isReduced = () => mediaReduced && !props.ignoreReducedMotion
+  let introClock = settings.value.intro && !isReduced() ? 0 : 1
+  // colorProbe parses palette entries once per palette; colorRamp retains OKLab channels for interpolation.
+  const colorProbe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+  const fieldCanvas = document.createElement('canvas')
+  const fieldContext = fieldCanvas.getContext('2d')
+  const glyphCanvas = document.createElement('canvas')
+  const glyphContext = glyphCanvas.getContext('2d')
+  const stampCanvas = document.createElement('canvas')
+  stampCanvas.width = ATLAS_CELL_W
+  stampCanvas.height = ATLAS_CELL_H
+  const stampContext = stampCanvas.getContext('2d')
+  let paletteKey = ''
+  let colorRamp: number[][] = []
+  let fontKey = ''
+  let fontRefresh = false
+
+  // syncFont refreshes rasterized glyphs when the selected family or character set changes.
+  // Font completion wakes only this live renderer, while a rejected request keeps the
+  // browser's available glyphs and reports the unavailable family for diagnosis.
+  const syncFont = () => {
+    const s = settings.value
+    const key = `${s.fontFamily}|${s.characters}`
+    if (key === fontKey && !fontRefresh) return
+    const changed = key !== fontKey
+    fontKey = key
+    fontRefresh = false
+    const glyphs = [...new Set([...s.characters].filter((char) => char !== '\n' && char !== '\r'))]
+    if (!glyphs.length) glyphs.push(' ')
+    const columns = Math.min(ATLAS_COLUMNS, glyphs.length)
+    glyphCanvas.width = columns * ATLAS_CELL_W
+    glyphCanvas.height = Math.ceil(glyphs.length / columns) * ATLAS_CELL_H
+    if (glyphContext) {
+      glyphContext.font = `300 ${Math.round(ATLAS_CELL_H * FONT_SCALE)}px ${s.fontFamily}`
+      glyphContext.textAlign = 'center'
+      glyphContext.textBaseline = 'middle'
+      glyphContext.fillStyle = '#fff'
+      glyphs.forEach((glyph, index) => {
+        glyphContext.fillText(
+          glyph,
+          (index % columns) * ATLAS_CELL_W + ATLAS_CELL_W / 2,
+          Math.floor(index / columns) * ATLAS_CELL_H + ATLAS_CELL_H / 2 + 3,
+        )
+      })
+    }
+    if (!changed) return
+    document.fonts?.load?.(`300 64px ${s.fontFamily}`, s.characters).then(
+      () => {
+        if (disposed || key !== fontKey) return
+        fontRefresh = true
+        wake()
+      },
+      (error) => {
+        if (disposed || key !== fontKey) return
+        console.warn(
+          '[GradientASCII.vue] Font loading failed; keeping the available fallback glyphs',
+          error,
+        )
+      },
+    )
+  }
+
+  // draw follows the source component's field, tone, density, and glyph rules.
+  // The source atlas centers one glyph within each 60-by-100 atlas cell, while
+  // each rendered character cell scales by cellSize and preserves that ratio.
+  // Separate field tones preserve the horizon's rim and sky, and the original
+  // transparency mask keeps dark areas and unfinished intro regions unobtrusive.
+  const draw = () => {
+    if (!fieldContext || !glyphContext || !stampContext) return
+    const s = settings.value
+    syncFont()
+    const cellHeight = s.cellSize
+    const cellWidth = cellHeight * (ATLAS_CELL_W / ATLAS_CELL_H)
+    const columns = Math.ceil(width / cellWidth)
+    const rows = Math.ceil(height / cellHeight)
+    const offsetX = (width - columns * cellWidth) / 2
+    const offsetY = (height - rows * cellHeight) / 2
+    const aspect = width / height
+    const characters = [
+      ...new Set([...s.characters].filter((char) => char !== '\n' && char !== '\r')),
+    ]
+    const glyphs = characters.length ? characters : [' ']
+    const motionEnabled = !isReduced()
+    const nextPaletteKey = s.colors.join(',')
+
+    if (colorProbe && nextPaletteKey !== paletteKey) {
+      paletteKey = nextPaletteKey
+      colorRamp = s.colors.map((color) => {
+        colorProbe.clearRect(0, 0, 1, 1)
+        colorProbe.fillStyle = '#000000'
+        colorProbe.fillStyle = color
+        colorProbe.fillRect(0, 0, 1, 1)
+        const [red, green, blue] = colorProbe.getImageData(0, 0, 1, 1).data
+        return toLab([red / 255, green / 255, blue / 255])
+      })
+    }
+
+    fieldCanvas.width = columns
+    fieldCanvas.height = rows
+    const pixels = fieldContext.createImageData(columns, rows)
+    const samples: { color: number[]; alpha: number; reveal: number }[] = []
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const x = ((offsetX + (column + 0.5) * cellWidth) / width - 0.5) * aspect
+        const y = 0.5 - (offsetY + (row + 0.5) * cellHeight) / height
+        const field = sampleFallbackField(x, y, aspect, time, s)
+        const reveal = s.intro ? smoothstep(0, 1, (introClock * 1.45 - field.order) / 0.45) : 1
+        const intensity = 0.7 + 0.3 * reveal
+        const first = clamp(field.first * intensity, 0, 1)
+        const second = clamp(field.second * intensity, 0, 1)
+        const firstAlpha = smoothstep(0, 0.38, first)
+        const secondAlpha = smoothstep(0, 0.38, second)
+        const alpha = (firstAlpha + (secondAlpha - firstAlpha) * field.blend) * reveal
+        const color = sampleGradientColor(first, second, field.blend, colorRamp)
+        const index = row * columns + column
+        samples.push({ color, alpha, reveal })
+        pixels.data.set([...color, Math.round(alpha * s.gradientOpacity * 255)], index * 4)
+      }
+    }
+    fieldContext.putImageData(pixels, 0, 0)
+    context.globalAlpha = 1
+    context.globalCompositeOperation = 'source-over'
+    context.shadowBlur = 0
+    context.clearRect(0, 0, width, height)
+    context.drawImage(fieldCanvas, offsetX, offsetY, columns * cellWidth, rows * cellHeight)
+    context.globalCompositeOperation = s.lightMode ? 'source-over' : 'lighter'
+
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const left = offsetX + column * cellWidth
+        const top = offsetY + row * cellHeight
+        const x = ((left + cellWidth / 2) / width - 0.5) * aspect
+        const y = 0.5 - (top + cellHeight / 2) / height
+        const sample = samples[row * columns + column]
+        const visible = sample.color.map((channel) =>
+          s.lightMode
+            ? (channel / 255) * sample.alpha + 1 - sample.alpha
+            : (channel / 255) * sample.alpha,
+        )
+        const luma = visible[0] * 0.2126 + visible[1] * 0.7152 + visible[2] * 0.0722
+        const value = s.lightMode ? clamp((1 - luma) * 1.5, 0, 1) : luma
+        const cutoff = smoothstep(0.03, 0.1, value)
+        if (!cutoff) continue
+
+        const cellX = column
+        const cellY = rows - row - 1
+        const random = hash12(cellX + s.variation * 7.31, cellY + s.variation * 7.31)
+        const level = hash12(cellX * 1.73 + 4.1 + s.variation, cellY * 1.73 + 4.1 + s.variation)
+        const glyphTick = Math.floor(glyphTime * 9 + level * 9)
+        const wobble =
+          (hash12(cellX * 2.31 + glyphTick * 17.7, cellY * 2.31 + glyphTick * 17.7) - 0.5) *
+            (motionEnabled ? s.flicker : 0) *
+            0.4 +
+          (level - 0.5) * 0.1
+        const tone = clamp(Math.pow(value, 0.75) + wobble, 0, 1)
+        let scramble = 0
+        for (const point of trail) {
+          const distance = Math.hypot(x - point.x, y - point.y)
+          const fade = (1 - point.age / TRAIL_LIFE) ** 2
+          scramble = Math.max(scramble, fade * Math.exp(-((distance / s.scrambleRadius) ** 2)))
+        }
+
+        for (const click of clicks) {
+          const distance = Math.hypot(x - click.x, y - click.y)
+          const fade = Math.min(1, click.age / 0.08) * (1 - click.age / CLICK_LIFE) ** 2
+          if (s.clickEffect === CLICK_EFFECTS.wave) {
+            const ring = (distance - click.age * 0.75) / 0.06
+            scramble = Math.max(scramble, Math.exp(-(ring * ring)) * fade)
+          } else if (s.clickEffect === CLICK_EFFECTS.burst) {
+            const size = 0.08 + 0.22 * (1 - Math.exp(-click.age * 5))
+            scramble = Math.max(scramble, (1 - smoothstep(size * 0.6, size, distance)) * fade)
+          }
+        }
+
+        const present = random <= s.density * (0.45 + (0.3 + tone * 1.1) * 0.55)
+        if (!present) continue
+        const focus =
+          hash12(cellX * 0.71 + 9.2 + s.variation, cellY * 0.71 + 9.2 + s.variation) <=
+          s.depthOfField
+        const glyphAlpha =
+          s.glyphOpacity * cutoff * (0.45 + 0.55 * (0.35 + 0.65 * level)) * (focus ? 0.5 : 1)
+        let glyphIndex = Math.floor(tone * (glyphs.length - 1) + 0.5)
+        const decode = Math.max(scramble, 1 - sample.reveal)
+        const decodeFrame = Math.floor(glyphTime * 20)
+        if (
+          decode > 0.02 &&
+          glyphs.length > 1 &&
+          hash12(cellX * 3.7 + decodeFrame * 5.3, cellY * 3.7 + decodeFrame * 5.3) < decode * 1.25
+        ) {
+          glyphIndex =
+            1 +
+            Math.floor(
+              hash12(cellX + decodeFrame * 1.37, cellY + decodeFrame * 1.37) * (glyphs.length - 1),
+            )
+        }
+
+        const ink = s.lightMode
+          ? visible.map((channel) => Math.round(channel * 0.8 * 255))
+          : sample.color.map((channel) =>
+              Math.round(clamp((channel / 255) * (0.55 / 0.6) + 0.05, 0, 1) * 255),
+            )
+        const atlasColumns = Math.min(ATLAS_COLUMNS, glyphs.length)
+        stampContext.globalCompositeOperation = 'source-over'
+        stampContext.clearRect(0, 0, ATLAS_CELL_W, ATLAS_CELL_H)
+        stampContext.drawImage(
+          glyphCanvas,
+          (glyphIndex % atlasColumns) * ATLAS_CELL_W,
+          Math.floor(glyphIndex / atlasColumns) * ATLAS_CELL_H,
+          ATLAS_CELL_W,
+          ATLAS_CELL_H,
+          0,
+          0,
+          ATLAS_CELL_W,
+          ATLAS_CELL_H,
+        )
+        stampContext.globalCompositeOperation = 'source-in'
+        stampContext.fillStyle = `rgb(${ink.join(' ')})`
+        stampContext.fillRect(0, 0, ATLAS_CELL_W, ATLAS_CELL_H)
+        context.globalAlpha = glyphAlpha * (s.lightMode ? 1 : 0.6 * sample.alpha)
+        context.shadowColor = `rgb(${ink.join(' ')})`
+        context.shadowBlur = Math.min(cellHeight * (s.glow * 0.5 + (focus ? 0.1 : 0)), 24)
+        context.drawImage(stampCanvas, left, top, cellWidth, cellHeight)
+      }
+    }
+
+    context.globalAlpha = 1
+    context.shadowBlur = 0
+  }
+
+  // frame advances the fallback clock, intro reveal, and click lifetimes for visible rendering.
+  // Visibility changes cancel pending work and restart elapsed-time measurement
+  // when rendering resumes, so hidden intervals do not advance the field. The
+  // maxFps setting limits scheduled draws; reduced motion publishes one static
+  // frame and clears transient effects instead of leaving a recurring loop.
+  const frame = (now: number) => {
+    raf = 0
+    if (disposed || !visible || document.hidden) return
+    const reduced = isReduced()
+    const s = settings.value
+    const minimumFrameMs = s.maxFps < 60 ? 1000 / s.maxFps : 0
+    if (minimumFrameMs > 0 && last && now - last < minimumFrameMs - 1) {
+      raf = requestAnimationFrame(frame)
+      return
+    }
+
+    const delta = last ? clamp((now - last) / 1000, 0.001, 0.067) : 1 / 60
+    last = now
+    if (!reduced) {
+      time += delta * s.speed * 0.5
+      glyphTime += delta * Math.max(s.speed, 0.15)
+    }
+    if (introClock < 1) introClock = Math.min(1, introClock + delta / INTRO_SECONDS)
+    clicks.forEach((click) => {
+      click.age += delta
+    })
+    while (clicks.length && clicks[clicks.length - 1].age > CLICK_LIFE) clicks.pop()
+    trail.forEach((point) => {
+      point.age += delta
+    })
+    while (trail.length && trail[trail.length - 1].age > TRAIL_LIFE) trail.pop()
+    draw()
+
+    if (!reduced || introClock < 1 || clicks.length || trail.length) {
+      raf = requestAnimationFrame(frame)
+      return
+    }
+    last = 0
+  }
+
+  // wake schedules one frame when visibility, settings, or pointer input changes.
+  // Duplicate notifications share the pending handle, and hidden documents remain
+  // gated by frame so late observer callbacks cannot draw in a background tab.
+  function wake() {
+    if (!raf && !disposed && visible && !document.hidden) raf = requestAnimationFrame(frame)
+  }
+
+  // resize updates the backing store at the selected device scale before drawing.
+  // The current field is published immediately so a newly visible or resized canvas
+  // never waits for animation timing to show its first frame.
+  const resize = () => {
+    const s = settings.value
+    width = Math.max(1, container.clientWidth)
+    height = Math.max(1, container.clientHeight)
+    ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2)
+    canvas.width = Math.max(1, Math.round(width * ratio))
+    canvas.height = Math.max(1, Math.round(height * ratio))
+    context.setTransform(ratio, 0, 0, ratio, 0, 0)
+    if (visible && !document.hidden) draw()
+    wake()
+  }
+
+  // locate maps pointer events into the same centered coordinate system as the field.
+  const locate = (event: PointerEvent) => {
+    const rect = container.getBoundingClientRect()
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width)
+    const y = 1 - (event.clientY - rect.top) / Math.max(1, rect.height)
+    pointer.inside = x >= 0 && x <= 1 && y >= 0 && y <= 1
+    pointer.x = (x - 0.5) * (rect.width / Math.max(1, rect.height))
+    pointer.y = y - 0.5
+  }
+
+  // onPointerMove samples pointer position only while visible and wakes the renderer
+  // when the cursor enters or leaves the field. The global listener does not schedule
+  // redraws for unrelated movement elsewhere in the page.
+  const onPointerMove = (event: PointerEvent) => {
+    const wasInside = pointer.inside
+    locate(event)
+    if (!visible || (!pointer.inside && !wasInside)) return
+    if (!settings.value.mouseInteraction || isReduced()) return
+    const head = trail[0]
+    if (
+      pointer.inside &&
+      (!head || Math.hypot(pointer.x - head.x, pointer.y - head.y) >= TRAIL_STEP)
+    ) {
+      trail.unshift({ x: pointer.x, y: pointer.y, age: 0 })
+      trail.length = Math.min(trail.length, MAX_TRAIL)
+    }
+    wake()
+  }
+
+  // onPointerDown records a bounded ripple only for the active field when pointer
+  // interaction is enabled. Reduced-motion and offscreen states reject effects before
+  // they can schedule a frame or extend the click lifetime.
+  const onPointerDown = (event: PointerEvent) => {
+    locate(event)
+    const s = settings.value
+    if (!visible || !pointer.inside || !s.clickEffect || isReduced()) return
+    clicks.unshift({ x: pointer.x, y: pointer.y, age: 0 })
+    if (clicks.length > MAX_CLICKS) clicks.pop()
+    wake()
+  }
+
+  const resizeObserver = new ResizeObserver(resize)
+  resizeObserver.observe(container)
+  const stopActivity = observeVisualActivity(container, (active) => {
+    visible = active
+    cancelAnimationFrame(raf)
+    raf = 0
+    last = 0
+    if (active) wake()
+  })
+  const stopMotion = observeReducedMotion((reduced) => {
+    mediaReduced = reduced
+    if (isReduced()) {
+      introClock = 1
+      clicks.length = 0
+      trail.length = 0
+    }
+    wake()
+  })
+  window.addEventListener('pointermove', onPointerMove, { passive: true })
+  window.addEventListener('pointerdown', onPointerDown, { passive: true })
+  wakeHandler = wake
+  teardownFallback = () => {
+    if (disposed) return
+    disposed = true
+    cancelAnimationFrame(raf)
+    wakeHandler = null
+    resizeObserver.disconnect()
+    stopActivity()
+    stopMotion()
+    window.removeEventListener('pointermove', onPointerMove)
+    window.removeEventListener('pointerdown', onPointerDown)
+  }
+  resize()
+  wake()
+}
+
+// setup selects the WebGL renderer and owns its resources, observers, and input handlers.
+// A missing context or synchronous shader failure selects Canvas2D before GPU
+// observers are installed. When parallel shader compilation completes with an
+// invalid program, setup disposes the WebGL renderer before starting the fallback;
+// that ordering releases its listeners and GPU allocations before another path
+// takes over. The separate canvas preserves the field because context types cannot
+// change on the WebGL-owned surface, and the same settings drive either renderer.
 const setup = () => {
   const container = containerRef.value
   const canvas = canvasRef.value
@@ -606,17 +1222,27 @@ const setup = () => {
     depth: false,
     stencil: false,
   })
-  if (!container || !canvas || !gl) return
+  if (!container || !canvas || !gl) {
+    startFallback()
+    return
+  }
 
   const parallel = gl.getExtension('KHR_parallel_shader_compile')
   const field = link(gl, FIELD)
   const halo = link(gl, HALO)
   const blur = link(gl, BLUR)
   const composite = link(gl, COMPOSITE)
-  if (!field || !halo || !blur || !composite) return
+  if (!field || !halo || !blur || !composite) {
+    ;[field, halo, blur, composite].forEach((item) => {
+      if (item) gl.deleteProgram(item.program)
+    })
+    startFallback()
+    return
+  }
   const programs = [field, halo, blur, composite]
   if (!parallel && !programs.every((item) => resolve(gl, item))) {
     programs.forEach((item) => gl.deleteProgram(item.program))
+    startFallback()
     return
   }
   const vao = gl.createVertexArray()
@@ -893,6 +1519,7 @@ const setup = () => {
       }
       if (!programs.every((item) => resolve(gl, item))) {
         dispose()
+        startFallback()
         return
       }
       ready = true
@@ -1036,6 +1663,8 @@ onMounted(setup)
 onUnmounted(() => {
   teardown?.()
   teardown = null
+  teardownFallback?.()
+  teardownFallback = null
 })
 
 watch(settings, () => {
@@ -1045,7 +1674,18 @@ watch(settings, () => {
 
 <template>
   <div ref="containerRef" :class="['gradient-ascii-container', className]" :style="style">
-    <canvas ref="canvasRef" class="gradient-ascii-canvas" aria-hidden="true" />
+    <canvas
+      v-show="!usesFallback"
+      ref="canvasRef"
+      class="gradient-ascii-canvas"
+      aria-hidden="true"
+    />
+    <canvas
+      v-show="usesFallback"
+      ref="fallbackCanvasRef"
+      class="gradient-ascii-canvas gradient-ascii-fallback-canvas"
+      aria-hidden="true"
+    />
   </div>
 </template>
 

@@ -11,20 +11,20 @@ import type { MonitoringModelStats } from '@/api/monitoring'
 import { monitoringBuckets, monitoringRateStatus } from '@/utils/monitoring'
 
 // ModelOfferCard.vue presents an indexed model with its quoted price and observed
-// request success in the first scan. Compact input, output, and cache prices share
-// that offer's routing identity, while capability and secondary performance
-// details mount when the disclosure opens. The page displays shared group descriptions
-// once above the catalog and in the selected offer's details, keeping group-wide
-// notes outside each model's capability summary.
+// request success. Compact input, output, and cache prices share that offer's
+// routing identity, while capability and secondary performance details mount
+// when the disclosure opens. The page displays shared group descriptions once
+// above the catalog and in the selected offer's details, keeping group-wide notes
+// outside each model's capability summary.
 //
 // The footer keeps request success beside the exact quoted group, while latency,
-// cache share, and interval history stay in a disclosure to reduce card scanning
-// load. Missing observations remain empty, and cache hits use the same input-token
-// denominator as service monitoring. Keeping group identity beside each measure
+// cache share, and interval history appear only when the disclosure opens. Summary
+// rates use server observations directly, avoiding bucket expansion across every
+// collapsed card. Missing observations remain empty, and cache hits use the same
+// input-token denominator as service monitoring. Group identity beside each measure
 // prevents a merged model row from implying universal performance across its
-// independently priced and authorized routing offers. Summary rates and interval
-// history share the server's complete observation window; observed request counts
-// distinguish sparse measurements from busy routes.
+// independently priced and authorized routing offers. Routing-only models display
+// landed-group billing guidance, while their base references never appear as prices.
 
 // Props supplies immutable catalog and observation values; actions remain owned
 // by the page so this card cannot alter routing or fetch additional private groups.
@@ -55,18 +55,6 @@ const facts = computed(() => {
   if (attributes?.context)
     labels.push(t('marketplace.referenceContext', { count: attributes.context.toLocaleString() }))
   return labels
-})
-const cacheRead = computed(() => {
-  const pricing = props.quote?.model.pricing
-  if (!pricing || props.entry.price.kind !== 'token' || props.quote?.group.routing_only)
-    return undefined
-  // Match the index's primary price source before reading cache prices, keeping
-  // base quotes separate from context-specific intervals even inside one group.
-  const hasBaseRate = [pricing.input_price_per_token, pricing.output_price_per_token].some(
-    (rate) => typeof rate === 'number' && Number.isFinite(rate) && rate >= 0,
-  )
-  const source = hasBaseRate ? pricing : (pricing.context_intervals?.[0] ?? pricing)
-  return source.cache_read_price_per_token
 })
 // Cache fractions become percentages, while durations convert from milliseconds
 // to seconds; absence stays distinct from a measured zero in both summaries.
@@ -155,12 +143,7 @@ function copyID(): void {
         }}</strong>
         <span>· {{ t(`marketplace.referenceBilling.${entry.price.kind}`) }}</span>
       </span>
-      <ModelPriceSummary
-        :price="entry.price"
-        :token-unit="tokenUnit"
-        :cache-read="cacheRead"
-        inline
-      />
+      <ModelPriceSummary :price="entry.price" :token-unit="tokenUnit" inline />
     </div>
     <div class="offer-footer">
       <p class="offer-route">

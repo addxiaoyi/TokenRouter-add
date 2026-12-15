@@ -17,7 +17,6 @@ const props = withDefaults(
     price: ModelPriceSummary // Indexed comparable quote summary.
     tokenUnit?: 'M' | 'K' // Displayed token scale preference.
     inline?: boolean // Compact comparison-row presentation.
-    cacheRead?: number // Original quoted cache-read token price.
   }>(),
   { tokenUnit: 'M' },
 )
@@ -50,9 +49,9 @@ function amount(value: number | null, scale = 1): string {
         >{{ t('marketplace.output') }} <strong>{{ amount(price.output, tokenScale) }}</strong
         >/1{{ tokenUnit }}</span
       >
-      <span v-if="cacheRead != null"
+      <span
         >{{ t('marketplace.referenceCacheRead') }}
-        <strong>{{ amount(cacheRead, tokenScale) }}</strong
+        <strong>{{ amount(price.cacheRead ?? null, tokenScale) }}</strong
         >/1{{ tokenUnit }}</span
       >
     </template>
@@ -82,6 +81,14 @@ function amount(value: number | null, scale = 1): string {
         ><dt class="text-xs text-gray-600 dark:text-dark-300">{{ t('marketplace.output') }}</dt
         ><dd class="mt-1 font-semibold tabular-nums">{{
           amount(price.output, tokenScale)
+        }}</dd></div
+      >
+      <div class="col-span-2"
+        ><dt class="text-xs text-gray-600 dark:text-dark-300">{{
+          t('marketplace.referenceCacheRead')
+        }}</dt
+        ><dd class="mt-1 font-semibold tabular-nums">{{
+          amount(price.cacheRead ?? null, tokenScale)
         }}</dd></div
       >
     </dl>

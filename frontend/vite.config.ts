@@ -131,6 +131,9 @@ export default defineConfig(({ mode }) => {
       vue(),
       checker({
         vueTsc: true,
+        // The package build command already runs vue-tsc before Vite. Disabling its production checker worker
+        // avoids a duplicate TypeScript pass and keeps build memory for asset generation.
+        enableBuild: false,
       }),
       injectPublicSettings(backendUrl, `http://localhost:${devPort}`),
     ],

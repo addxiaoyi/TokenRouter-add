@@ -55,7 +55,8 @@ type ModelMarketplacePricing struct {
 	// FastOutputPricePerToken, FastCacheWritePricePerToken,
 	// FastCacheWrite1hPricePerToken, FastCacheReadPricePerToken, and
 	// FastImageOutputPricePerToken expose Fast amounts. Both sets use the
-	// resolved quote's rate multiplier, and JSON omits zero numeric fields.
+	// resolved quote's rate multiplier. Cache-read pointers retain explicit zero;
+	// the remaining scalar fields still omit zero numeric values from JSON.
 	InputPricePerToken             float64                           `json:"input_price_per_token,omitempty"`                // USD per text-input token
 	ImageInputPricePerToken        float64                           `json:"image_input_price_per_token,omitempty"`          // USD per image-input token
 	OutputPricePerToken            float64                           `json:"output_price_per_token,omitempty"`               // USD per text-output token
@@ -70,13 +71,13 @@ type ModelMarketplacePricing struct {
 	FastCacheWrite12hPricePerToken *float64                          `json:"fast_cache_write_12h_price_per_token,omitempty"` // Fast USD per twelve-hour write token
 	Flex                           *pricing.ServiceTierTokenQuote    `json:"flex,omitempty"`                                 // effective Flex quote
 	Ultrafast                      *pricing.ServiceTierTokenQuote    `json:"ultrafast,omitempty"`                            // effective Ultrafast quote
-	CacheReadPricePerToken         float64                           `json:"cache_read_price_per_token,omitempty"`           // USD per cache-read token
+	CacheReadPricePerToken         *float64                          `json:"cache_read_price_per_token,omitempty"`           // optional USD per cache-read token
 	ImageOutputPricePerToken       float64                           `json:"image_output_price_per_token,omitempty"`         // USD per image-output token
 	FastInputPricePerToken         float64                           `json:"fast_input_price_per_token,omitempty"`           // Fast USD per text-input token
 	FastImageInputPricePerToken    float64                           `json:"fast_image_input_price_per_token,omitempty"`     // Fast USD per image-input token
 	FastOutputPricePerToken        float64                           `json:"fast_output_price_per_token,omitempty"`          // Fast USD per text-output token
 	FastCacheWritePricePerToken    float64                           `json:"fast_cache_write_price_per_token,omitempty"`     // Fast USD per uniform cache-write token
-	FastCacheReadPricePerToken     float64                           `json:"fast_cache_read_price_per_token,omitempty"`      // Fast USD per cache-read token
+	FastCacheReadPricePerToken     *float64                          `json:"fast_cache_read_price_per_token,omitempty"`      // optional Fast USD per cache-read token
 	FastImageOutputPricePerToken   float64                           `json:"fast_image_output_price_per_token,omitempty"`    // Fast USD per image-output token
 	ContextIntervals               []ModelMarketplacePricingInterval `json:"context_intervals,omitempty"`                    // quoted context-token price ranges
 	// MaxReasoningEffortMultiplier is an optional positive non-unit factor
@@ -118,13 +119,13 @@ type ModelMarketplacePricingInterval struct {
 	FastCacheWrite12hPricePerToken *float64                       `json:"fast_cache_write_12h_price_per_token,omitempty"` // Fast USD per twelve-hour write token
 	Flex                           *pricing.ServiceTierTokenQuote `json:"flex,omitempty"`                                 // effective Flex quote
 	Ultrafast                      *pricing.ServiceTierTokenQuote `json:"ultrafast,omitempty"`                            // effective Ultrafast quote
-	CacheReadPricePerToken         float64                        `json:"cache_read_price_per_token,omitempty"`           // USD per cache-read token
+	CacheReadPricePerToken         *float64                       `json:"cache_read_price_per_token,omitempty"`           // optional USD per cache-read token
 	ImageOutputPricePerToken       float64                        `json:"image_output_price_per_token,omitempty"`         // USD per image-output token
 	FastInputPricePerToken         float64                        `json:"fast_input_price_per_token,omitempty"`           // Fast USD per text-input token
 	FastImageInputPricePerToken    float64                        `json:"fast_image_input_price_per_token,omitempty"`     // Fast USD per image-input token
 	FastOutputPricePerToken        float64                        `json:"fast_output_price_per_token,omitempty"`          // Fast USD per text-output token
 	FastCacheWritePricePerToken    float64                        `json:"fast_cache_write_price_per_token,omitempty"`     // Fast USD per uniform cache-write token
-	FastCacheReadPricePerToken     float64                        `json:"fast_cache_read_price_per_token,omitempty"`      // Fast USD per cache-read token
+	FastCacheReadPricePerToken     *float64                       `json:"fast_cache_read_price_per_token,omitempty"`      // optional Fast USD per cache-read token
 	FastImageOutputPricePerToken   float64                        `json:"fast_image_output_price_per_token,omitempty"`    // Fast USD per image-output token
 }
 
@@ -374,13 +375,13 @@ func modelMarketplacePricingFromRouting(pricing pricing.ModelDisplayPricing) Mod
 			FastCacheWrite12hPricePerToken: interval.FastCacheWrite12hPricePerToken,
 			Flex:                           interval.Flex,
 			Ultrafast:                      interval.Ultrafast,
-			CacheReadPricePerToken:         interval.CacheReadPricePerToken,
+			CacheReadPricePerToken:         cacheReadPriceValue(interval.CacheReadPricePerToken, interval.CacheReadPricePresent),
 			ImageOutputPricePerToken:       interval.ImageOutputPricePerToken,
 			FastInputPricePerToken:         interval.FastInputPricePerToken,
 			FastImageInputPricePerToken:    interval.FastImageInputPricePerToken,
 			FastOutputPricePerToken:        interval.FastOutputPricePerToken,
 			FastCacheWritePricePerToken:    interval.FastCacheWritePricePerToken,
-			FastCacheReadPricePerToken:     interval.FastCacheReadPricePerToken,
+			FastCacheReadPricePerToken:     cacheReadPriceValue(interval.FastCacheReadPricePerToken, interval.FastCacheReadPricePresent),
 			FastImageOutputPricePerToken:   interval.FastImageOutputPricePerToken,
 		})
 	}
@@ -405,13 +406,13 @@ func modelMarketplacePricingFromRouting(pricing pricing.ModelDisplayPricing) Mod
 		FastCacheWrite12hPricePerToken: pricing.FastCacheWrite12hPricePerToken,
 		Flex:                           pricing.Flex,
 		Ultrafast:                      pricing.Ultrafast,
-		CacheReadPricePerToken:         pricing.CacheReadPricePerToken,
+		CacheReadPricePerToken:         cacheReadPriceValue(pricing.CacheReadPricePerToken, pricing.CacheReadPricePresent),
 		ImageOutputPricePerToken:       pricing.ImageOutputPricePerToken,
 		FastInputPricePerToken:         pricing.FastInputPricePerToken,
 		FastImageInputPricePerToken:    pricing.FastImageInputPricePerToken,
 		FastOutputPricePerToken:        pricing.FastOutputPricePerToken,
 		FastCacheWritePricePerToken:    pricing.FastCacheWritePricePerToken,
-		FastCacheReadPricePerToken:     pricing.FastCacheReadPricePerToken,
+		FastCacheReadPricePerToken:     cacheReadPriceValue(pricing.FastCacheReadPricePerToken, pricing.FastCacheReadPricePresent),
 		FastImageOutputPricePerToken:   pricing.FastImageOutputPricePerToken,
 		ContextIntervals:               intervals,
 		MaxReasoningEffortMultiplier:   pricing.MaxReasoningEffortMultiplier,
@@ -443,6 +444,16 @@ func modelMarketplaceTimePricingFromRouting(config *pricing.TimePricingConfig) *
 		WeekdaysOnly: config.WeekdaysOnly,
 		Periods:      periods,
 	}
+}
+
+// cacheReadPriceValue preserves supplied zero cache rates in marketplace JSON.
+// Positive legacy amounts remain available without a presence flag; absent zero
+// amounts stay omitted so clients can distinguish missing prices from free input.
+func cacheReadPriceValue(value float64, present bool) *float64 {
+	if !present && value == 0 {
+		return nil
+	}
+	return &value
 }
 
 // imagePriceValue returns a quoted image amount or nil when that size is

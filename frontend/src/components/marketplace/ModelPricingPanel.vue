@@ -215,6 +215,11 @@ function hasPositiveValue(value?: number | null): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
+// hasQuotedValue recognizes supplied finite prices, retaining explicit free amounts.
+function hasQuotedValue(value?: number | null): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
 // formatPrice appends the selected balance unit to the shared numerical formatter.
 function formatPrice(value: number): string {
   return `${formatPriceNumber(value)} ${balanceUnitName.value}`
@@ -232,10 +237,15 @@ function formatPerImage(value: number): string {
   return `${formatPrice(value)} ${t('marketplace.perImage')}`
 }
 
-// tokenPricingRowsFromValues emits positive standard token prices in display order.
-// Missing, nonfinite, and zero values produce no row here. The caller supplies
-// explicit zero fallback rows when the overall quote is marked priced.
-function tokenPricingRowsFromValues(pricing: MarketplaceServiceTierPricing): PricingRow[] {
+// tokenPricingRowsFromValues converts one effective quote into ordered token-price rows.
+// Explicit TTL and cache-read values, including zero, remain visible; omitted prices stay
+// absent, and the function does not invent primary rates. The primary-rate fallback belongs
+// to standardRows, which can distinguish a genuinely zero-priced quote from one that only
+// supplies cache buckets. This keeps partial quotes from presenting missing input or output
+// prices as free while preserving the legacy display for wholly omitted priced quotes.
+function tokenPricingRowsFromValues(
+  pricing: MarketplaceServiceTierPricing | MarketplaceModelPricing | MarketplacePricingInterval,
+): PricingRow[] {
   const rows: PricingRow[] = []
 
   if (hasPositiveValue(pricing.input_price_per_token)) {
@@ -259,6 +269,13 @@ function tokenPricingRowsFromValues(pricing: MarketplaceServiceTierPricing): Pri
       value: formatPerMillion(pricing.output_price_per_token),
     })
   }
+  if (pricing.cache_write_5m_price_per_token != null) {
+    rows.push({
+      key: 'cache_write_5m',
+      label: t('marketplace.cacheWriteLifetime', { ttl: '5m' }),
+      value: formatPerMillion(pricing.cache_write_5m_price_per_token),
+    })
+  }
   if (pricing.cache_write_30m_price_per_token != null) {
     rows.push({
       key: 'cache_write_30m',
@@ -274,6 +291,8 @@ function tokenPricingRowsFromValues(pricing: MarketplaceServiceTierPricing): Pri
     })
   }
   if (
+    pricing.cache_write_5m_price_per_token == null &&
+    pricing.cache_write_1h_price_per_token == null &&
     pricing.cache_write_30m_price_per_token == null &&
     pricing.cache_write_12h_price_per_token == null &&
     hasPositiveValue(pricing.cache_write_price_per_token)
@@ -284,14 +303,14 @@ function tokenPricingRowsFromValues(pricing: MarketplaceServiceTierPricing): Pri
       value: formatPerMillion(pricing.cache_write_price_per_token),
     })
   }
-  if (hasPositiveValue(pricing.cache_write_1h_price_per_token)) {
+  if (pricing.cache_write_1h_price_per_token != null) {
     rows.push({
       key: 'cache_write_1h',
       label: t('marketplace.cacheWrite1h'),
       value: formatPerMillion(pricing.cache_write_1h_price_per_token),
     })
   }
-  if (hasPositiveValue(pricing.cache_read_price_per_token)) {
+  if (hasQuotedValue(pricing.cache_read_price_per_token)) {
     rows.push({
       key: 'cache_read',
       label: t('marketplace.cacheRead'),
@@ -309,9 +328,9 @@ function tokenPricingRowsFromValues(pricing: MarketplaceServiceTierPricing): Pri
   return rows
 }
 
-// fastTokenPricingRows emits only positive prices from the fast-prefixed fields.
-// It does not borrow standard prices for absent fields, so an empty result leaves
-// the caller using its standard rows and hides the fast selector.
+// fastTokenPricingRows converts explicitly supplied Fast rates into ordered display rows.
+// It preserves free TTL and cache-read values while leaving missing Fast prices unavailable
+// rather than borrowing standard-tier rates.
 function fastTokenPricingRows(
   pricing: MarketplaceModelPricing | MarketplacePricingInterval,
 ): PricingRow[] {
@@ -338,6 +357,13 @@ function fastTokenPricingRows(
       value: formatPerMillion(pricing.fast_output_price_per_token),
     })
   }
+  if (pricing.fast_cache_write_5m_price_per_token != null) {
+    rows.push({
+      key: 'fast_cache_write_5m',
+      label: t('marketplace.cacheWriteLifetime', { ttl: '5m' }),
+      value: formatPerMillion(pricing.fast_cache_write_5m_price_per_token),
+    })
+  }
   if (pricing.fast_cache_write_30m_price_per_token != null) {
     rows.push({
       key: 'fast_cache_write_30m',
@@ -353,6 +379,8 @@ function fastTokenPricingRows(
     })
   }
   if (
+    pricing.fast_cache_write_5m_price_per_token == null &&
+    pricing.fast_cache_write_1h_price_per_token == null &&
     pricing.fast_cache_write_30m_price_per_token == null &&
     pricing.fast_cache_write_12h_price_per_token == null &&
     hasPositiveValue(pricing.fast_cache_write_price_per_token)
@@ -363,14 +391,14 @@ function fastTokenPricingRows(
       value: formatPerMillion(pricing.fast_cache_write_price_per_token),
     })
   }
-  if (hasPositiveValue(pricing.fast_cache_write_1h_price_per_token)) {
+  if (pricing.fast_cache_write_1h_price_per_token != null) {
     rows.push({
       key: 'fast_cache_write_1h',
       label: t('marketplace.fastCacheWrite1h'),
       value: formatPerMillion(pricing.fast_cache_write_1h_price_per_token),
     })
   }
-  if (hasPositiveValue(pricing.fast_cache_read_price_per_token)) {
+  if (hasQuotedValue(pricing.fast_cache_read_price_per_token)) {
     rows.push({
       key: 'fast_cache_read',
       label: t('marketplace.fastCacheRead'),
@@ -482,14 +510,29 @@ const standardRows = computed<PricingRow[]>(() => {
   }
 
   const rows = tokenPricingRowsFromValues(activeSource.value)
+  const primaryAmountsOmitted = [
+    activeSource.value.input_price_per_token,
+    activeSource.value.output_price_per_token,
+    activeSource.value.image_input_price_per_token,
+    activeSource.value.image_output_price_per_token,
+  ].every((value) => value == null)
+  const hasQuotedTokenRate = rows.length > 0
+  // Preserve legacy primary zero prices only when the quote has no explicit cache rates.
+  if (
+    props.model.pricing.price_status === 'priced' &&
+    primaryAmountsOmitted &&
+    !hasQuotedTokenRate
+  ) {
+    return [...zeroTokenPricingRows(), ...rows]
+  }
   if (rows.length > 0) {
     return rows
   }
   return props.model.pricing.price_status === 'priced' ? zeroTokenPricingRows() : []
 })
 
-// Fast rows follow the same active source, and only a token quote with actual
-// positive fast fields exposes the speed selector to the user.
+// Fast rows follow the same active source and retain explicit free cache reads.
+// A missing Fast quote leaves the speed selector unavailable to the user.
 const fastRows = computed(() => fastTokenPricingRows(activeSource.value))
 
 // Only tiers with a price for the selected context receive a control.

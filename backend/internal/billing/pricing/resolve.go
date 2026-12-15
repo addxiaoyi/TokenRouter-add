@@ -552,6 +552,7 @@ func IntervalToModelPricingWithBase(iv *PricingInterval, supportsCacheBreakdown 
 	if iv.CacheReadPrice != nil {
 		priority := ConfigTierOverridePrice(pricing.CacheReadPricePerToken, pricing.CacheReadPricePerTokenPriority, *iv.CacheReadPrice)
 		pricing.CacheReadPricePerToken = *iv.CacheReadPrice
+		pricing.CacheReadPricePresent = true
 		// A manual aggregate cache price also owns the image subset; retaining the
 		// catalog image rate would partially bypass this administrator override.
 		pricing.ImageCacheReadPriceExplicit = false

@@ -8,9 +8,44 @@ export default {
   sections: 'Guide sections',
   connect: 'Connect to the gateway',
   examples: 'Request examples',
+  clients: 'Desktop clients',
+  clientGuide: 'Connect Magpie and CC Switch',
+  clientIntro:
+    'Download each client from its official source, then add the Helstare gateway, an API key, and an available model.',
+  downloadClient: 'Download client',
+  clientManual: 'Setup guide',
+  clientProject: 'Project page',
+  clientModelHint:
+    'Available models and protocols depend on your API key group. After configuring the gateway and key, check the',
+  clientApps: {
+    magpie: {
+      title: 'Magpie',
+      description:
+        'Manage model providers in one desktop gateway and connect supported models to compatible clients.',
+      step1: 'Download and install the official Magpie release, then open Providers.',
+      step2: 'Click + Add provider, choose Custom, and name the provider Helstare.',
+      step3:
+        'Enter your API key and the URLs for protocols your group supports. Keep /v1 for OpenAI and use the gateway root for Anthropic.',
+      step4:
+        'Save, open Agents, click the model next to your client, and pick a Helstare model. Start a new session.',
+    },
+    ccswitch: {
+      title: 'CC Switch',
+      description: 'Manage custom API provider settings for clients such as Claude Code and Codex.',
+      step1:
+        'Download and install the official CC Switch release, then select the client to configure.',
+      step2:
+        'Click Add Provider, choose the custom configuration, and enter a name and your API key.',
+      step3:
+        'For Codex, choose Responses and the OpenAI URL ending in /v1. For Claude Code, use Messages and the Anthropic root URL. Pick a model ID your group supports.',
+      step4:
+        'Save and activate the provider, then send a request. If the endpoint is unavailable, check the model page for protocol support and group access.',
+    },
+  },
   errors: 'Common errors',
   externalDocs: 'External documentation',
   baseUrl: 'OpenAI-compatible base URL',
+  anthropicUrl: 'Anthropic-compatible root URL',
   copyUrl: 'Copy URL',
   stepKey:
     'Create a key for the group you want to use. Store it in the API_KEY environment variable on your server.',

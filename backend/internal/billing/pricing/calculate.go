@@ -267,6 +267,7 @@ func ApplyConfigTokenPriceOverrides(pricing *ModelPricing, configPricing *ModelP
 	if configPricing.CacheReadPrice != nil {
 		priority := ConfigTierOverridePrice(pricing.CacheReadPricePerToken, pricing.CacheReadPricePerTokenPriority, *configPricing.CacheReadPrice)
 		pricing.CacheReadPricePerToken = *configPricing.CacheReadPrice
+		pricing.CacheReadPricePresent = true
 		// A manual aggregate cache price also owns the image subset; retaining the
 		// catalog image rate would partially bypass this administrator override.
 		pricing.ImageCacheReadPriceExplicit = false
@@ -835,6 +836,7 @@ func BuildTokenDisplayPricing(pricing *ModelPricing, rateMultiplier float64) Mod
 		OutputPricePerToken:      standard.OutputPricePerToken * rateMultiplier,
 		CacheWritePricePerToken:  cacheWritePrice * rateMultiplier,
 		CacheReadPricePerToken:   standard.CacheReadPricePerToken * rateMultiplier,
+		CacheReadPricePresent:    standard.CacheReadPricePresent || standard.CacheReadPricePerToken > 0,
 		ImageOutputPricePerToken: standard.ImageOutputPricePerToken * rateMultiplier,
 	}
 	displayPricing.CacheWrite5mPricePerToken, displayPricing.CacheWrite1hPricePerToken = displayClaudeWriteRates(standard, rateMultiplier)
@@ -851,6 +853,7 @@ func BuildTokenDisplayPricing(pricing *ModelPricing, rateMultiplier float64) Mod
 		fastCacheWritePrice, _ := CacheCreationDisplayPrices(fastPricing)
 		displayPricing.FastCacheWritePricePerToken = fastCacheWritePrice * rateMultiplier
 		displayPricing.FastCacheReadPricePerToken = fastPricing.CacheReadPricePerToken * rateMultiplier
+		displayPricing.FastCacheReadPricePresent = fastPricing.CacheReadPricePresent || fastPricing.CacheReadPricePerToken > 0
 		displayPricing.FastImageOutputPricePerToken = fastPricing.ImageOutputPricePerToken * rateMultiplier
 	}
 	return displayPricing
@@ -978,6 +981,7 @@ func ModelPricingDisplayInterval(minTokens int, maxTokens *int, pricing *ModelPr
 		OutputPricePerToken:      standard.OutputPricePerToken * rateMultiplier,
 		CacheWritePricePerToken:  cacheWritePrice * rateMultiplier,
 		CacheReadPricePerToken:   standard.CacheReadPricePerToken * rateMultiplier,
+		CacheReadPricePresent:    standard.CacheReadPricePresent || standard.CacheReadPricePerToken > 0,
 		ImageOutputPricePerToken: standard.ImageOutputPricePerToken * rateMultiplier,
 	}
 	interval.CacheWrite5mPricePerToken, interval.CacheWrite1hPricePerToken = displayClaudeWriteRates(standard, rateMultiplier)
@@ -994,6 +998,7 @@ func ModelPricingDisplayInterval(minTokens int, maxTokens *int, pricing *ModelPr
 		fastCacheWritePrice, _ := CacheCreationDisplayPrices(fastPricing)
 		interval.FastCacheWritePricePerToken = fastCacheWritePrice * rateMultiplier
 		interval.FastCacheReadPricePerToken = fastPricing.CacheReadPricePerToken * rateMultiplier
+		interval.FastCacheReadPricePresent = fastPricing.CacheReadPricePresent || fastPricing.CacheReadPricePerToken > 0
 		interval.FastImageOutputPricePerToken = fastPricing.ImageOutputPricePerToken * rateMultiplier
 	}
 	return interval
@@ -1057,6 +1062,7 @@ func selectFastModeDisplayPricing(pricing *ModelPricing, at time.Time) (*ModelPr
 		}
 		if pricing.CacheReadPricePerTokenPriority > 0 || pricing.PriorityCacheReadPresent {
 			fastPricing.CacheReadPricePerToken = pricing.CacheReadPricePerTokenPriority
+			fastPricing.CacheReadPricePresent = true
 		}
 		return &fastPricing, true
 	}

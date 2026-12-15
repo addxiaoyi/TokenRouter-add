@@ -31,24 +31,23 @@
             :colors="heroAsciiColors"
             shape="horizon"
             characters=" =+xX0S8#@"
-            :cell-size="18"
-            :density="0.82"
-            :glyph-opacity="isDarkTheme ? 0.72 : 0.62"
-            :gradient-opacity="isDarkTheme ? 0.78 : 0.72"
-            :glow="0"
-            :flicker="0.4"
-            :softness="0.55"
-            :scale="1.05"
-            :flow="1.25"
-            :speed="1.5"
-            :grain="0.05"
+            :cell-size="24"
+            :density="0.4"
+            :glyph-opacity="0.52"
+            :gradient-opacity="0.74"
+            :glow="0.06"
+            :flicker="0.06"
+            :softness="0.5"
+            :scale="1"
+            :flow="0.25"
+            :speed="0.28"
+            :grain="0.02"
             :mouse-interaction="true"
-            :scramble-radius="0.18"
+            :scramble-radius="0.1"
             click-effect="wave"
             :intro="true"
             :light-mode="!isDarkTheme"
-            :dpr="1"
-            :max-fps="30"
+            :max-fps="24"
           />
           <!-- Soft bottom fade seamlessly transitions the hero light field into the gallery canvas below. -->
           <div
@@ -98,11 +97,11 @@
               <span class="h-3.5 w-px bg-black/[0.12] dark:bg-white/[0.16]" aria-hidden="true" />
               <SplitFlapText
                 :words="['GATEWAY LIVE', 'MULTI-MODEL', 'SIGNAL READY']"
-                :flip-duration="0.11"
-                :stagger="0.045"
-                :cycle-delay="2800"
+                :flip-duration="0.14"
+                :stagger="0.04"
+                :cycle-delay="4200"
                 charset="alphanumeric"
-                :flips-per-char="6"
+                :flips-per-char="2"
                 align="left"
                 tile-color="#141413"
                 text-color="#faf9f5"
@@ -122,7 +121,7 @@
                 :text="homeHeroTitle"
                 color="var(--tr-color-text)"
                 shine-color="#c96442"
-                :speed="2.2"
+                :speed="5.5"
                 :delay="3.2"
                 :shine-width="36"
                 :softness="0.82"
@@ -405,9 +404,10 @@
         >
           <ScrollVelocity
             :texts="['UNIFIED AI GATEWAY', 'CLAUDE · OPENAI · GEMINI · DEEPSEEK']"
-            :velocity="48"
-            :skew-with-velocity="10"
-            :scale-with-velocity="0.1"
+            :velocity="18"
+            :velocity-mapping="{ input: [0, 3000], output: [0, 0.04] }"
+            :skew-with-velocity="1"
+            :scale-with-velocity="0.008"
             outline-alternate
             fade-edges
             draggable
@@ -940,14 +940,13 @@
 </template>
 
 <script setup lang="ts">
-import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
 import { useScrollAtmosphere } from '@/composables/useScrollAtmosphere'
 import { vContentReveal } from '@/directives/contentReveal'
 import { vScrollReveal } from '@/directives/scrollReveal'
 import { useRoute as useMotionRoute } from 'vue-router'
 
 import MotionTransition from '@/components/common/MotionTransition.vue'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore, useAppStore } from '@/stores'
 import GitHubMark from '@/components/auth/GitHubMark.vue'
@@ -996,12 +995,11 @@ import {
 // models by provider brand, resolves configured featured aliases, and displays
 // independently loaded usage totals with one initial animation per statistic.
 //
-// Page setup retains shared account and public-settings initialization. The
-// initial marketplace and statistics reads run together only for the default
-// page; locale changes separately refresh marketplace records. A tracked interval
-// rotates the marketplace action's brand icon, and tracked animation frames update
-// statistics. Teardown clears those handles while in-flight API requests retain
-// their existing independent completion paths without cancellation or identity guards.
+// The built-in page starts separate reads for the catalog and usage counters.
+// A change to the locale or ordered featured list invalidates only the catalog:
+// a late group summary cannot supply the models required by featured cards.
+// Switching to custom content or leaving the page cancels both reads. Teardown
+// also stops the brand rotation interval and outstanding counter animation frames.
 
 // motionRoute supplies the path used to replay the default page's reveal animation.
 const motionRoute = useMotionRoute()
@@ -1263,7 +1261,7 @@ const footerColumns = computed<FooterLinkGroup[]>(() => {
 
 // Marketplace and aggregate statistics keep independent loading/error states so
 // one failed read can clear its content without discarding the other's result.
-const marketplaceGroups = ref<MarketplaceGroup[]>([])
+const marketplaceGroups = shallowRef<MarketplaceGroup[]>([])
 const homeStats = ref<MarketplaceStats | null>(null)
 const homeMarketplaceLoading = ref(true)
 const homeStatsLoading = ref(true)
@@ -1294,10 +1292,9 @@ const homeAnimatedStatKeys = new Set<HomeStatsKey>()
 const homeStatAnimationFrames = new Map<HomeStatsKey, number>()
 const homeStatAnimationDurationMs = 3200
 
-// totalModelCount counts model entries across groups, including aliases repeated
-// in separate groups; it supplies both the summary and supported-model animation target.
+// totalModelCount counts requestable model entries across groups, including repeated aliases.
 const totalModelCount = computed(() =>
-  marketplaceGroups.value.reduce((total, group) => total + group.models.length, 0),
+  marketplaceGroups.value.reduce((total, group) => total + group.model_count, 0),
 )
 
 // homeFeaturedModelIds reads the configured display order from public settings;
@@ -1358,7 +1355,7 @@ const supportedProviders = computed<HomeProviderSummary[]>(() => {
   })
 
   sortedGroups.forEach((group, index) => {
-    const modelCount = group.models.length
+    const modelCount = group.model_count
     if (modelCount === 0) {
       return
     }
@@ -1759,49 +1756,59 @@ function providerIconWrapClass(provider: Pick<HomeProviderSummary, 'key' | 'icon
   return resolveProviderBrand(provider.iconBrand).iconWrapClass
 }
 
-// fetchHomeMarketplace replaces public groups and reports its own loading outcome.
-// Failure clears the previous groups and exposes the unavailable state. Concurrent
-// calls retain completion-order publication without a generation guard or cancellation signal.
-async function fetchHomeMarketplace() {
+// fetchHomeMarketplace loads group counts or full model rows for featured cards.
+// The selection watcher owns the signal and aborts it before starting another
+// read. A transport can still finish while the selection changes, so the same
+// signal guards the response, error state and loading indicator. Otherwise a
+// late summary could replace the full model list or reveal empty cards while
+// the new request is pending.
+async function fetchHomeMarketplace(signal: AbortSignal) {
   homeMarketplaceLoading.value = true
   homeMarketplaceError.value = false
 
   try {
-    marketplaceGroups.value = await getMarketplaceModels()
+    const groups = await getMarketplaceModels({
+      summaryOnly: homeFeaturedModelIds.value.length === 0,
+      signal,
+    })
+    if (!signal.aborted) marketplaceGroups.value = groups
   } catch (error) {
+    if (signal.aborted) return
     // Clear stale groups and mark this source unavailable so provider cards and
     // model totals reflect the failed refresh while independently loaded statistics remain.
     console.error('Failed to load home marketplace models:', error)
     marketplaceGroups.value = []
     homeMarketplaceError.value = true
   } finally {
-    homeMarketplaceLoading.value = false
+    if (!signal.aborted) homeMarketplaceLoading.value = false
   }
 }
 
 // fetchHomeStats loads aggregate public counters independently from marketplace groups.
-// Failure clears the prior statistics and marks their unavailable state. The
-// loading flag is released by each request's completion without coordinating overlapping calls.
-async function fetchHomeStats() {
+// The built-in page owns the signal. Once it is aborted, a late response or
+// failure must leave the next page's counters and loading state alone.
+async function fetchHomeStats(signal: AbortSignal) {
   homeStatsLoading.value = true
   homeStatsError.value = false
 
   try {
-    homeStats.value = await getMarketplaceStats()
+    const stats = await getMarketplaceStats(signal)
+    if (!signal.aborted) homeStats.value = stats
   } catch (error) {
+    if (signal.aborted) return
     // Clear stale totals and mark statistics unavailable so the cards show their
     // error state while a successful marketplace response can still populate provider data.
     console.error('Failed to load home marketplace stats:', error)
     homeStats.value = null
     homeStatsError.value = true
   } finally {
-    homeStatsLoading.value = false
+    if (!signal.aborted) homeStatsLoading.value = false
   }
 }
 
-// Start the tracked icon rotation before awaiting public settings, then request
-// both default-page data sources together only when custom home content is absent.
-onMounted(async () => {
+// The selected homepage and featured model list determine how much catalog data
+// to request. Cached settings allow the built-in page to start both reads at once.
+onMounted(() => {
   // placeLmspeedBadge moves the original provider link into the built-in footer.
   // Missing footer targets or badges leave the document unchanged until another
   // body insertion triggers the observer.
@@ -1830,22 +1837,40 @@ onMounted(async () => {
   }, 1800)
 
   if (!appStore.publicSettingsLoaded) {
-    try {
-      await appStore.fetchPublicSettings()
-    } catch (error) {
-      // Continue with the settings already available after reporting the failed
-      // refresh, allowing the default page's independent data requests to proceed.
+    void appStore.fetchPublicSettings().catch((error: unknown) => {
       console.error('Failed to load public settings:', error)
-    }
+    })
   }
 
-  if (!homeContent.value) {
-    await Promise.all([fetchHomeMarketplace(), fetchHomeStats()])
-  }
+  // Compare ordered IDs by value: settings refreshes can replace the array
+  // without changing its contents. A custom page owns neither request.
+  watch(
+    () => (homeContent.value ? null : JSON.stringify([locale.value, homeFeaturedModelIds.value])),
+    (selection, _, onCleanup) => {
+      if (selection === null) return
+      const controller = new AbortController()
+      onCleanup(() => controller.abort())
+      void fetchHomeMarketplace(controller.signal)
+    },
+    { immediate: true },
+  )
+
+  // Keep counters in flight across catalog changes, but release the request
+  // when the statistics panel disappears or Vue disposes the page scope.
+  watch(
+    () => !homeContent.value,
+    (builtIn, _, onCleanup) => {
+      if (!builtIn) return
+      const controller = new AbortController()
+      onCleanup(() => controller.abort())
+      void fetchHomeStats(controller.signal)
+    },
+    { immediate: true },
+  )
 })
 
-// Cancel every tracked count-up frame and the icon interval using their current
-// handles; API requests retain their independent completion behavior after teardown.
+// Vue stops the request watchers on unmount. Release the remaining animation
+// handles and detach the badge observer before restoring the provider link.
 onUnmounted(() => {
   homeLmspeedBadgeObserver?.disconnect()
   homeLmspeedBadgeObserver = null
@@ -1863,9 +1888,6 @@ onUnmounted(() => {
     homeMarketplaceButtonIconTimer = null
   }
 })
-// Locale refresh reloads public model descriptions through the shared subscription;
-// this callback retains its existing independence from the custom-home-content decision.
-useLocaleRefresh(fetchHomeMarketplace)
 </script>
 
 <style scoped>

@@ -30,9 +30,10 @@ import (
 // identities, and full provider attribute targets so an alias can display
 // metadata for its route without borrowing a different model's price.
 // Attribute, capacity, availability, and currency-setting failures leave the
-// model listing available with unknown optional information. An installed
-// attribute reader that returns no data stays authoritative, while an absent
-// reader permits legacy pricing-modality lookup.
+// model listing available with unknown optional information. Large per-protocol
+// ranges can be skipped for broad catalogue reads. An installed attribute reader
+// that returns no data stays authoritative, while an absent reader permits legacy
+// pricing-modality lookup.
 
 // Marketplace setting keys select bounded traffic-history windows and currency
 // inputs used when displaying the group's configured credit conversion values.
@@ -116,13 +117,23 @@ type ModelMarketplaceModel struct {
 	NativeProtocols []capability.ProtocolID // protocols native across resolved routes
 }
 
-// MarketplaceListOptions chooses whether a marketplace query includes runtime
-// capacity observations.
+// MarketplaceListOptions controls optional observations and protocol detail for
+// a marketplace query.
 type MarketplaceListOptions struct {
 	// IncludeCapacity gates capacity aggregation for this listing. False skips
 	// that reader and yields nil Capacity fields while traffic-history and model
 	// queries continue.
 	IncludeCapacity bool // query optional runtime capacity
+	// OmitProtocolAttributes excludes the large per-protocol capability maps while
+	// retaining overall model attributes and the requestable protocol labels.
+	OmitProtocolAttributes bool // omit detailed per-protocol attributes
+	// SummaryOnly preserves the requestable count for homepage categories while
+	// skipping individual quotes, model presentations, and traffic history.
+	SummaryOnly bool // return group summaries only
+	// GroupID and ModelID identify a single offer in the current visibility scope.
+	// HTTP callers must supply both or leave both filters unset.
+	GroupID int64  // optional group filter for offer details
+	ModelID string // optional model filter for offer details
 }
 
 // marketplaceDiscountConfig contains validated currency settings for group
@@ -228,14 +239,16 @@ type MarketplacePrices interface {
 	GetModelModalities(string) ([]string, []string)
 }
 
-// MarketplaceOptions supplies batched attributes, observation timezone, clock,
-// and diagnostics.
+// MarketplaceOptions supplies batched attribute readers, observation timezone,
+// clock, and diagnostics.
 type MarketplaceOptions struct {
 	// Attributes receives visible groups' definitions in one call with borrowed
 	// target and upstream-model slices. Its presence selects authoritative
 	// attribute modalities, even when an error leaves results unknown.
-	// optional batched route attribute reader
 	Attributes func(context.Context, map[int64][]RequestableModel) (map[int64]map[string]MarketplaceModelAttributes, error)
+	// AttributesWithProtocolOptions can skip protocol-specific unions while
+	// retaining overall model attributes for broad catalogue reads.
+	AttributesWithProtocolOptions func(context.Context, map[int64][]RequestableModel, bool) (map[int64]map[string]MarketplaceModelAttributes, error)
 	// Timezone is trimmed before traffic-summary queries and defaults to UTC when
 	// blank. The history reader decides its response to an invalid nonblank
 	// timezone.
@@ -288,8 +301,9 @@ func (s *Marketplace) ListPublic(ctx context.Context, options MarketplaceListOpt
 // preserving repository order within each category. Provider prefetch failures
 // fall back to individual reads; model-resolution failures abort the query.
 // Optional attributes, observations, and currency metadata may remain absent
-// without hiding otherwise eligible groups. IncludeCapacity disables capacity
-// work when false, while traffic history remains limited to visible groups.
+// without hiding otherwise eligible groups. Targeted GroupID and ModelID filters
+// resolve one authorized offer for its deferred protocol details; broad listings
+// can omit protocol unions and capacity work independently.
 // @project-doc docs/interfaces/model_catalog_and_marketplace.md#marketplace_visibility
 func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
 	if s.requestable.Attributes != nil && ModelAttributesFromContext(ctx) == nil {
@@ -305,11 +319,18 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		allowed[id] = struct{}{}
 	}
 
-	providersByGroup, providersPrefetched := s.PrefetchProviders(ctx)
+	var providersByGroup map[int64][]CatalogueProvider
+	providersPrefetched := false
+	if options.GroupID <= 0 {
+		providersByGroup, providersPrefetched = s.PrefetchProviders(ctx)
+	}
 	visibleGroups := make([]Group, 0, len(groups))
 	definitions := make(map[int64][]MarketplaceModelDef, len(groups))
 	for i := range groups {
 		group := &groups[i]
+		if options.GroupID > 0 && group.ID != options.GroupID {
+			continue
+		}
 		_, authorized := allowed[group.ID]
 		if (group.IsExclusive && !authorized) || group.ActiveProviderCount <= 0 {
 			continue
@@ -324,6 +345,11 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		}
 		if resolveErr != nil {
 			return nil, resolveErr
+		}
+		if options.ModelID != "" {
+			models = slices.DeleteFunc(models, func(model MarketplaceModelDef) bool {
+				return model.ID != options.ModelID
+			})
 		}
 		if len(models) == 0 {
 			continue
@@ -345,17 +371,25 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		return 1
 	})
 
-	attributes := s.readAttributes(ctx, definitions)
+	var attributes map[int64]map[string]MarketplaceModelAttributes
+	var availabilityMap map[int64]*GroupAvailabilitySummary
+	if !options.SummaryOnly {
+		attributes = s.readAttributes(ctx, definitions, !options.OmitProtocolAttributes)
+		availabilityMap = s.getVisibleAvailabilityMap(ctx, visibleGroups)
+	}
 	discountConfig, showDiscount := s.getOfficialPriceRatioConfig(ctx)
 	var capacityMap map[int64]GroupCapacitySummary
 	if options.IncludeCapacity {
 		capacityMap = s.getVisibleCapacityMap(ctx, visibleGroups)
 	}
-	availabilityMap := s.getVisibleAvailabilityMap(ctx, visibleGroups)
 	out := make([]ModelMarketplaceGroup, 0, len(visibleGroups))
 	for i := range visibleGroups {
 		group := &visibleGroups[i]
-		models := s.buildPublicModels(ctx, group, definitions[group.ID], attributes[group.ID])
+		defs := definitions[group.ID]
+		var models []ModelMarketplaceModel
+		if !options.SummaryOnly {
+			models = s.buildPublicModels(ctx, group, defs, attributes[group.ID], !options.OmitProtocolAttributes)
+		}
 
 		var officialPriceRatio *float64
 		var officialPriceRMBEquivalent *float64
@@ -385,7 +419,7 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 			OfficialPriceRMBEquivalent: officialPriceRMBEquivalent,
 			Capacity:                   marketplaceGroupCapacity(capacityMap, group.ID),
 			Availability:               marketplaceGroupAvailability(availabilityMap, group.ID),
-			ModelCount:                 len(models),
+			ModelCount:                 len(defs),
 			Models:                     models,
 		})
 	}
@@ -703,8 +737,8 @@ func (s *Marketplace) BuildPublicModels(ctx context.Context, group *Group, model
 		return nil
 	}
 
-	attributes := s.readAttributes(ctx, map[int64][]MarketplaceModelDef{group.ID: modelDefs})
-	return s.buildPublicModels(ctx, group, modelDefs, attributes[group.ID])
+	attributes := s.readAttributes(ctx, map[int64][]MarketplaceModelDef{group.ID: modelDefs}, true)
+	return s.buildPublicModels(ctx, group, modelDefs, attributes[group.ID], true)
 }
 
 // readAttributes converts visible model definitions into one grouped attribute
@@ -716,8 +750,8 @@ func (s *Marketplace) BuildPublicModels(ctx context.Context, group *Group, model
 // provider route. The newly allocated input lists borrow those nested slices;
 // callbacks keep them read-only. Price identities are not substituted for those
 // route targets when assembling attribute input.
-func (s *Marketplace) readAttributes(ctx context.Context, definitions map[int64][]MarketplaceModelDef) map[int64]map[string]MarketplaceModelAttributes {
-	if s.options.Attributes == nil || len(definitions) == 0 {
+func (s *Marketplace) readAttributes(ctx context.Context, definitions map[int64][]MarketplaceModelDef, includeProtocolAttributes bool) map[int64]map[string]MarketplaceModelAttributes {
+	if (s.options.Attributes == nil && s.options.AttributesWithProtocolOptions == nil) || len(definitions) == 0 {
 		return nil
 	}
 	groups := make(map[int64][]RequestableModel, len(definitions))
@@ -728,7 +762,13 @@ func (s *Marketplace) readAttributes(ctx context.Context, definitions map[int64]
 		}
 		groups[id] = inputs
 	}
-	attributes, err := s.options.Attributes(ctx, groups)
+	var attributes map[int64]map[string]MarketplaceModelAttributes
+	var err error
+	if s.options.AttributesWithProtocolOptions != nil {
+		attributes, err = s.options.AttributesWithProtocolOptions(ctx, groups, includeProtocolAttributes)
+	} else {
+		attributes, err = s.options.Attributes(ctx, groups)
+	}
 	if err != nil {
 		// Keep model definitions and quotes after attribute loading fails. Because
 		// the reader is installed, later assembly leaves attributes unknown rather
@@ -749,7 +789,7 @@ func (s *Marketplace) readAttributes(ctx context.Context, definitions map[int64]
 // pricing metadata is consulted only when no attribute reader is installed.
 // Protocol slices, per-protocol attribute maps, and nested attribute storage
 // retain their source allocations. The returned presentation remains read-only.
-func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, modelDefs []MarketplaceModelDef, attributes map[string]MarketplaceModelAttributes) []ModelMarketplaceModel {
+func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, modelDefs []MarketplaceModelDef, attributes map[string]MarketplaceModelAttributes, includeProtocolAttributes bool) []ModelMarketplaceModel {
 	models := make([]ModelMarketplaceModel, 0, len(modelDefs))
 	for _, modelDef := range modelDefs {
 		pricing := pricing.UnknownDisplayPricing()
@@ -759,10 +799,12 @@ func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, model
 		var inputModalities, outputModalities []string
 		var presentation *EffectiveModelAttributes
 		var protocolAttributes map[capability.ProtocolID]modelcatalog.Presentation
-		if s.options.Attributes != nil {
+		if s.options.Attributes != nil || s.options.AttributesWithProtocolOptions != nil {
 			if value, ok := attributes[modelDef.ID]; ok {
 				presentation = &value.Presentation
-				protocolAttributes = value.Protocols
+				if includeProtocolAttributes {
+					protocolAttributes = value.Protocols
+				}
 				attrs := value.Presentation
 				if attrs.DisplayName != nil {
 					modelDef.DisplayName = *attrs.DisplayName

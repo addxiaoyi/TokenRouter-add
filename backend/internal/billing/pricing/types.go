@@ -59,7 +59,10 @@ type ModelPricing struct {
 	// CacheCreationPriceExplicit records configured cache-write overrides or a
 	// present catalog zero with provenance. Calculations use the amount and TTL
 	// fields directly.
-	CacheCreationPriceExplicit     bool    // explicit cache-write pricing marker
+	CacheCreationPriceExplicit bool // explicit cache-write pricing marker
+	// CacheReadPricePresent retains a supplied zero cache-read rate so public
+	// quotes distinguish free cached input from an unavailable cache price.
+	CacheReadPricePresent          bool    // cache-read amount supplied
 	CacheReadPricePerToken         float64 // USD per cache-read token
 	CacheReadPricePerTokenPriority float64 // USD per priority cache-read token
 	CacheCreation5mPrice           float64 // USD per short-TTL cache-write token
@@ -200,12 +203,14 @@ type ModelDisplayPricing struct {
 	OutputPricePerToken            float64                // USD per text-output token
 	CacheWritePricePerToken        float64                // USD per uniform cache-write token
 	CacheReadPricePerToken         float64                // USD per cache-read token
+	CacheReadPricePresent          bool                   // quoted cache-read amount presence
 	ImageOutputPricePerToken       float64                // USD per image-output token
 	FastInputPricePerToken         float64                // Fast USD per text-input token
 	FastImageInputPricePerToken    float64                // Fast USD per image-input token
 	FastOutputPricePerToken        float64                // Fast USD per text-output token
 	FastCacheWritePricePerToken    float64                // Fast USD per uniform cache-write token
 	FastCacheReadPricePerToken     float64                // Fast USD per cache-read token
+	FastCacheReadPricePresent      bool                   // quoted Fast cache-read presence
 	FastImageOutputPricePerToken   float64                // Fast USD per image-output token
 	// ContextIntervals supplies separately displayed priced ranges when one flat
 	// price cannot represent all contexts. Amounts and upper-endpoint pointers
@@ -259,12 +264,14 @@ type ModelDisplayPricingInterval struct {
 	OutputPricePerToken          float64 // USD per text-output token
 	CacheWritePricePerToken      float64 // USD per uniform cache-write token
 	CacheReadPricePerToken       float64 // USD per cache-read token
+	CacheReadPricePresent        bool    // quoted cache-read amount presence
 	ImageOutputPricePerToken     float64 // USD per image-output token
 	FastInputPricePerToken       float64 // Fast USD per text-input token
 	FastImageInputPricePerToken  float64 // Fast USD per image-input token
 	FastOutputPricePerToken      float64 // Fast USD per text-output token
 	FastCacheWritePricePerToken  float64 // Fast USD per uniform cache-write token
 	FastCacheReadPricePerToken   float64 // Fast USD per cache-read token
+	FastCacheReadPricePresent    bool    // quoted Fast cache-read presence
 	FastImageOutputPricePerToken float64 // Fast USD per image-output token
 }
 

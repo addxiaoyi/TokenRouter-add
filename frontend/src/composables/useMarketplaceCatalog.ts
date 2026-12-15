@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n'
-import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
+import { computed, ref, shallowRef, watch, onBeforeUnmount, onMounted } from 'vue'
+import { refDebounced } from '@vueuse/core'
 import { useAuthStore, useAppStore } from '@/stores'
 import { getMarketplaceModels, getAvailableMarketplaceModels } from '@/api/marketplace'
 import type { MarketplaceGroup, MarketplaceModel } from '@/api/marketplace.types'
@@ -7,6 +8,7 @@ import {
   buildModelIndex,
   compareMarketplaceGroups,
   groupBrandSource,
+  modelVendor,
 } from '@/utils/marketplaceCatalog'
 import { providerBrandDisplayName } from '@/utils/providerBrand'
 import { pricingKind } from '@/utils/marketplacePricing'
@@ -17,6 +19,9 @@ import { useLocaleRefresh } from './useLocaleRefresh'
 // model identity. Every detail offer retains its group and original quote so
 // collapsing duplicate model names does not combine incompatible routing prices.
 // Filters operate before model indexing and leave the received catalog immutable.
+// Search text updates immediately, while a settled query prevents rapid typing from
+// rebuilding the full group filter and merged model index for every keystroke.
+// Vendor filtering shares a once-per-catalog model lookup with its unique-model counts.
 //
 // Catalog reads capture account identity and a generation before awaiting. Logout,
 // account replacement, and unmount retire that generation before private data can
@@ -33,6 +38,11 @@ export interface MarketplaceOffer {
 // PricingFilter identifies the billing category used by the catalog sidebar.
 export type PricingFilter = 'all' | 'token' | 'image' | 'video' | 'per_request' | 'unpriced'
 
+// MARKETPLACE_* bounds catalog filtering frequency and the rendered page's model workload.
+// Search waits for a typing pause, and pagination caps active model cards and observations.
+const MARKETPLACE_PAGE_SIZE = 18
+const MARKETPLACE_SEARCH_DEBOUNCE_MS = 120
+
 // useMarketplaceCatalog exposes account-scoped model browsing and original offer details.
 // Call during component setup. Consumers supply translated presentation and retry
 // controls; loading failures reject publication and leave an explicit error message.
@@ -40,15 +50,22 @@ export function useMarketplaceCatalog() {
   const { t } = useI18n()
   const auth = useAuthStore()
   const app = useAppStore()
-  const groups = ref<MarketplaceGroup[]>([])
+  // Catalog responses are replaced together; shallow storage keeps read-only
+  // price and attribute traversal independent of per-field reactive tracking.
+  const groups = shallowRef<MarketplaceGroup[]>([])
   const loading = ref(true)
   const error = ref('')
   const search = ref('')
+  // filteredSearch runs one catalog pass after a typing burst settles.
+  const filteredSearch = refDebounced(search, MARKETPLACE_SEARCH_DEBOUNCE_MS)
+  // Adjacent filters share reset and pagination rules across one catalog snapshot.
   const brand = ref('all')
+  const vendor = ref('all')
   const pricing = ref<PricingFilter>('all')
   const groupID = ref<number | 'all'>('all')
   const page = ref(1)
-  const pageSize = 24
+  // MARKETPLACE_PAGE_SIZE bounds rendered cards and their live model observations.
+  const pageSize = MARKETPLACE_PAGE_SIZE
   const sort = ref<'default' | 'name'>('default')
   const selectedID = ref<string | null>(null)
   const offerGroupID = ref<number | null>(null)
@@ -65,8 +82,30 @@ export function useMarketplaceCatalog() {
       orderedGroups.value.map((group) => providerBrandDisplayName(groupBrandSource(group))),
     ),
   ])
+  // modelVendors resolves each indexed identity once for both option counts and filtering.
+  const modelVendors = computed(
+    () => new Map(allModels.value.map((entry) => [entry.id, modelVendor(entry.id)] as const)),
+  )
+  // vendors counts distinct indexed models rather than every duplicate group offer.
+  const vendors = computed(() => {
+    const counts = new Map<string, number>()
+    for (const name of modelVendors.value.values()) {
+      counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return [...counts].sort(([left], [right]) => left.localeCompare(right))
+  })
+  // filteredGroups applies group, vendor, model, and pricing filters before
+  // model indexing.
   const filteredGroups = computed(() => {
-    const query = search.value.trim().toLowerCase()
+    const query = filteredSearch.value.trim().toLowerCase()
+    if (
+      !query &&
+      groupID.value === 'all' &&
+      brand.value === 'all' &&
+      vendor.value === 'all' &&
+      pricing.value === 'all'
+    )
+      return orderedGroups.value
     return orderedGroups.value.flatMap((group) => {
       if (groupID.value !== 'all' && group.id !== groupID.value) return []
       if (
@@ -80,6 +119,8 @@ export function useMarketplaceCatalog() {
           (text) => text?.toLowerCase().includes(query),
         )
       const models = group.models.filter((model) => {
+        if (vendor.value !== 'all' && modelVendors.value.get(model.id) !== vendor.value)
+          return false
         if (pricing.value !== 'all' && pricingKind(model.pricing) !== pricing.value) return false
         return (
           groupMatch ||
@@ -92,10 +133,13 @@ export function useMarketplaceCatalog() {
     })
   })
   const models = computed(() => {
-    const indexed = buildModelIndex(filteredGroups.value)
+    const indexed =
+      filteredGroups.value === orderedGroups.value
+        ? allModels.value
+        : buildModelIndex(filteredGroups.value)
     return sort.value === 'name'
-      ? indexed.sort((a, b) =>
-          a.displayName.localeCompare(b.displayName, undefined, { numeric: true }),
+      ? [...indexed].sort((left, right) =>
+          left.displayName.localeCompare(right.displayName, undefined, { numeric: true }),
         )
       : indexed
   })
@@ -166,6 +210,7 @@ export function useMarketplaceCatalog() {
   function reset(): void {
     search.value = ''
     brand.value = 'all'
+    vendor.value = 'all'
     pricing.value = 'all'
     groupID.value = 'all'
   }
@@ -176,7 +221,7 @@ export function useMarketplaceCatalog() {
     offerGroupID.value = offers.value[0]?.group.id ?? null
   }
 
-  watch([search, brand, pricing, groupID, sort], () => {
+  watch([filteredSearch, brand, vendor, pricing, groupID, sort], () => {
     page.value = 1
   })
   watch(
@@ -214,6 +259,8 @@ export function useMarketplaceCatalog() {
     error,
     search,
     brand,
+    vendor,
+    vendors,
     pricing,
     groupID,
     page,

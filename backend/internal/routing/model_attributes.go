@@ -416,7 +416,7 @@ func (s *ModelAttributeService) resolveModels(view modelrules.View, config *Mode
 	result := map[string]EffectiveModelAttributes{}
 	resolvedTargets := make(map[modelrules.TargetKey]modelcatalog.Attributes)
 	for _, model := range models {
-		resolved := s.resolveModelRoutes(view, config, model, language, candidates, resolvedTargets)
+		resolved := s.resolveModelRoutes(view, config, model, language, candidates, resolvedTargets, true)
 		attrs, different := modelcatalog.Common(resolved.values)
 		result[model.ID] = EffectiveModelAttributes{Attributes: attrs, RouteDifferences: different, SearchTerms: resolved.searchTerms, LocalizationResolution: resolved.resolution}
 	}
@@ -429,10 +429,10 @@ func (s *ModelAttributeService) resolveModels(view modelrules.View, config *Mode
 //
 // Exact target keys suppress duplicate routes, while equivalent attribute keys
 // reuse resolution across relay addresses. Legacy inputs derive name-only targets
-// from upstream names or the request ID. Protocol buckets reference these same
-// localized values so their summaries cannot observe a different metadata version
-// or apply a different administrator override from the overall model summary.
-func (s *ModelAttributeService) resolveModelRoutes(view modelrules.View, config *ModelAttributeConfig, model RequestableModel, language string, candidates func(string) []string, resolvedTargets map[modelrules.TargetKey]modelcatalog.Attributes) resolvedModelAttributes {
+// from upstream names or the request ID. When requested, protocol buckets reuse
+// these localized values so their summaries cannot observe a different metadata
+// version or apply a different administrator override from the overall summary.
+func (s *ModelAttributeService) resolveModelRoutes(view modelrules.View, config *ModelAttributeConfig, model RequestableModel, language string, candidates func(string) []string, resolvedTargets map[modelrules.TargetKey]modelcatalog.Attributes, includeProtocolAttributes bool) resolvedModelAttributes {
 	routes := model.AttributeTargets
 	// Older callers can supply model names without route metadata. Derive
 	// name-only targets so those display queries still resolve their configured
@@ -449,7 +449,10 @@ func (s *ModelAttributeService) resolveModelRoutes(view modelrules.View, config 
 			routes = append(routes, modelrules.Target{Model: name})
 		}
 	}
-	resolved := resolvedModelAttributes{byProtocol: map[capability.ProtocolID][]modelcatalog.Attributes{}}
+	resolved := resolvedModelAttributes{}
+	if includeProtocolAttributes {
+		resolved.byProtocol = map[capability.ProtocolID][]modelcatalog.Attributes{}
+	}
 	var searchTerms []string
 	var resolution *locale.Resolution
 	seen := make(map[modelrules.TargetKey]bool)
@@ -478,7 +481,7 @@ func (s *ModelAttributeService) resolveModelRoutes(view modelrules.View, config 
 			base.DisplayNameLocalization = nil
 		}
 		resolved.values = append(resolved.values, base)
-		if target.ClientProtocol != "" {
+		if includeProtocolAttributes && target.ClientProtocol != "" {
 			protocol := capability.ProtocolID(target.ClientProtocol)
 			resolved.byProtocol[protocol] = append(resolved.byProtocol[protocol], base)
 		}

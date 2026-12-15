@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -55,16 +56,16 @@ func NewMarketplaceHandler(marketplace *routing.Marketplace, stats MarketplaceSt
 }
 
 // ListPublic returns publicly visible model groups and their display data.
-// include_capacity defaults to true; false skips capacity aggregation, and an
-// invalid boolean returns INVALID_INCLUDE_CAPACITY before reading marketplace
-// groups.
+// include_capacity defaults to true. omit_protocol_attributes defaults to false;
+// true skips protocol-specific capability ranges. Invalid options return a
+// validation error before reading marketplace groups.
 func (h *MarketplaceHandler) ListPublic(c *gin.Context) {
-	includeCapacity, err := strconv.ParseBool(c.DefaultQuery("include_capacity", "true"))
+	options, err := marketplaceListOptions(c)
 	if err != nil {
-		httpx.ErrorFrom(c, apperror.BadRequest("INVALID_INCLUDE_CAPACITY", "include_capacity must be a boolean"))
+		httpx.ErrorFrom(c, err)
 		return
 	}
-	groups, err := h.marketplace.ListPublic(c.Request.Context(), routing.MarketplaceListOptions{IncludeCapacity: includeCapacity})
+	groups, err := h.marketplace.ListPublic(c.Request.Context(), options)
 	if err != nil {
 		httpx.ErrorFrom(c, err)
 		return
@@ -75,7 +76,7 @@ func (h *MarketplaceHandler) ListPublic(c *gin.Context) {
 // ListAvailable returns public groups and the authenticated user's exclusive groups.
 // User identity comes only from JWT middleware; query parameters cannot select
 // another account or grant access. Permission failures stop catalog assembly,
-// and include_capacity has the same default and validation as public browsing.
+// and listing options have the same defaults and validation as public browsing.
 func (h *MarketplaceHandler) ListAvailable(c *gin.Context) {
 	c.Header("Cache-Control", "private, no-store")
 	subject, ok := authctx.GetAuthSubjectFromContext(c)
@@ -83,9 +84,9 @@ func (h *MarketplaceHandler) ListAvailable(c *gin.Context) {
 		httpx.Unauthorized(c, "User not authenticated")
 		return
 	}
-	includeCapacity, err := strconv.ParseBool(c.DefaultQuery("include_capacity", "true"))
+	options, err := marketplaceListOptions(c)
 	if err != nil {
-		httpx.ErrorFrom(c, apperror.BadRequest("INVALID_INCLUDE_CAPACITY", "include_capacity must be a boolean"))
+		httpx.ErrorFrom(c, err)
 		return
 	}
 	if h.access == nil {
@@ -97,12 +98,49 @@ func (h *MarketplaceHandler) ListAvailable(c *gin.Context) {
 		httpx.ErrorFrom(c, err)
 		return
 	}
-	groups, err := h.marketplace.ListVisible(c.Request.Context(), allowed, routing.MarketplaceListOptions{IncludeCapacity: includeCapacity})
+	groups, err := h.marketplace.ListVisible(c.Request.Context(), allowed, options)
 	if err != nil {
 		httpx.ErrorFrom(c, err)
 		return
 	}
 	httpx.Success(c, dto.ModelMarketplaceGroupsFromRouting(groups))
+}
+
+// marketplaceListOptions validates listing costs and an optional offer identity.
+// Both routes accept group_id and model together. Preserve the exact catalog
+// spelling, including any vendor namespace, for the authorized model lookup.
+func marketplaceListOptions(c *gin.Context) (routing.MarketplaceListOptions, error) {
+	includeCapacity, err := strconv.ParseBool(c.DefaultQuery("include_capacity", "true"))
+	if err != nil {
+		return routing.MarketplaceListOptions{}, apperror.BadRequest("INVALID_INCLUDE_CAPACITY", "include_capacity must be a boolean")
+	}
+	omitProtocolAttributes, err := strconv.ParseBool(c.DefaultQuery("omit_protocol_attributes", "false"))
+	if err != nil {
+		return routing.MarketplaceListOptions{}, apperror.BadRequest("INVALID_OMIT_PROTOCOL_ATTRIBUTES", "omit_protocol_attributes must be a boolean")
+	}
+	summaryOnly, err := strconv.ParseBool(c.DefaultQuery("summary_only", "false"))
+	if err != nil {
+		return routing.MarketplaceListOptions{}, apperror.BadRequest("INVALID_SUMMARY_ONLY", "summary_only must be a boolean")
+	}
+	options := routing.MarketplaceListOptions{
+		SummaryOnly:            summaryOnly,
+		IncludeCapacity:        includeCapacity,
+		OmitProtocolAttributes: omitProtocolAttributes,
+	}
+	group, hasGroup := c.GetQuery("group_id")
+	model, hasModel := c.GetQuery("model")
+	if !hasGroup && !hasModel {
+		return options, nil
+	}
+	groupID, err := strconv.ParseInt(group, 10, 64)
+	if err != nil || groupID <= 0 || strings.TrimSpace(model) == "" || summaryOnly {
+		return routing.MarketplaceListOptions{}, apperror.BadRequest(
+			"INVALID_MARKETPLACE_OFFER", "Supply a positive group_id and a nonempty model together without summary_only",
+		)
+	}
+	options.GroupID = groupID
+	options.ModelID = model
+	return options, nil
 }
 
 // StatsPublic returns homepage token and user counts through the configured

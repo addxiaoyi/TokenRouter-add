@@ -19,6 +19,35 @@ import { providerBrandDisplayName } from '@/utils/providerBrand'
 // different amount, the summary records that the price varies so the row can say
 // "from" instead of implying a single price.
 
+// MODEL_VENDORS keeps stable family rules ahead of provider-prefix fallback for consistent vendor attribution.
+const MODEL_VENDORS: readonly [RegExp, string][] = [
+  [/^(?:gpt|chatgpt|codex|dall-e|sora|whisper|text-embedding|o[134])(?:[-_.]|$)/, 'OpenAI'],
+  [/^claude(?:[-_.]|$)/, 'Anthropic'],
+  [/^(?:gemini|gemma|imagen|veo|nano-banana)(?:[-_.]|$)/, 'Google'],
+  [/^deepseek(?:[-_.]|$)/, 'DeepSeek'],
+  [/^grok(?:[-_.]|$)/, 'xAI'],
+  [/^(?:qwen|qwq|qvq|wan)(?:\d|[-_.]|$)/, 'Alibaba'],
+  [/^(?:glm|chatglm|cogview|cogvideo)(?:\d|[-_.]|$)/, 'Z.AI'],
+  [/^(?:kimi|moonshot)(?:[-_.]|$)/, 'Moonshot AI'],
+  [/^(?:mistral|mixtral|codestral|pixtral|magistral|voxtral)(?:[-_.]|$)/, 'Mistral'],
+  [/^llama(?:[-_.]|$)/, 'Meta'],
+  [/^(?:nemotron|riva|ising)(?:[-_.]|$)/, 'NVIDIA'],
+  [/^(?:minimax|abab)(?:[-_.]|$)/, 'MiniMax'],
+  [/^step(?:[-_.]|$)/, 'StepFun'],
+  [/^(?:doubao|seedream|seedance)(?:[-_.]|$)/, 'ByteDance'],
+  [/^mimo(?:[-_.]|$)/, 'Xiaomi'],
+]
+
+// modelVendor derives a vendor label from known model families or the
+// provider prefix.
+export function modelVendor(modelID: string): string {
+  const segments = modelID.trim().toLowerCase().split('/')
+  const family = segments[segments.length - 1]
+  const known = MODEL_VENDORS.find(([pattern]) => pattern.test(family))
+  if (known) return known[1]
+  return segments.length > 1 ? segments[0] : 'Other'
+}
+
 // groupBrandSource selects the group's source text for brand labels and artwork.
 // A nonblank display_brand wins after trimming; otherwise the group name is
 // returned as supplied, including its surrounding whitespace.
@@ -43,9 +72,16 @@ export function compareMarketplaceGroups(left: MarketplaceGroup, right: Marketpl
 // ModelPriceSummary condenses a model's cheapest public quote for one-line display.
 // Amounts are group-adjusted balance units: token prices per token, image prices per
 // image, request prices per request, and video prices per second. A token side is null when no group quotes it.
+// cacheRead belongs to the selected offer; omission means its cache rate is unknown.
 // varies reports that another group quotes a different amount for the same kind.
 export type ModelPriceSummary =
-  | { kind: 'token'; input: number | null; output: number | null; varies: boolean }
+  | {
+      kind: 'token'
+      input: number | null
+      output: number | null
+      cacheRead?: number
+      varies: boolean
+    }
   | { kind: 'image' | 'video' | 'per_request'; amount: number; varies: boolean }
   | { kind: 'unpriced' }
   // Routing-only groups quote no price of their own; billing follows the landed group.
@@ -63,7 +99,13 @@ export interface ModelSearchEntry {
 
 // PricedQuote is one group's quote reduced to a comparable primary amount.
 type PricedQuote =
-  | { kind: 'token'; input: number | null; output: number | null; primary: number }
+  | {
+      kind: 'token'
+      input: number | null
+      output: number | null
+      cacheRead?: number
+      primary: number
+    }
   | { kind: 'image' | 'video' | 'per_request'; amount: number; primary: number }
 
 // isQuoteAmount accepts finite nonnegative amounts, keeping explicit zero as free.
@@ -71,7 +113,8 @@ function isQuoteAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
-// tokenQuote reads input and output token prices. Context-interval quotes carry their
+// tokenQuote reads input, output, and cache-read prices from one original offer.
+// Context-interval quotes carry their
 // amounts per interval, so the first listed interval supplies them when the top-level
 // fields are absent. The primary amount prefers input, then output, so a quote without
 // either amount sorts last.
@@ -98,8 +141,17 @@ function tokenQuote(pricing: MarketplaceModelPricing): PricedQuote {
     source.image_input_price_per_token,
     source.image_output_price_per_token,
   ].every((value) => value == null)
-  if (omittedPrimaryRates) return { kind: 'token', input: 0, output: 0, primary: 0 }
-  return { kind: 'token', input, output, primary: input ?? output ?? Number.POSITIVE_INFINITY }
+  const cache = isQuoteAmount(source.cache_read_price_per_token)
+    ? { cacheRead: source.cache_read_price_per_token }
+    : {}
+  if (omittedPrimaryRates) return { kind: 'token', input: 0, output: 0, primary: 0, ...cache }
+  return {
+    kind: 'token',
+    input,
+    output,
+    primary: input ?? output ?? Number.POSITIVE_INFINITY,
+    ...cache,
+  }
 }
 
 // quoteFor reduces one group's pricing to a comparable quote, or null when the group
@@ -152,14 +204,27 @@ function summarizePrices(quotes: PricedQuote[]): ModelPriceSummary {
   })
   const varies = sameKind.some((quote) => {
     if (cheapest.kind === 'token' && quote.kind === 'token') {
-      return quote.input !== cheapest.input || quote.output !== cheapest.output
+      return (
+        quote.input !== cheapest.input ||
+        quote.output !== cheapest.output ||
+        quote.cacheRead !== cheapest.cacheRead
+      )
     }
     return quote.primary !== cheapest.primary
   })
   if (cheapest.kind === 'token') {
-    return { kind: 'token', input: cheapest.input, output: cheapest.output, varies }
+    const cache = cheapest.cacheRead == null ? {} : { cacheRead: cheapest.cacheRead }
+    return { kind: 'token', input: cheapest.input, output: cheapest.output, varies, ...cache }
   }
   return { kind: cheapest.kind, amount: cheapest.amount, varies }
+}
+
+// modelPriceSummary summarizes one original offer using the catalog's pricing rules.
+// Missing prices remain unpriced, while explicit zeros and context defaults retain
+// the same meaning as they do in a merged model entry.
+export function modelPriceSummary(pricing: MarketplaceModelPricing): ModelPriceSummary {
+  const quote = quoteFor(pricing)
+  return summarizePrices(quote ? [quote] : [])
 }
 
 // ModelAccumulator gathers one model's appearances before the entry is finalized.

@@ -54,8 +54,10 @@ RequestLogger
 | `/api/v1/auth/*` | 大多公开；账户管理子流程按路由要求 JWT 或短期状态 | `identity`：注册、登录、刷新、找回密码、OAuth、Passkey 登录和身份补全 |
 | `/api/v1/auth/oauth/{telegram,discord,gitee}/*` | start 经验证码和限流；bind/start 需当前用户证明；callback 校验浏览器 state 与平台身份 | `identity`：GET/POST start、GET bind/start、GET callback，后续使用共享 `/auth/oauth/pending/*`；浏览器回调不携带访问令牌 |
 | `/api/v1/user/*`、`/keys`、`/team`、`/groups`、`/subscriptions`、`/redeem` 等 | 用户 JWT | `identity`、`team`、`apikey`、`billing`、`usage`：用户面板资源、团队、Key、用量和权益 |
-| `/api/v1/marketplace/models`、`/api/v1/marketplace/stats` | 无 | `routing`：公开模型分组和首页汇总 |
-| `/api/v1/marketplace/models/available` | 用户 JWT | `routing`：公开分组与当前用户获授权的专属分组，返回私有、不缓存响应 |
+| `/api/v1/marketplace/models`、`/api/v1/marketplace/stats` | 无 | `routing`：公开模型分组和首页汇总；模型目录可筛选单个分组报价 |
+| `/api/v1/marketplace/models/available` | 用户 JWT | `routing`：公开分组与当前用户获授权的专属分组，返回私有、不缓存响应；模型详情沿用此授权边界 |
+
+模型目录接受 `include_capacity`（默认 `true`）、`omit_protocol_attributes`（默认 `false`）和 `summary_only`（默认 `false`）三个布尔参数。首页目录只需分组计数时使用 `summary_only=true`；模型详情用 `group_id` 和完整模型 ID 一起请求单个报价。详情请求继续检查同一路由的公开或当前用户授权可见范围，查询参数不会授予分组权限。模型列表保留总体属性和请求协议标签；宽列表使用 `omit_protocol_attributes=true` 后，可对选中的单个报价省略此参数以载入完整协议明细。非法布尔参数返回 HTTP 400（`INVALID_INCLUDE_CAPACITY`、`INVALID_OMIT_PROTOCOL_ATTRIBUTES` 或 `INVALID_SUMMARY_ONLY`）；详情须同时提供有效的 `group_id` 和非空 `model`，否则返回 `INVALID_MARKETPLACE_OFFER`。
 | `/api/v1/support-tickets/*`、`/api/v1/admin/support-tickets/*` | 用户 JWT；管理入口需管理员 | `support`：所有者隔离的工单、回复、版本化状态和邮件投递设置，见[工单](../domains/support_conversations.md) |
 | `/api/v1/monitoring?hours=24` | 用户 JWT | `ops`：当前获授权分组的 24/72/168 小时聚合观测，私有且不缓存 |
 | `/api/v1/task-history`、`/api/v1/admin/task-history` | 用户 JWT；管理入口需管理员 | `batchimage`：提交人权限范围内的[批量图片任务摘要](../domains/batch_image_jobs.md#panel_task_history) |

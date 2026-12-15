@@ -27,7 +27,9 @@ import (
 // retain routed model identity separately from their original client spelling.
 // Matching ignores surrounding whitespace and case, as routing model rules do,
 // while responses keep the requested catalog spelling. Historical mappings must
-// identify one model; vendor namespaces and version suffixes stay intact.
+// identify one model; vendor namespaces and version suffixes stay intact. Multiple
+// terminal errors for one request contribute one failed observation, while rows
+// without a request ID remain separate.
 
 // ReadUserModelMonitoring returns independent observations for the supplied offers.
 // Callers validate authorization and bound the observation window and offer count.
@@ -40,8 +42,10 @@ import (
 // error model, an unambiguous historical model mapping, and finally the saved
 // requested name. Current composite key bindings resolve remaining prefixed
 // names. Unresolvable names stay unmatched instead of guessing by suffix.
-// Historical mappings aggregate once per window, and error identities resolve
-// once per observation before matching the requested offers.
+// Historical mappings resolve only spellings present in eligible errors before
+// request-linked usage retains precedence. Ambiguous identities stay unmatched.
+// The latest terminal error supplies a request's failed-model identity; an empty
+// request ID leaves separate error observations intact.
 func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offers []ops.MonitoringModelOffer, start, end time.Time) (_ []ops.MonitoringModelStats, returnErr error) {
 	models := make([]ops.MonitoringModelStats, 0, len(offers))
 	positions := make(map[ops.MonitoringModelOffer]int, len(offers))
@@ -59,19 +63,74 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
 	if len(models) == 0 {
 		return models, nil
 	}
+	// Restrict historical service errors to request IDs from the selected models and
+	// window. This preserves cross-window success exclusion without probing the full
+	// error table once for each usage row. Rank terminal failures before model matching
+	// so an earlier error cannot count when the request ends on a different model.
 	rows, err := s.db.QueryContext(ctx, `WITH requested AS (
         SELECT group_id,model,lower(btrim(model)) AS identity
         FROM unnest($1::bigint[], $2::text[]) AS offers(group_id,model)
-    ), historical_mappings AS MATERIALIZED (
-        SELECT group_id,api_key_id,lower(btrim(requested_model)) AS requested_identity,
-            lower(btrim(model)) AS identity,min(NULLIF(model,'')) AS model,
-            min(created_at) AS first_seen
-        FROM usage_logs
-        WHERE group_id=ANY($1) AND request_source='user'
-            AND created_at>=$3 AND created_at<$4
-        GROUP BY group_id,api_key_id,lower(btrim(requested_model)),lower(btrim(model))
+	), excluded_probe_keys AS MATERIALIZED (
+		SELECT DISTINCT probe_key.id
+        FROM plugin_kv probe_settings
+        JOIN api_keys probe_key ON probe_settings.value->>'probe_key'=probe_key.key
+        WHERE probe_settings.plugin_id='helstare.freewatch'
+            AND probe_settings.collection='settings' AND probe_settings.key='settings'
+    ), candidate_usage AS MATERIALIZED (
+        SELECT u.group_id,u.api_key_id,u.request_id,u.created_at,u.model,u.duration_ms,
+            `+usageTTFTSQL("u")+` AS ttft,`+usageTPSSQL("u")+` AS tps,
+            u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
+        FROM usage_logs u JOIN requested r
+            ON r.group_id=u.group_id AND r.identity=lower(btrim(u.model))
+        WHERE u.request_source='user' AND u.created_at>=$3 AND u.created_at<$4
+            AND NOT EXISTS (SELECT 1 FROM excluded_probe_keys probe WHERE probe.id=u.api_key_id)
+    ), candidate_request_keys AS MATERIALIZED (
+        SELECT DISTINCT request_id,group_id,api_key_id FROM candidate_usage
+        WHERE NULLIF(request_id,'') IS NOT NULL
+    ), terminal_usage_failures AS MATERIALIZED (
+        SELECT DISTINCT e.request_id,e.group_id,e.api_key_id
+        FROM candidate_request_keys candidate
+        JOIN ops_error_logs e ON e.request_id=candidate.request_id
+            AND e.group_id=candidate.group_id AND e.api_key_id=candidate.api_key_id
+        WHERE `+userMonitoringFailureEligibilitySQL("e")+`
+            AND NOT EXISTS (SELECT 1 FROM excluded_probe_keys probe WHERE probe.id=e.api_key_id)
+    ), successful_usage AS MATERIALIZED (
+        SELECT usage.* FROM candidate_usage usage
+        WHERE NOT EXISTS (
+            SELECT 1 FROM terminal_usage_failures failure
+            WHERE failure.request_id=usage.request_id AND failure.group_id=usage.group_id
+                AND failure.api_key_id=usage.api_key_id
+        )
+    ), eligible_errors AS MATERIALIZED (
+        SELECT e.id,e.group_id,e.api_key_id,e.created_at,e.model,e.requested_model,e.request_id
+        FROM ops_error_logs e
+        WHERE e.group_id=ANY($1) AND e.created_at>=$3 AND e.created_at<$4
+            AND `+userMonitoringFailureEligibilitySQL("e")+`
+            AND NOT EXISTS (SELECT 1 FROM excluded_probe_keys probe WHERE probe.id=e.api_key_id)
+    ), eligible_error_names AS (
+        SELECT DISTINCT group_id,api_key_id,lower(btrim(model)) AS requested_identity
+        FROM eligible_errors
+    ), historical_mappings AS (
+        SELECT u.group_id,u.api_key_id,lower(btrim(u.requested_model)) AS requested_identity,
+            lower(btrim(u.model)) AS identity,min(NULLIF(u.model,'')) AS model,
+            min(u.created_at) AS first_seen
+        FROM usage_logs u
+        JOIN eligible_error_names name ON name.group_id=u.group_id
+            AND name.api_key_id=u.api_key_id
+            AND name.requested_identity=lower(btrim(u.requested_model))
+        WHERE u.request_source='user' AND u.created_at>=$3 AND u.created_at<$4
+        GROUP BY u.group_id,u.api_key_id,lower(btrim(u.requested_model)),lower(btrim(u.model))
+    ), error_mappings AS (
+        SELECT e.id,CASE WHEN count(DISTINCT historical.identity)=1
+            THEN min(historical.model) END AS model
+        FROM eligible_errors e
+        JOIN historical_mappings historical ON historical.api_key_id=e.api_key_id
+            AND historical.group_id=e.group_id
+            AND historical.requested_identity=lower(btrim(e.model))
+            AND historical.first_seen<=e.created_at
+        GROUP BY e.id
     ), resolved_errors AS MATERIALIZED (
-        SELECT e.group_id,e.created_at,lower(btrim(COALESCE(
+        SELECT e.id,e.request_id,e.group_id,e.api_key_id,e.created_at,lower(btrim(COALESCE(
             (SELECT NULLIF(retained.model,'') FROM usage_logs retained
                 WHERE NULLIF(e.request_id,'') IS NOT NULL
                     AND retained.request_id=e.request_id AND retained.group_id=e.group_id
@@ -79,33 +138,43 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
                     AND retained.request_source='user'
                 ORDER BY retained.created_at DESC,retained.id DESC LIMIT 1),
             CASE WHEN e.model<>e.requested_model THEN NULLIF(e.model,'') END,
-            (SELECT CASE WHEN count(DISTINCT historical.identity)=1
-                    THEN min(historical.model) END
-                FROM historical_mappings historical
-                WHERE historical.api_key_id=e.api_key_id AND historical.group_id=e.group_id
-                    AND historical.requested_identity=lower(btrim(e.model))
-                    AND historical.first_seen<=e.created_at),
+            mapping.model,
             CASE WHEN binding.id IS NOT NULL
                 THEN btrim(substr(e.model,strpos(e.model,'/')+1)) END,
             NULLIF(e.requested_model,''),NULLIF(e.model,'')))) AS identity
-        FROM ops_error_logs e
+        FROM eligible_errors e
+        LEFT JOIN error_mappings mapping ON mapping.id=e.id
         LEFT JOIN api_key_composite_groups binding ON binding.api_key_id=e.api_key_id
             AND binding.group_id=e.group_id AND strpos(e.model,'/')>0
             AND binding.normalized_prefix=lower(btrim(split_part(e.model,'/',1)))
             AND EXISTS (SELECT 1 FROM api_keys key WHERE key.id=e.api_key_id AND key.is_composite)
-        WHERE e.group_id=ANY($1) AND e.created_at>=$3 AND e.created_at<$4
-            AND `+userMonitoringFailureSQL("e")+`
-    ), observations AS (
-        SELECT u.group_id,r.model,u.created_at,1::bigint AS success,0::bigint AS errors,
-            u.duration_ms::double precision AS duration,`+usageTTFTSQL("u")+` AS ttft,
-            `+usageTPSSQL("u")+` AS tps,u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
-        FROM usage_logs u JOIN requested r
-            ON r.group_id=u.group_id AND r.identity=lower(btrim(u.model))
-        WHERE `+userMonitoringSuccessSQL("u")+` AND u.created_at>=$3 AND u.created_at<$4
+	), latest_terminal_errors AS (
+	    SELECT e.request_id,e.group_id,e.api_key_id,e.identity,e.created_at,
+	        row_number() OVER (PARTITION BY e.request_id,e.group_id,e.api_key_id
+	            ORDER BY e.created_at DESC,e.id DESC) AS request_rank
+	    FROM resolved_errors e
+	    WHERE NULLIF(e.request_id,'') IS NOT NULL
+	), resolved_error_rows AS (
+	    SELECT e.request_id,e.group_id,e.api_key_id,r.model,e.created_at
+	    FROM latest_terminal_errors e JOIN requested r
+	        ON r.group_id=e.group_id AND r.identity=e.identity
+	    WHERE e.request_rank=1
+    ), resolved_error_models AS (
+        SELECT group_id,model,created_at FROM resolved_error_rows
         UNION ALL
-        SELECT e.group_id,r.model,e.created_at,0,1,NULL,NULL,NULL,0,0,0
+        SELECT e.group_id,r.model,e.created_at
         FROM resolved_errors e JOIN requested r
             ON r.group_id=e.group_id AND r.identity=e.identity
+        WHERE NULLIF(e.request_id,'') IS NULL
+    ), observations AS (
+        SELECT u.group_id,r.model,u.created_at,1::bigint AS success,0::bigint AS errors,
+            u.duration_ms::double precision AS duration,u.ttft,u.tps,
+            u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
+        FROM successful_usage u JOIN requested r
+            ON r.group_id=u.group_id AND r.identity=lower(btrim(u.model))
+        UNION ALL
+        SELECT e.group_id,e.model,e.created_at,0,1,NULL,NULL,NULL,0,0,0
+        FROM resolved_error_models e
     ), bucketed AS (
         SELECT *,date_bin($5 * interval '1 minute',created_at,
             TIMESTAMPTZ '2000-01-01 00:00:00+00') AS bucket FROM observations

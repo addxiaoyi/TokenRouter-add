@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/layout/AppHeader.vue'
@@ -7,32 +7,29 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select from '@/components/common/Select.vue'
 import Disclosure from '@/components/common/Disclosure.vue'
-import GroupMonitorCard from '@/components/common/GroupMonitorCard.vue'
-import SplitFlapText from '@/components/common/SplitFlapText.vue'
+import { defineLazyComponent } from '@/components/common/asyncComponent'
 import Icon from '@/components/icons/Icon.vue'
 import ModelMarketplaceSkeleton from '@/components/marketplace/ModelMarketplaceSkeleton.vue'
-import ModelCapabilityTags from '@/components/marketplace/ModelCapabilityTags.vue'
-import ModelAttributeDetails from '@/components/marketplace/ModelAttributeDetails.vue'
-import ModelPricingPanel from '@/components/marketplace/ModelPricingPanel.vue'
 import ModelPriceSummary from '@/components/marketplace/ModelPriceSummary.vue'
 import ModelOfferCard from '@/components/marketplace/ModelOfferCard.vue'
-import { catalogQuote } from '@/utils/catalogQuote'
-import GroupAvailabilityBar from '@/components/marketplace/GroupAvailabilityBar.vue'
+import { catalogQuotes } from '@/utils/catalogQuote'
 import { useAuthStore } from '@/stores'
 import { useClipboard } from '@/composables/useClipboard'
 import { useMarketplaceCatalog, type PricingFilter } from '@/composables/useMarketplaceCatalog'
 import { useGroupMonitoring } from '@/composables/useGroupMonitoring'
 import { useModelMonitoring } from '@/composables/useModelMonitoring'
-import { buildModelIndex, groupBrandSource } from '@/utils/marketplaceCatalog'
-import { providerBrandDisplayName } from '@/utils/providerBrand'
 import { monitoringStatus } from '@/utils/monitoring'
 
-// ModelMarketplaceView.vue presents model discovery, comparable quotes, and routing choices.
+// ModelMarketplaceView.vue presents a paginated model catalog with comparable quotes
+// and routing choices.
 // Search and persistent sidebar filters precede a model-level catalog, while
 // detailed pricing remains attached to each original group offer. Card and table
 // views use the same indexed models and price summaries, so changing density does
 // not change authorization, selected filters, or the meaning of quoted prices.
 //
+// Group and vendor filters narrow the authorized model list before its priced
+// identities are indexed.
+// Each page limits visible model cards and monitoring offers to preserve responsive catalog browsing.
 // Group selection opens measured monitoring cards beside the catalog metadata.
 // Authenticated observations come from the permission-filtered monitoring reader;
 // guests retain the public probe history when it exists. Detail dialogs keep
@@ -40,8 +37,25 @@ import { monitoringStatus } from '@/utils/monitoring'
 // allowing users to compare routing choices without merging their distinct quotes.
 // Model cards read separate group-and-model observations for their quoted offers;
 // group summaries remain confined to group selectors and comparison cards.
-// The detail dialog owns a separate single-offer observation scope, so changing
-// its routing group immediately retires the previous model measurements.
+// Dialog bodies load only when opened. The lazy detail panel owns its single-offer
+// observation scope, releasing that reader when its dialog closes and retiring the
+// previous model measurements immediately when the selected routing group changes.
+// Routing-only groups identify landed-group billing and never expose their base
+// reference amounts as a price.
+
+// Optional dialog bodies keep detailed pricing and group-history dependencies
+// outside initial browsing; shared shells retain focus management and loading feedback.
+const MarketplaceGroupPicker = defineLazyComponent(
+  () => import('./marketplace/MarketplaceGroupPicker.vue'),
+  () => groupsOpen.value,
+)
+const MarketplaceOfferDetails = defineLazyComponent(
+  () => import('./marketplace/MarketplaceOfferDetails.vue'),
+  () => !!catalog.selectedOffer.value,
+)
+// SplitFlapText enhances a readable count after catalog loading; its animation
+// code is requested independently from the browsing interface and dialog bodies.
+const SplitFlapText = defineAsyncComponent(() => import('@/components/common/SplitFlapText.vue'))
 
 // Browsing presentation belongs to this mounted page; catalog and measurement
 // ownership remain encapsulated in composables that invalidate retired account scopes.
@@ -68,19 +82,15 @@ const pricingLabels: Record<PricingFilter, string> = {
   per_request: 'requestPricing',
   unpriced: 'unpriced',
 }
-const brandCounts = computed(
-  () =>
-    new Map(
-      catalog.brands.value.map((brand) => [
-        brand,
-        buildModelIndex(
-          catalog.groups.value.filter(
-            (group) => providerBrandDisplayName(groupBrandSource(group)) === brand,
-          ),
-        ).length,
-      ]),
-    ),
-)
+// Brand counts reuse merged model identities, counting each model once per brand
+// even when several authorized groups expose the same model under that brand.
+const brandCounts = computed(() => {
+  const counts = new Map(catalog.brands.value.map((brand) => [brand, 0]))
+  for (const entry of catalog.allModels.value) {
+    for (const brand of entry.brands) counts.set(brand, (counts.get(brand) ?? 0) + 1)
+  }
+  return counts
+})
 // Select options retain the catalog's typed values while sharing the application's
 // accessible dropdown behavior and localized labels across both filter locations.
 const brandOptions = computed(() => [
@@ -93,6 +103,13 @@ const brandOptions = computed(() => [
 const pricingOptions = computed(() =>
   pricingKinds.map((kind) => ({ value: kind, label: t(`marketplace.${pricingLabels[kind]}`) })),
 )
+const vendorOptions = computed(() => [
+  { value: 'all', label: t('marketplace.allVendors') },
+  ...catalog.vendors.value.map(([vendor, count]) => ({
+    value: vendor,
+    label: `${vendor} (${count})`,
+  })),
+])
 const sortOptions = computed(() => [
   { value: 'default', label: t('marketplace.catalogDefaultOrder') },
   { value: 'name', label: t('marketplace.catalogNameOrder') },
@@ -100,6 +117,8 @@ const sortOptions = computed(() => [
 const selectedGroup = computed(() =>
   catalog.groups.value.find((group) => group.id === catalog.groupID.value),
 )
+// groupChoices matches the sidebar query against searchable routing-group
+// descriptions.
 const groupChoices = computed(() =>
   catalog.orderedGroups.value.filter((group) => {
     const query = groupSearch.value.trim().toLowerCase()
@@ -114,26 +133,15 @@ const groupChoices = computed(() =>
 const filtersActive = computed(
   () =>
     catalog.brand.value !== 'all' ||
+    catalog.vendor.value !== 'all' ||
+    groupSearch.value.trim() !== '' ||
     catalog.pricing.value !== 'all' ||
     catalog.groupID.value !== 'all',
 )
-// selectedQuote retains one selected group's original billing unit and amount,
-// independently of the cheaper cross-group summary shown in the catalog row.
-const selectedQuote = computed(() => {
-  const offer = catalog.selectedOffer.value
-  return offer ? buildModelIndex([{ ...offer.group, models: [offer.model] }])[0]?.price : null
-})
-
 // Card quotes match the indexed price pair before borrowing cache prices or
 // observations, so every compact card keeps one coherent original routing identity.
-const cardQuotes = computed(
-  () =>
-    new Map(
-      catalog.visible.value.map((entry) => [
-        entry.id,
-        catalogQuote(entry, catalog.filteredGroups.value),
-      ]),
-    ),
+const cardQuotes = computed(() =>
+  catalogQuotes(catalog.visible.value, catalog.filteredGroups.value),
 )
 // Model observations follow the same original offer as each visible price pair;
 // changing a quote or switching to table view retires measurements immediately.
@@ -145,28 +153,6 @@ const monitoredOffers = computed(() =>
     : [],
 )
 const modelMonitoring = useModelMonitoring(monitoredOffers)
-// Detail observations follow the dialog's selected quote independently of card
-// pagination; closing the dialog clears its scope and cancels its pending read.
-const detailOffers = computed(() => {
-  const offer = catalog.selectedOffer.value
-  return offer ? [{ group_id: offer.group.id, model: offer.model.id }] : []
-})
-const detailMonitoring = useModelMonitoring(detailOffers)
-const detailStats = computed(() => detailMonitoring.snapshot.value?.models[0])
-const detailMessage = computed(() => {
-  switch (detailMonitoring.state.value) {
-    case 'guest':
-      return t('monitoring.signInForModels')
-    case 'loading':
-      return t('common.loading')
-    case 'failed':
-      return t('monitoring.refreshFailed')
-    case 'disabled':
-      return t('monitoring.disabled')
-    default:
-      return detailStats.value ? '' : t('monitoring.noSamples')
-  }
-})
 // catalogCountText formats the header departure board while catalog data loads or updates.
 const catalogCountText = computed(() =>
   catalog.loading.value ? '---' : String(catalog.allModels.value.length),
@@ -204,6 +190,13 @@ function chooseGroup(id: number | 'all'): void {
   if (mobileFiltersOpen.value) void closeFilters()
 }
 
+// resetFilters clears group search together with the catalog's model and
+// pricing filters.
+function resetFilters(): void {
+  groupSearch.value = ''
+  catalog.reset()
+}
+
 // openDetails starts model details on the same offer shown in its catalog card.
 // The catalog still owns authorized alternatives; this initial selection keeps
 // a lower summary quote from opening a differently priced route by default.
@@ -227,6 +220,13 @@ async function closeFilters(): Promise<void> {
 // never prevent users from discovering models or inspecting a valid quote.
 function refresh(): void {
   void catalog.refresh()
+  void monitoring.refresh()
+  void modelMonitoring.refresh()
+}
+
+// refreshMonitoring retries group and visible-model observations while
+// preserving catalog data.
+function refreshMonitoring(): void {
   void monitoring.refresh()
   void modelMonitoring.refresh()
 }
@@ -255,25 +255,37 @@ watch(
           class="reference-model-count editorial-hero-band"
           :aria-label="`${catalog.allModels.value.length} ${t('marketplace.catalogModels')}`"
         >
-          <SplitFlapText
-            :text="catalogCountText"
-            charset="numeric"
-            :flip-duration="0.1"
-            :stagger="0.05"
-            :flips-per-char="6"
-            align="right"
-            tile-color="#1b1a18"
-            text-color="#faf9f5"
-            :tile-radius="6"
-            :gap="4"
-            :font-size="28"
-            :pad-to="Math.max(3, catalogCountText.length)"
-            :glare="0.3"
-            :depth="0.7"
-          />
+          <span v-if="catalog.loading.value" class="reference-count-placeholder">{{
+            catalogCountText
+          }}</span>
+          <Suspense v-else>
+            <SplitFlapText
+              :text="catalogCountText"
+              charset="numeric"
+              :flip-duration="0.1"
+              :stagger="0.05"
+              :flips-per-char="6"
+              align="right"
+              tile-color="#1b1a18"
+              text-color="#faf9f5"
+              :tile-radius="6"
+              :gap="4"
+              :font-size="28"
+              :pad-to="Math.max(3, catalogCountText.length)"
+              :glare="0.3"
+              :depth="0.7"
+            />
+            <template #fallback
+              ><span class="reference-count-placeholder">{{ catalogCountText }}</span></template
+            >
+          </Suspense>
         </output>
       </header>
-      <Disclosure class="reference-billing" summary-class="reference-billing-summary">
+      <Disclosure
+        class="reference-billing"
+        summary-class="reference-billing-summary"
+        unmount-on-hide
+      >
         <template #summary
           ><span class="reference-billing-icon"><Icon name="order" size="lg" /></span
           ><span
@@ -301,7 +313,7 @@ watch(
               type="button"
               class="reference-reset"
               :disabled="!filtersActive && !catalog.search.value"
-              @click="catalog.reset"
+              @click="resetFilters"
               >{{ t('common.reset') }}</button
             ><button
               type="button"
@@ -311,6 +323,16 @@ watch(
               ><Icon name="x" size="sm" /></button
           ></div>
           <h3 class="catalog-filter-title">{{ t('marketplace.filterGroup') }}</h3>
+          <label class="sr-only" for="catalog-group-search">{{
+            t('marketplace.searchGroups')
+          }}</label>
+          <input
+            id="catalog-group-search"
+            v-model="groupSearch"
+            type="search"
+            class="input mb-2 w-full"
+            :placeholder="t('marketplace.searchGroups')"
+          />
           <button
             type="button"
             class="catalog-filter"
@@ -321,7 +343,7 @@ watch(
           >
           <div class="reference-group-list"
             ><button
-              v-for="group in catalog.orderedGroups.value"
+              v-for="group in groupChoices"
               :key="group.id"
               type="button"
               class="catalog-filter"
@@ -348,7 +370,23 @@ watch(
               ></button
             ></div
           >
-          <Disclosure class="reference-more-filters" summary-class="reference-more-summary"
+          <p v-if="!groupChoices.length" class="py-3 text-sm text-gray-500">{{
+            t('marketplace.noMatchingGroups')
+          }}</p>
+          <label for="catalog-vendor" class="catalog-filter-title mt-5 block">{{
+            t('marketplace.filterVendor')
+          }}</label>
+          <Select
+            id="catalog-vendor"
+            v-model="catalog.vendor.value"
+            :options="vendorOptions"
+            :aria-label="t('marketplace.filterVendor')"
+            class="reference-select"
+          />
+          <Disclosure
+            class="reference-more-filters"
+            summary-class="reference-more-summary"
+            unmount-on-hide
             ><template #summary>{{ t('marketplace.referenceMoreFilters') }}</template
             ><label for="reference-brand">{{ t('marketplace.filterBrand') }}</label
             ><Select
@@ -462,7 +500,7 @@ watch(
             role="alert"
           >
             <span>{{ t('monitoring.refreshFailed') }}</span>
-            <button type="button" class="btn btn-secondary" @click="refresh">
+            <button type="button" class="btn btn-secondary" @click="refreshMonitoring">
               {{ t('common.retry') }}
             </button>
           </div>
@@ -551,53 +589,17 @@ watch(
       trap-focus
       @close="groupsOpen = false"
     >
-      <label class="sr-only" for="catalog-group-search">{{ t('keys.searchGroup') }}</label
-      ><input
-        id="catalog-group-search"
-        v-model="groupSearch"
-        class="input mb-4 text-base"
-        :placeholder="t('keys.searchGroup')"
+      <MarketplaceGroupPicker
+        v-if="groupsOpen"
+        v-model:search="groupSearch"
+        :groups="groupChoices"
+        :selected-group="catalog.groupID.value"
+        :snapshot="monitoring.snapshot.value"
+        :failed="monitoring.failed.value"
+        :authenticated="auth.isAuthenticated"
+        @choose="chooseGroup"
+        @refresh="monitoring.refresh"
       />
-      <div
-        v-if="monitoring.failed.value"
-        class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/30 dark:text-red-400"
-        role="alert"
-        ><span>{{ t('monitoring.refreshFailed') }}</span
-        ><button type="button" class="btn btn-secondary" @click="monitoring.refresh">{{
-          t('common.retry')
-        }}</button></div
-      >
-      <button type="button" class="btn btn-secondary mb-4 w-full" @click="chooseGroup('all')">{{
-        t('marketplace.allGroups')
-      }}</button>
-      <div class="catalog-group-grid"
-        ><button
-          v-for="group in groupChoices"
-          :key="group.id"
-          type="button"
-          class="min-w-0 rounded-surface text-left"
-          @click="chooseGroup(group.id)"
-          ><GroupMonitorCard
-            :name="group.name"
-            :description="group.description"
-            :multiplier="group.hide_rate_multiplier ? null : group.rate_multiplier"
-            :routing-only="group.routing_only"
-            :reference-multiplier="group.hide_max_discount ? null : group.official_price_ratio"
-            :model-count="group.model_count"
-            :stats="monitoring.byID.value.get(group.id)"
-            :window-end="monitoring.snapshot.value?.end"
-            :window-start="monitoring.snapshot.value?.start"
-            :bucket-minutes="monitoring.snapshot.value?.bucket_minutes"
-            :selected="catalog.groupID.value === group.id" /><GroupAvailabilityBar
-            v-if="!auth.isAuthenticated && group.availability"
-            :availability="group.availability"
-            class="mt-2" /></button
-      ></div>
-      <p
-        v-if="!groupChoices.length"
-        class="py-8 text-center text-sm text-gray-500 dark:text-dark-300"
-        >{{ t('keys.noGroupFound') }}</p
-      >
     </BaseDialog>
     <BaseDialog
       :show="!!catalog.selectedOffer.value"
@@ -606,155 +608,14 @@ watch(
       trap-focus
       @close="catalog.selectedID.value = null"
     >
-      <div v-if="catalog.selectedOffer.value" class="space-y-5">
-        <div class="flex flex-wrap items-center gap-3"
-          ><code class="min-w-0 break-all text-sm">{{ catalog.selectedOffer.value.model.id }}</code
-          ><button
-            type="button"
-            class="btn btn-secondary"
-            @click="copyToClipboard(catalog.selectedOffer.value.model.id)"
-            >{{ t('common.copy') }}</button
-          ><ModelAttributeDetails :model="catalog.selectedOffer.value.model"
-        /></div>
-        <ModelCapabilityTags :model="catalog.selectedOffer.value.model" />
-        <label for="catalog-offer" class="input-label">{{ t('marketplace.filterGroup') }}</label
-        ><Select
-          id="catalog-offer"
-          v-model="catalog.offerGroupID.value"
-          :options="
-            catalog.offers.value.map((offer) => ({
-              value: offer.group.id,
-              label: offer.group.name,
-            }))
-          "
-          :aria-label="t('marketplace.filterGroup')"
-        />
-        <section
-          class="space-y-4 rounded-surface border border-gray-200 p-4 dark:border-dark-600"
-          aria-labelledby="catalog-model-performance"
-          :aria-busy="detailMonitoring.loading.value"
-        >
-          <div class="flex flex-wrap items-end justify-between gap-2">
-            <div class="min-w-0 space-y-2">
-              <h3 id="catalog-model-performance" class="text-sm font-medium">
-                {{ t('monitoring.modelPerformance') }}
-              </h3>
-              <p class="break-all text-sm text-gray-500 dark:text-dark-300">
-                {{ catalog.selectedOffer.value.group.name }} ·
-                {{ catalog.selectedOffer.value.model.id }}
-              </p>
-            </div>
-            <button
-              v-if="auth.isAuthenticated"
-              type="button"
-              class="btn btn-secondary"
-              :disabled="detailMonitoring.loading.value"
-              @click="detailMonitoring.refresh"
-            >
-              {{ t(detailMonitoring.failed.value ? 'common.retry' : 'common.refresh') }}
-            </button>
-          </div>
-          <p
-            v-if="detailMessage"
-            class="text-sm text-gray-500 dark:text-dark-300"
-            :role="detailMonitoring.failed.value ? 'alert' : 'status'"
-          >
-            {{ detailMessage }}
-          </p>
-          <!-- Timings convert milliseconds to seconds and cache fractions become
-               percentages; missing measurements retain their explicit empty labels. -->
-          <dl v-if="detailStats" class="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
-            <div>
-              <dt class="text-gray-500 dark:text-dark-300">{{
-                t('monitoring.modelSuccessRate')
-              }}</dt>
-              <dd class="mt-2 font-mono tabular-nums">
-                {{
-                  detailStats.success_rate == null
-                    ? t('monitoring.idle')
-                    : `${detailStats.success_rate.toFixed(1)}%`
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.requests') }}</dt>
-              <dd class="mt-2 font-mono tabular-nums">{{
-                (detailStats.success + detailStats.errors).toLocaleString()
-              }}</dd>
-            </div>
-            <div>
-              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.latency') }}</dt>
-              <dd class="mt-2 font-mono tabular-nums">{{
-                detailStats.avg_duration_ms == null
-                  ? '—'
-                  : `${(detailStats.avg_duration_ms / 1000).toFixed(2)}s`
-              }}</dd>
-            </div>
-            <div>
-              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.ttft') }}</dt>
-              <dd class="mt-2 font-mono tabular-nums">{{
-                detailStats.avg_ttft_ms == null
-                  ? '—'
-                  : `${(detailStats.avg_ttft_ms / 1000).toFixed(2)}s`
-              }}</dd>
-            </div>
-            <div :title="t('monitoring.tpsHint')">
-              <dt class="text-gray-500 dark:text-dark-300">TPS</dt>
-              <dd class="mt-2 font-mono tabular-nums">{{
-                detailStats.avg_tps == null ? '—' : `${detailStats.avg_tps.toFixed(1)} t/s`
-              }}</dd>
-            </div>
-            <div :title="t('monitoring.cacheHitRateHint')">
-              <dt class="text-gray-500 dark:text-dark-300">{{ t('monitoring.cacheHitRate') }}</dt>
-              <dd class="mt-2 font-mono tabular-nums">{{
-                detailStats.cache_hit_rate == null
-                  ? t('monitoring.noCacheSamples')
-                  : `${(detailStats.cache_hit_rate * 100).toFixed(1)}%`
-              }}</dd>
-            </div>
-          </dl>
-          <p
-            v-if="detailStats && detailMonitoring.snapshot.value"
-            class="text-xs text-gray-500 dark:text-dark-300"
-          >
-            {{ new Date(detailMonitoring.snapshot.value.start).toLocaleString() }}
-            · {{ new Date(detailMonitoring.snapshot.value.end).toLocaleString() }}
-          </p>
-        </section>
-        <h3 class="text-sm font-medium">{{ t('monitoring.groupSummary') }}</h3>
-        <GroupMonitorCard
-          :name="catalog.selectedOffer.value.group.name"
-          :description="catalog.selectedOffer.value.group.description"
-          :multiplier="
-            catalog.selectedOffer.value.group.hide_rate_multiplier
-              ? null
-              : catalog.selectedOffer.value.group.rate_multiplier
-          "
-          :routing-only="catalog.selectedOffer.value.group.routing_only"
-          :reference-multiplier="
-            catalog.selectedOffer.value.group.hide_max_discount
-              ? null
-              : catalog.selectedOffer.value.group.official_price_ratio
-          "
-          :stats="monitoring.byID.value.get(catalog.selectedOffer.value.group.id)"
-          :window-end="monitoring.snapshot.value?.end"
-          :window-start="monitoring.snapshot.value?.start"
-          :bucket-minutes="monitoring.snapshot.value?.bucket_minutes"
-        />
-        <p
-          v-if="catalog.selectedOffer.value.group.routing_only"
-          class="text-sm text-gray-600 dark:text-dark-300"
-        >
-          {{ t('common.routingOnly') }}
-        </p>
-        <template v-else>
-          <ModelPriceSummary v-if="selectedQuote" :price="selectedQuote" :token-unit="tokenUnit" />
-          <ModelPricingPanel
-            :key="catalog.selectedOffer.value.group.id"
-            :model="catalog.selectedOffer.value.model"
-          />
-        </template>
-      </div>
+      <MarketplaceOfferDetails
+        v-if="catalog.selectedOffer.value"
+        :offer="catalog.selectedOffer.value"
+        :offers="catalog.offers.value"
+        :snapshot="monitoring.snapshot.value"
+        :token-unit="tokenUnit"
+        @choose="catalog.offerGroupID.value = $event"
+      />
     </BaseDialog>
   </div>
 </template>
@@ -794,6 +655,10 @@ watch(
 }
 .reference-model-count span {
   @apply inline-block;
+}
+/* Reserve the resting three-digit board while its optional animation loads. */
+.reference-count-placeholder {
+  @apply min-w-[4.6rem] text-right font-mono text-[28px] leading-[1.08];
 }
 .reference-billing {
   @apply mb-7 border-b border-black/[0.07] bg-transparent dark:border-white/[0.08];
@@ -969,9 +834,6 @@ watch(
 }
 .reference-empty p {
   @apply mb-4 mt-2 text-sm text-gray-600 dark:text-dark-300;
-}
-.catalog-group-grid {
-  @apply grid grid-cols-1 gap-4 sm:grid-cols-2;
 }
 .catalog-filter:focus-visible,
 .reference-segment button:focus-visible,

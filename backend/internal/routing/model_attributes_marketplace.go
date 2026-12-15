@@ -18,10 +18,11 @@ import (
 // administrator overrides before choosing how to summarize them.
 //
 // One query retains a catalogue publication and batch-loads group profiles.
-// Each group caches equivalent attribute identities, and protocol buckets reuse
-// the localized values collected for the overall model. Public output carries
-// attribute values and protocol identifiers, leaving internal service and
-// provider route details inside the resolver.
+// Each group caches equivalent attribute identities. Requested protocol buckets
+// reuse localized values collected for the overall model; broad listing queries
+// can omit those buckets. Public output carries attribute values and protocol
+// identifiers, leaving internal service and provider route details inside the
+// resolver.
 
 // MarketplaceModelAttributes contains overall and per-protocol available ranges
 // for one publicly requestable model.
@@ -31,15 +32,26 @@ type MarketplaceModelAttributes struct {
 }
 
 // ResolveMarketplaceGroups batch-loads visible group profiles and resolves both
-// overall and per-protocol unions from one retained catalogue View. Empty groups
-// are omitted, absent profiles inherit defaults, and repository failures return
-// an error before any public summaries are produced.
+// overall and per-protocol unions from one retained catalogue View. Consumers
+// that need only overall ranges can use
+// ResolveMarketplaceGroupsWithProtocolAttributes with detail disabled.
+// Empty groups are omitted, absent profiles inherit defaults, and repository
+// failures return an error before any public summaries are produced.
 //
 // A group's route cache is shared across its models but never across different
 // profiles. Each model is resolved once before its values are divided into client
-// protocol buckets. Name-only legacy targets contribute to the overall range
-// without inventing a client protocol or publishing internal target information.
+// protocol buckets only when requested. Name-only legacy targets contribute to
+// the overall range without inventing a client protocol or publishing internal
+// target information.
 func (s *ModelAttributeService) ResolveMarketplaceGroups(ctx context.Context, groups map[int64][]RequestableModel) (map[int64]map[string]MarketplaceModelAttributes, error) {
+	return s.ResolveMarketplaceGroupsWithProtocolAttributes(ctx, groups, true)
+}
+
+// ResolveMarketplaceGroupsWithProtocolAttributes optionally skips per-protocol
+// unions while preserving overall attributes and requestable protocol labels.
+// Empty groups are omitted, absent profiles inherit defaults, and repository
+// failures return an error before any public summaries are produced.
+func (s *ModelAttributeService) ResolveMarketplaceGroupsWithProtocolAttributes(ctx context.Context, groups map[int64][]RequestableModel, includeProtocolAttributes bool) (map[int64]map[string]MarketplaceModelAttributes, error) {
 	result := make(map[int64]map[string]MarketplaceModelAttributes, len(groups))
 	ids := make([]int64, 0, len(groups))
 	for id, models := range groups {
@@ -65,13 +77,16 @@ func (s *ModelAttributeService) ResolveMarketplaceGroups(ctx context.Context, gr
 		models := make(map[string]MarketplaceModelAttributes, len(groups[id]))
 		cache := make(map[modelrules.TargetKey]modelcatalog.Attributes)
 		for _, model := range groups[id] {
-			resolved := s.resolveModelRoutes(view, configs[id], model, language, candidates, cache)
+			resolved := s.resolveModelRoutes(view, configs[id], model, language, candidates, cache, includeProtocolAttributes)
 			presentation := modelcatalog.Union(resolved.values)
 			presentation.SearchTerms = resolved.searchTerms
 			presentation.LocalizationResolution = resolved.resolution
-			protocols := make(map[capability.ProtocolID]modelcatalog.Presentation, len(resolved.byProtocol))
-			for protocol, values := range resolved.byProtocol {
-				protocols[protocol] = modelcatalog.Union(values)
+			var protocols map[capability.ProtocolID]modelcatalog.Presentation
+			if includeProtocolAttributes {
+				protocols = make(map[capability.ProtocolID]modelcatalog.Presentation, len(resolved.byProtocol))
+				for protocol, values := range resolved.byProtocol {
+					protocols[protocol] = modelcatalog.Union(values)
+				}
 			}
 			models[model.ID] = MarketplaceModelAttributes{Presentation: presentation, Protocols: protocols}
 		}

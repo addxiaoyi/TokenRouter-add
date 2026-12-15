@@ -42,16 +42,24 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { gsap } from 'gsap'
+import { observeReducedMotion, observeVisualActivity } from '@/utils/visualActivity'
 
 /**
  * ScrollVelocity.vue renders horizontal kinetic typography bands whose speed, skew, and
  * vertical stretch respond to page scroll velocity and direct pointer flinging. Odd rows
  * travel opposite even rows and can render as outlined strokes for editorial contrast.
  *
- * All per-frame transforms write directly to row DOM elements inside one shared
- * requestAnimationFrame loop without Vue reactivity overhead. Reduced-motion users see
+ * All per-frame transforms write directly to row DOM elements inside the shared
+ * GSAP ticker without Vue reactivity overhead. Reduced-motion users see
  * calm static rows, and ResizeObserver keeps seamless loop wrapping accurate across
  * viewport resizes.
+ *
+ * Viewport intersection and document visibility keep idle bands off the shared ticker,
+ * while reduced-motion preferences suppress transforms until motion returns. Pointer
+ * flings share row travel but remain separate from scroll smoothing, so one row can
+ * respond to a drag without changing its siblings' speed. These rules bound active
+ * frame work to visible bands while keeping scrolling and pointer input responsive.
  */
 
 const FADE_STEPS = Array.from({ length: 9 }, (_, i) => i / 8)
@@ -138,9 +146,8 @@ const scrollerEls: Array<HTMLElement | null> = []
 const copyEls: Array<HTMLElement | null> = []
 const runtimes: RowRuntime[] = []
 let resizeObservers: ResizeObserver[] = []
-let visibilityObserver: IntersectionObserver | null = null
 let visible = true
-let rafId = 0
+let ticking = false
 let lastFrame = 0
 let lastScrollY = 0
 let lastScrollTime = 0
@@ -148,7 +155,8 @@ let rawScrollVelocity = 0
 let smoothVelocity = 0
 let smoothVelDeriv = 0
 let reducedMotion = false
-let mediaQuery: MediaQueryList | null = null
+let stopActivity: (() => void) | undefined
+let stopMotion: (() => void) | undefined
 
 function wrap(min: number, max: number, value: number): number {
   const range = max - min
@@ -156,11 +164,13 @@ function wrap(min: number, max: number, value: number): number {
   return ((((value - min) % range) + range) % range) + min
 }
 
+// mapVelocity bounds speed from absolute scroll velocity and preserves its direction sign.
 function mapVelocity(value: number): number {
   const [inMin, inMax] = props.velocityMapping.input
   const [outMin, outMax] = props.velocityMapping.output
   if (inMax === inMin) return outMin
-  return outMin + ((value - inMin) / (inMax - inMin)) * (outMax - outMin)
+  const fraction = Math.min(1, Math.max(0, (Math.abs(value) - inMin) / (inMax - inMin)))
+  return Math.sign(value) * (outMin + fraction * (outMax - outMin))
 }
 
 function createRuntime(): RowRuntime {
@@ -271,22 +281,39 @@ function handleClickCapture(rowIndex: number, event: MouseEvent) {
   }
 }
 
+// startLoop registers one shared ticker callback after visibility and motion checks.
+// Resuming clears scroll inertia so rows restart smoothly from the current page position.
 function startLoop() {
-  if (rafId || !visible || reducedMotion) return
+  if (ticking || !visible || reducedMotion) return
   lastFrame = 0
-  rafId = requestAnimationFrame(frame)
+  lastScrollY = window.scrollY
+  lastScrollTime = performance.now()
+  rawScrollVelocity = 0
+  smoothVelocity = 0
+  smoothVelDeriv = 0
+  ticking = true
+  gsap.ticker.add(tick)
 }
 
+// stopLoop detaches this component's animation callback from the shared GSAP ticker.
 function stopLoop() {
-  if (!rafId) return
-  cancelAnimationFrame(rafId)
-  rafId = 0
+  gsap.ticker.remove(tick)
+  ticking = false
 }
 
+// tick passes GSAP's frame timestamp to the direct row-transform animation step.
+function tick(): void {
+  frame(performance.now())
+}
+
+// frame combines scroll and pointer motion into one per-row transform update.
+// Scroll direction sets travel while bounded velocity drives all rows and an active drag
+// pauses only the captured row. A released drag contributes decaying fling inertia to
+// that row, while the stronger scroll or fling input determines its lean and stretch.
+// Each frame writes DOM transforms directly so animation does not schedule Vue renders.
 function frame(now: number) {
-  rafId = 0
   if (!visible || reducedMotion || (typeof document !== 'undefined' && document.hidden)) return
-  const delta = lastFrame ? Math.min(64, Math.max(1, now - lastFrame)) : 16
+  const delta = lastFrame ? Math.min(32, Math.max(1, now - lastFrame)) : 16
   lastFrame = now
   const seconds = delta / 1000
 
@@ -346,8 +373,6 @@ function frame(now: number) {
       el.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) skewX(${rt.skewX.toFixed(2)}deg) scaleY(${rt.scaleY.toFixed(4)})`
     }
   }
-
-  rafId = requestAnimationFrame(frame)
 }
 
 const sectionStyle = computed(() =>
@@ -385,10 +410,6 @@ function rowTypeStyle(rowIndex: number) {
   }
 }
 
-const handleMotionChange = () => {
-  reducedMotion = Boolean(mediaQuery?.matches)
-}
-
 syncRuntimes()
 
 watch(
@@ -399,38 +420,42 @@ watch(
   },
 )
 
+// onMounted connects scroll, intersection, and motion sources before animation starts.
+// The shared activity observer controls ticker membership while scroll input remains passive
+// until unmount removes its listener.
 onMounted(() => {
   if (typeof window !== 'undefined') {
-    if (window.matchMedia) {
-      mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-      handleMotionChange()
-      mediaQuery.addEventListener('change', handleMotionChange)
-    }
     lastScrollY = window.scrollY
     lastScrollTime = performance.now()
     window.addEventListener('scroll', onScroll, { passive: true })
   }
   syncRuntimes()
   observeCopyWidths()
-  if (typeof IntersectionObserver !== 'undefined' && sectionRef.value) {
-    visibilityObserver = new IntersectionObserver((entries) => {
-      visible = entries.some((entry) => entry.isIntersecting)
+  if (sectionRef.value) {
+    stopActivity = observeVisualActivity(sectionRef.value, (active) => {
+      visible = active
       if (visible) startLoop()
       else stopLoop()
     })
-    visibilityObserver.observe(sectionRef.value)
   }
+  stopMotion = observeReducedMotion((reduced) => {
+    reducedMotion = reduced
+    if (reduced) stopLoop()
+    else startLoop()
+  })
   startLoop()
 })
 
+// onBeforeUnmount removes ticker and browser subscriptions before disconnecting
+// resize observers. This cleanup keeps late notifications from animating or
+// adjusting detached rows after Vue teardown.
 onBeforeUnmount(() => {
   stopLoop()
-  visibilityObserver?.disconnect()
-  visibilityObserver = null
+  stopActivity?.()
+  stopMotion?.()
   if (typeof window !== 'undefined') {
     window.removeEventListener('scroll', onScroll)
   }
-  mediaQuery?.removeEventListener('change', handleMotionChange)
   for (const observer of resizeObservers) observer.disconnect()
   resizeObservers = []
 })

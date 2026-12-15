@@ -10,16 +10,19 @@ import { useAppStore } from '@/stores/app'
 import { sanitizeUrl } from '@/utils/url'
 
 // ApiDocsView.vue gives developers a runnable path from an API key to a first
-// gateway request. Examples use the deployment's gateway origin; the response
-// to model discovery determines which model IDs the key can use. The guide
-// remains readable without a session or a successful public settings request.
+// gateway request and client setup guide.
+// Examples and downloadable-client instructions use the deployment's gateway
+// origin. Model discovery identifies usable model IDs, while each request still
+// requires a key whose group permits the chosen protocol and model.
 
 // The guide uses browser language and gateway configuration without loading any
 // personal credentials; configured external documentation stays available separately.
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const app = useAppStore()
 const { copyToClipboard } = useClipboard()
 const baseUrl = buildGatewayUrl('/v1')
+// Anthropic clients append their own versioned Messages path to the gateway root.
+const anthropicUrl = buildGatewayUrl('/').replace(/\/$/, '')
 const externalDocs = computed(() => sanitizeUrl(app.docUrl))
 
 // The examples follow the client workflow from listing available models to
@@ -66,6 +69,26 @@ const examples = [
 // These codes describe gateway errors that callers commonly need to diagnose
 // before changing credentials, request arguments, or retry behavior.
 const errorCodes = [400, 401, 403, 404, 429, 502]
+
+// clientTools links setup cards to each product's official downloads,
+// documentation, and project pages.
+const clientTools = computed(
+  () =>
+    [
+      {
+        id: 'magpie',
+        download: 'https://github.com/yetone/magpie-releases/releases/latest',
+        guide: 'https://usemagpie.ai/docs/start',
+        project: 'https://github.com/yetone/magpie',
+      },
+      {
+        id: 'ccswitch',
+        download: 'https://github.com/farion1231/cc-switch/releases',
+        guide: `https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/${locale.value.startsWith('zh') ? 'zh' : 'en'}/2-providers/2.1-add.md`,
+        project: 'https://github.com/farion1231/cc-switch',
+      },
+    ] as const,
+)
 
 // copyExample copies the selected public configuration value without reading an
 // API key. Clipboard failures leave selectable text in place and show feedback
@@ -121,6 +144,12 @@ async function copyExample(event: MouseEvent) {
             class="rounded-compact px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-black/[0.04] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
           >
             {{ t('apiDocs.errors') }}
+          </a>
+          <a
+            href="#client-apps"
+            class="rounded-compact px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-black/[0.04] hover:text-gray-950 dark:text-dark-200 dark:hover:bg-white/[0.06] dark:hover:text-white"
+          >
+            {{ t('apiDocs.clients') }}
           </a>
           <RouterLink
             to="/models"
@@ -216,6 +245,89 @@ async function copyExample(event: MouseEvent) {
                 ><code>{{ example.command }}</code></pre>
               </article>
             </div>
+          </section>
+
+          <section
+            v-scroll-reveal="60"
+            id="client-apps"
+            aria-labelledby="client-apps-title"
+            class="card scroll-mt-24 space-y-4 p-4 sm:p-6"
+          >
+            <div>
+              <h2 id="client-apps-title" class="text-lg font-semibold">
+                {{ t('apiDocs.clientGuide') }}
+              </h2>
+              <p class="mt-2 text-sm text-gray-600 dark:text-dark-300">
+                {{ t('apiDocs.clientIntro') }}
+              </p>
+            </div>
+            <div class="grid gap-4 xl:grid-cols-2">
+              <article
+                v-for="tool in clientTools"
+                :key="tool.id"
+                class="min-w-0 rounded-surface border border-black/[0.08] bg-white/40 p-4 dark:border-white/[0.09] dark:bg-white/[0.03]"
+              >
+                <h3 class="font-semibold">{{ t(`apiDocs.clientApps.${tool.id}.title`) }}</h3>
+                <p class="mt-1 text-sm leading-6 text-gray-600 dark:text-dark-300">
+                  {{ t(`apiDocs.clientApps.${tool.id}.description`) }}
+                </p>
+                <ol
+                  class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6 text-gray-600 dark:text-dark-300"
+                >
+                  <li>{{ t(`apiDocs.clientApps.${tool.id}.step1`) }}</li>
+                  <li>{{ t(`apiDocs.clientApps.${tool.id}.step2`) }}</li>
+                  <li>{{ t(`apiDocs.clientApps.${tool.id}.step3`) }}</li>
+                  <li>{{ t(`apiDocs.clientApps.${tool.id}.step4`) }}</li>
+                </ol>
+                <div
+                  class="mt-4 rounded-control border border-black/[0.06] bg-white/55 p-3 dark:border-white/[0.08] dark:bg-white/[0.04]"
+                >
+                  <span class="text-xs font-medium text-gray-600 dark:text-dark-300">
+                    {{ t('apiDocs.baseUrl') }}
+                  </span>
+                  <code class="mt-1 block break-all font-mono text-sm">{{ baseUrl }}</code>
+                  <span class="mt-3 block text-xs font-medium text-gray-600 dark:text-dark-300">
+                    {{ t('apiDocs.anthropicUrl') }}
+                  </span>
+                  <code class="mt-1 block break-all font-mono text-sm">{{ anthropicUrl }}</code>
+                </div>
+                <div class="mt-4 flex flex-wrap gap-2">
+                  <a
+                    :href="tool.download"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-primary btn-sm"
+                  >
+                    {{ t('apiDocs.downloadClient') }}
+                    <Icon name="externalLink" size="xs" :animate-on-hover="false" />
+                  </a>
+                  <a
+                    :href="tool.guide"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    {{ t('apiDocs.clientManual') }}
+                    <Icon name="externalLink" size="xs" :animate-on-hover="false" />
+                  </a>
+                  <a
+                    :href="tool.project"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-secondary btn-sm"
+                  >
+                    {{ t('apiDocs.clientProject') }}
+                    <Icon name="externalLink" size="xs" :animate-on-hover="false" />
+                  </a>
+                </div>
+              </article>
+            </div>
+            <p class="text-sm leading-6 text-gray-600 dark:text-dark-300">
+              {{ t('apiDocs.clientModelHint') }}
+              <RouterLink to="/models" class="text-link">{{
+                t('nav.modelMarketplace')
+              }}</RouterLink>
+            </p>
           </section>
 
           <section

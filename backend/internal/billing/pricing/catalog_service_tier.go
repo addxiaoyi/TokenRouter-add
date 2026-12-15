@@ -33,9 +33,11 @@ type CatalogServicePrice struct {
 
 // ServiceTierTokenQuote exposes the priced token buckets of a service tier.
 type ServiceTierTokenQuote struct {
-	Input         float64  `json:"input_price_per_token,omitempty"`           // USD per ordinary input token
-	Output        float64  `json:"output_price_per_token,omitempty"`          // USD per output token
-	CacheRead     float64  `json:"cache_read_price_per_token,omitempty"`      // USD per cache read
+	Input  float64 `json:"input_price_per_token,omitempty"`  // USD per ordinary input token
+	Output float64 `json:"output_price_per_token,omitempty"` // USD per output token
+	// CacheRead retains explicit zero rates, including tier-specific free cached
+	// input. An absent pointer leaves the cache-read price unavailable to clients.
+	CacheRead     *float64 `json:"cache_read_price_per_token,omitempty"`      // USD per cache read
 	CacheWrite    float64  `json:"cache_write_price_per_token,omitempty"`     // USD per uniform cache write
 	CacheWrite5m  *float64 `json:"cache_write_5m_price_per_token,omitempty"`  // USD per five-minute cache write
 	CacheWrite1h  *float64 `json:"cache_write_1h_price_per_token,omitempty"`  // USD per hourly cache write
@@ -181,6 +183,9 @@ func (r CatalogServicePrice) applyToTokenRates(pricing *ModelPricing) *ModelPric
 	out.InputPricePerToken = r.adjust("input", out.InputPricePerToken)
 	out.OutputPricePerToken = r.adjust("output", out.OutputPricePerToken)
 	out.CacheReadPricePerToken = r.adjust("cache_read", out.CacheReadPricePerToken)
+	if _, supplied := r.Amounts["cache_read"]; supplied {
+		out.CacheReadPricePresent = true
+	}
 	out.CacheCreationPricePerToken = r.adjust("cache_write", out.CacheCreationPricePerToken)
 	out.CacheCreation5mPrice = r.adjust("cache_write_5m", out.CacheCreation5mPrice)
 	out.CacheCreation1hPrice = r.adjust("cache_write_1h", out.CacheCreation1hPrice)
@@ -277,10 +282,9 @@ func displayServiceTierQuote(pricing *ModelPricing, tier string, multiplier floa
 	short5m, long1h := displayClaudeWriteRates(selected, multiplier)
 	short30m, long12h := displayOpenAIWriteRates(selected, multiplier)
 	cacheWrite, _ := CacheCreationDisplayPrices(selected)
-	return &ServiceTierTokenQuote{
+	quote := &ServiceTierTokenQuote{
 		Input:         selected.InputPricePerToken * multiplier,
 		Output:        selected.OutputPricePerToken * multiplier,
-		CacheRead:     selected.CacheReadPricePerToken * multiplier,
 		CacheWrite:    cacheWrite * multiplier,
 		CacheWrite5m:  short5m,
 		CacheWrite1h:  long1h,
@@ -289,4 +293,9 @@ func displayServiceTierQuote(pricing *ModelPricing, tier string, multiplier floa
 		ImageInput:    selected.ImageInputPricePerToken * multiplier,
 		ImageOutput:   selected.ImageOutputPricePerToken * multiplier,
 	}
+	if selected.CacheReadPricePresent || selected.CacheReadPricePerToken > 0 {
+		cacheRead := selected.CacheReadPricePerToken * multiplier
+		quote.CacheRead = &cacheRead
+	}
+	return quote
 }
