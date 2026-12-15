@@ -17,8 +17,10 @@ import (
 
 // Configured model availability is diagnosed from provider configuration even
 // while runtime windows block scheduling. Captured Ent SQL checks the requested
-// group, platform, status, and scheduling predicates, and excludes the
-// transient fields that would hide configured candidates.
+// group, platform, and status predicates, and excludes the scheduling switch
+// and transient fields that would hide configured candidates: an automatic
+// circuit breaker pauses a provider by clearing its scheduling switch, and
+// that provider still proves configured model support.
 
 // TestListModelAvailabilityCandidates_GroupQueryIgnoresTransientState captures
 // a group-scoped configured-candidate query using an empty mock result. Its
@@ -52,10 +54,11 @@ func TestListModelAvailabilityCandidates_GroupQueryIgnoresTransientState(t *test
 	_, whereClause, found := strings.Cut(normalized, " WHERE ")
 	require.True(t, found, "expected WHERE clause in query: %s", normalized)
 	whereClause, _, _ = strings.Cut(whereClause, " ORDER BY ")
-	for _, configuredPredicate := range []string{"group_id", "status", "schedulable", "platform"} {
+	for _, configuredPredicate := range []string{"group_id", "status", "platform"} {
 		require.Contains(t, whereClause, configuredPredicate)
 	}
 	for _, transientPredicate := range []string{
+		"schedulable",
 		"rate_limit_reset_at",
 		"overload_until",
 		"temp_unschedulable_until",

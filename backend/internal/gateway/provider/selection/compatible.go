@@ -101,32 +101,26 @@ func (s *Compatible) SelectProviderForModelWithExclusions(ctx context.Context, g
 }
 
 // shouldUseGroupModelUnsupportedError reports whether the nonblank routing
-// model is unsupported by every record-schedulable candidate. Empty input pools
-// and blank models return false, and inactive records do not establish a
-// relevant pool.
+// model is configured on no candidate in the supplied pool. Empty input pools
+// and blank models return false.
 //
-// A single supporting candidate is enough to keep this result false. The caller
-// can then report temporary unavailability instead of claiming the group's
-// model configuration is missing. These checks examine record schedulability
-// and compatible model support; other request-specific quota and capacity gates
-// belong to the selection flow.
+// Support is judged on configured model rules only, not current
+// schedulability: a supporting candidate blocked by a rate-limit or
+// circuit-breaker window still proves the group configures the model, so the
+// caller reports temporary unavailability instead of claiming the model is
+// unsupported. A single supporting candidate keeps this result false.
 func shouldUseGroupModelUnsupportedError(ctx context.Context, providers []gatewayprovider.ExecutionProvider, requestedModel string) bool {
 	requestedModel = strings.TrimSpace(requestedModel)
 	if requestedModel == "" || len(providers) == 0 {
 		return false
 	}
-	hasRelevantProvider := false
 	for i := range providers {
 		acc := &providers[i]
-		if !acc.View().IsSchedulable() {
-			continue
-		}
-		hasRelevantProvider = true
 		if gatewayprovider.ExecutionModelPolicy(acc).SupportsCompatibleRouting(ctx, requestedModel) {
 			return false
 		}
 	}
-	return hasRelevantProvider
+	return true
 }
 
 // SelectProviderForTokenCount selects an unbilled target after platform, model,
@@ -184,6 +178,31 @@ func noAvailableOpenAISelectionErrorForRoutingWithDetails(ctx context.Context, r
 	return openAINoAvailableSelectionError{message: message}
 }
 
+// noAvailableSelectionError classifies compatible selection exhaustion
+// against the group's configured pool when that pool can be read. The
+// schedulable candidate slice cannot prove model absence on its own: the
+// only provider configured for the model may have been filtered out before
+// selection by a rate-limit or circuit-breaker window. A configured pool
+// with support therefore yields the ordinary retryable no-provider error,
+// while a pool without support yields the typed unsupported-model rejection.
+// Without an authoritative configured read, the candidate slice decides.
+func (s *Compatible) noAvailableSelectionError(ctx context.Context, requestedModel string, routingModel string, compactBlocked bool, details string, providers ...[]gatewayprovider.ExecutionProvider) error {
+	if s == nil || compactBlocked || strings.TrimSpace(routingModel) == "" {
+		return noAvailableOpenAISelectionErrorForRoutingWithDetails(ctx, requestedModel, routingModel, compactBlocked, details, providers...)
+	}
+	platform := ""
+	if state, ok := ctx.Value(candidatePolicyKey{}).(candidatePolicy); ok {
+		platform = strings.TrimSpace(state.platform)
+	}
+	if forced, ok := apikey.ForcePlatformFromContext(ctx); ok && strings.TrimSpace(forced) != "" {
+		platform = strings.TrimSpace(forced)
+	}
+	if configured, ok := configuredGroupProviders(ctx, s.providerRepo, selectionGroupIDFromContext(ctx), platform); ok && len(configured) > 0 {
+		return noAvailableOpenAISelectionErrorForRoutingWithDetails(ctx, requestedModel, routingModel, false, details, configured)
+	}
+	return noAvailableOpenAISelectionErrorForRoutingWithDetails(ctx, requestedModel, routingModel, compactBlocked, details, providers...)
+}
+
 // Error returns the compatible selection diagnostic message stored in this
 // wrapper.
 func (e openAINoAvailableSelectionError) Error() string {
@@ -229,7 +248,7 @@ func (s *Compatible) selectProviderForModelWithExclusionsForRouting(ctx context.
 	if forced, ok := apikey.ForcePlatformFromContext(ctx); ok && strings.TrimSpace(forced) != "" {
 		platform = forced
 	}
-	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash)
+	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash, platform)
 	core, scope := (&compatiblePicker{service: s}).platformSelector()
 	selected, err := core.SelectBasicOnly(ctx, schedulercore.PlatformSelectionInput{GroupID: groupID, Platform: platform, SessionHash: sessionHash, RequestedModel: requestedModel, RoutingModel: routingModel, ExcludedIDs: excludedIDs, RequireCompact: requireCompact, StickyProviderID: stickyProviderID, RequiredCapability: requiredCapability})
 	return scope.oldProvider(selected), err
@@ -265,7 +284,7 @@ func (s *Compatible) selectProviderWithLoadAwarenessForRouting(ctx context.Conte
 	if forced, ok := apikey.ForcePlatformFromContext(ctx); ok && strings.TrimSpace(forced) != "" {
 		platform = forced
 	}
-	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash)
+	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash, platform)
 	core, scope := (&compatiblePicker{service: s}).platformSelector()
 	selected, err := core.SelectBasic(ctx, schedulercore.PlatformSelectionInput{GroupID: groupID, Platform: platform, SessionHash: sessionHash, RequestedModel: requestedModel, RoutingModel: routingModel, ExcludedIDs: excludedIDs, RequireCompact: requireCompact, RequiredCapability: requiredCapability})
 	return scope.restore(selected), err

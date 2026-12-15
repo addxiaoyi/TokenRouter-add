@@ -670,7 +670,7 @@ func (s *Compatible) selectProviderWithSchedulerForRoutingOnce(
 	platform string,
 	previousResponseCanMove bool,
 ) (*gatewayprovider.SelectionResult, schedulercore.PlatformDecision, error) {
-	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash)
+	ctx = s.withCandidatePolicy(ctx, groupID, sessionHash, platform)
 	ctx = s.withOpenAIQuotaAutoPauseContext(ctx)
 	ctx = s.withOpenAIGroupPrivacyRequirement(ctx, groupID)
 	platform = strings.TrimSpace(platform)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	gatewayprovider "github.com/TokenFlux/TokenRouter/internal/gateway/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/requeststate"
 	gatewaytestkit "github.com/TokenFlux/TokenRouter/internal/gateway/testkit"
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	providercore "github.com/TokenFlux/TokenRouter/internal/provider"
@@ -194,4 +195,77 @@ func TestOpenAIHTTPPassthroughKeepsExplicitModelScope(t *testing.T) {
 	svc := newCompatibleSelectionForTest(CompatibleDependencies{Reads: Reads{Providers: repo}}, nil)
 
 	require.False(t, gatewayprovider.NewModelAvailability(gatewaytestkit.AvailabilityStore{Source: repo}, svc.groupPolicies, true).DiagnoseCompatibleRouting(plainCtx, nil, "client-model", capability.PlatformOpenAI).HasModelSupport)
+}
+
+// configuredSupportTestProvider builds an active OpenAI record whose model
+// allowlist contains exactly the supplied models. Schedulable and group
+// membership are set by the caller to model circuit-breaker pauses.
+func configuredSupportTestProvider(id int64, groupID int64, schedulable bool, models ...string) gatewayprovider.ExecutionProvider {
+	whitelist := make([]any, len(models))
+	for i, model := range models {
+		whitelist[i] = model
+	}
+	return gatewayprovider.ExecutionProvider{Record: providercore.Record{
+		LoadLocation: time.LoadLocation, ID: id,
+		Platform: capability.PlatformOpenAI, Status: billing.StatusActive,
+		Schedulable: schedulable, GroupIDs: []int64{groupID},
+		Credentials: map[string]any{"model_whitelist": whitelist},
+	}}
+}
+
+// TestConfiguredModelUnavailableIsNotUnsupported covers the circuit-breaker
+// case across the generic, compatible, and Gemini rejection paths: the only
+// provider configured for the model is paused (scheduling switch cleared, as
+// an automatic breaker leaves it) or rate-limited, so it is absent from the
+// schedulable slice and the remaining candidates do not support the model.
+// Selection must report temporary unavailability, not the typed
+// unsupported-model rejection that handlers present as 403. A model absent
+// from the whole configured pool keeps the typed rejection.
+func TestConfiguredModelUnavailableIsNotUnsupported(t *testing.T) {
+	groupID := int64(7301)
+	pausedSupporter := configuredSupportTestProvider(1, groupID, false, "configured-model")
+	other := configuredSupportTestProvider(2, groupID, true, "other-model")
+	repo := schedulerTestOpenAIProviderRepo{providers: []gatewayprovider.ExecutionProvider{pausedSupporter, other}}
+	slice := []gatewayprovider.ExecutionProvider{other}
+	ctx := context.WithValue(context.Background(), candidatePolicyKey{}, candidatePolicy{groupID: &groupID})
+	ctx = requeststate.WithGroup(ctx, &routing.Group{ID: groupID, Status: billing.StatusActive, Hydrated: true})
+
+	var modelErr *routing.GroupModelUnsupportedError
+
+	generic := &Generic{providerRepo: repo}
+	require.NoError(t, generic.groupModelUnsupportedErrorIfApplicable(ctx, slice, "configured-model", capability.PlatformOpenAI, nil, false, &groupID, nil))
+	require.ErrorAs(t, generic.groupModelUnsupportedErrorIfApplicable(ctx, slice, "absent-model", capability.PlatformOpenAI, nil, false, &groupID, nil), &modelErr)
+
+	compatible := &Compatible{providerRepo: repo}
+	err := compatible.noAvailableSelectionError(ctx, "configured-model", "configured-model", false, "total=2 eligible=0 model_rate_limited=1", slice)
+	require.ErrorIs(t, err, schedulercore.ErrNoAvailableProviders)
+	require.NotErrorAs(t, err, &modelErr)
+	require.ErrorAs(t, compatible.noAvailableSelectionError(ctx, "absent-model", "absent-model", false, "", slice), &modelErr)
+
+	gemini := &Gemini{providerRepo: repo}
+	require.NoError(t, gemini.groupModelUnsupportedErrorIfApplicable(ctx, slice, "configured-model", capability.PlatformOpenAI, nil, false))
+	require.ErrorAs(t, gemini.groupModelUnsupportedErrorIfApplicable(ctx, slice, "absent-model", capability.PlatformOpenAI, nil, false), &modelErr)
+}
+
+// TestConfiguredModelSupportInSliceIgnoresTransientState covers repositories
+// without a configured-pool read: a supporting candidate inside the supplied
+// slice still proves configured support while rate-limited or excluded by
+// failover, and only a slice with no configured support is rejected.
+func TestConfiguredModelSupportInSliceIgnoresTransientState(t *testing.T) {
+	groupID := int64(7302)
+	resetAt := time.Now().Add(10 * time.Minute)
+	supporter := configuredSupportTestProvider(1, groupID, true, "configured-model")
+	supporter.Record.RateLimitResetAt = &resetAt
+	other := configuredSupportTestProvider(2, groupID, true, "other-model")
+	slice := []gatewayprovider.ExecutionProvider{supporter, other}
+	ctx := context.Background()
+
+	require.False(t, shouldUseGroupModelUnsupportedError(ctx, slice, "configured-model"))
+	require.True(t, shouldUseGroupModelUnsupportedError(ctx, slice, "absent-model"))
+
+	generic := &Generic{}
+	excluded := map[int64]struct{}{supporter.Record.ID: {}}
+	require.NoError(t, generic.groupModelUnsupportedErrorIfApplicable(ctx, slice, "configured-model", capability.PlatformOpenAI, excluded, false, &groupID, nil))
+	var modelErr *routing.GroupModelUnsupportedError
+	require.ErrorAs(t, generic.groupModelUnsupportedErrorIfApplicable(ctx, slice, "absent-model", capability.PlatformOpenAI, excluded, false, &groupID, nil), &modelErr)
 }

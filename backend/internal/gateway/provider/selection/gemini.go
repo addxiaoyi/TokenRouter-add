@@ -340,42 +340,52 @@ func (s *Gemini) selectAdvancedGeminiProvider(
 	return source[selectionOrder[0].Provider]
 }
 
-// groupModelUnsupportedErrorIfApplicable returns a typed model rejection when
-// the relevant configured pool cannot support the requested name. Empty input,
-// blank models, or any supporting relevant provider produces nil for ordinary
+// groupModelUnsupportedErrorIfApplicable returns a typed model rejection
+// when the group does not configure the requested name. Empty input, blank
+// models, or any configured supporting provider produces nil for ordinary
 // capacity handling.
 //
-// The relevant pool excludes requested IDs and records failing schedulability,
-// platform, or local quota precheck. Batch quota observations are reused for
-// the pass so model diagnosis follows the same quota input as eligibility. If
-// every relevant record rejects the model, routing builds the advertised model
-// list from the supplied candidates.
+// Support is judged on configured model rules only: a supporting provider
+// blocked by a rate-limit, quota, or circuit-breaker window, or already
+// excluded by failover, still proves the group configures the model, so the
+// caller reports temporary unavailability instead of claiming the model is
+// unsupported. The schedulable candidate slice cannot prove absence on its
+// own either, because such a provider may have been filtered out before
+// selection; when the configured pool can be read, it decides instead.
 func (s *Gemini) groupModelUnsupportedErrorIfApplicable(ctx context.Context, providers []gatewayprovider.ExecutionProvider, requestedModel string, platform string, excludedIDs map[int64]struct{}, useMixedScheduling bool) error {
 	requestedModel = strings.TrimSpace(requestedModel)
-	if requestedModel == "" || len(providers) == 0 {
+	if requestedModel == "" {
 		return nil
 	}
-	precheckResult := s.buildPreCheckUsageResultMap(ctx, providers, requestedModel)
+	if configured, ok := configuredGroupProviders(ctx, s.providerRepo, selectionGroupIDFromContext(ctx), platform); ok && len(configured) > 0 {
+		if s.configuredModelUnsupported(configured, requestedModel, platform, useMixedScheduling) {
+			return routing.NewGroupModelRejection(platform, requestedModel, modelRejectionSources(configured))
+		}
+		return nil
+	}
+	if len(providers) == 0 || !s.configuredModelUnsupported(providers, requestedModel, platform, useMixedScheduling) {
+		return nil
+	}
+	return routing.NewGroupModelRejection(platform, requestedModel, modelRejectionSources(providers))
+}
+
+// configuredModelUnsupported reports whether no platform-relevant candidate
+// is configured to serve the requested model, ignoring transient scheduling
+// state and failover exclusions. At least one relevant candidate must remain
+// before the typed rejection is appropriate.
+func (s *Gemini) configuredModelUnsupported(providers []gatewayprovider.ExecutionProvider, requestedModel string, platform string, useMixedScheduling bool) bool {
 	hasRelevantProvider := false
 	for i := range providers {
 		acc := &providers[i]
-		if excludedIDs != nil {
-			if _, excluded := excludedIDs[acc.Record.ID]; excluded {
-				continue
-			}
-		}
-		if !acc.View().IsSchedulable() || !s.isProviderValidForPlatform(acc, platform, useMixedScheduling) || !s.passesRateLimitPreCheckWithCache(ctx, acc, requestedModel, precheckResult) {
+		if !s.isProviderValidForPlatform(acc, platform, useMixedScheduling) {
 			continue
 		}
 		hasRelevantProvider = true
 		if s.isModelSupportedByProvider(acc, requestedModel) {
-			return nil
+			return false
 		}
 	}
-	if !hasRelevantProvider {
-		return nil
-	}
-	return routing.NewGroupModelRejection(platform, requestedModel, modelRejectionSources(providers))
+	return hasRelevantProvider
 }
 
 // buildPreCheckUsageResultMap delegates batch Gemini quota observation for this

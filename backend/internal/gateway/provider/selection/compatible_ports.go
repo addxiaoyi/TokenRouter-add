@@ -171,7 +171,7 @@ func (s *compatiblePicker) platformSelector() (*schedulercore.PlatformSelector, 
 			for i, v := range collections {
 				converted[i] = scope.oldValues(v)
 			}
-			return noAvailableOpenAISelectionErrorForRoutingWithDetails(ctx, requested, model, compact, details, converted...)
+			return s.service.noAvailableSelectionError(ctx, requested, model, compact, details, converted...)
 		},
 	}
 	if available && s.service.providerRepo != nil {

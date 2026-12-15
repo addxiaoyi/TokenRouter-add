@@ -13,8 +13,8 @@ import (
 
 // model_availability.go supplies persistent provider candidates and
 // protocol-aware model checks for availability diagnosis.
-// Model-availability diagnosis reads persistently active, schedulable
-// providers even when transient health windows prevent execution. The adapter
+// Model-availability diagnosis reads persistently active providers even
+// when the scheduling switch or transient health windows prevent execution. The adapter
 // narrows platforms for forced entries, applies request protocol policy, and
 // lets routing distinguish a missing model from temporary capacity using
 // provider model rules.
@@ -22,9 +22,11 @@ import (
 // AvailabilityProviders supplies persistent candidate records for
 // model-availability diagnosis and display.
 type AvailabilityProviders interface {
-	// ListModelAvailabilityCandidates reads active, schedulable records for diagnosis.
-	// The optional group scopes memberships; with no group, grouped chooses all
-	// matching records or those without memberships, while transient windows remain unfiltered.
+	// ListModelAvailabilityCandidates reads active records for diagnosis,
+	// including providers paused by clearing their scheduling switch. The
+	// optional group scopes memberships; with no group, grouped chooses all
+	// matching records or those without memberships, while transient windows
+	// remain unfiltered.
 	ListModelAvailabilityCandidates(context.Context, *int64, []string, bool) ([]provider.Record, error)
 }
 
