@@ -43,8 +43,12 @@ var (
 	ErrRefreshTokenInvalid = infraerrors.Unauthorized("REFRESH_TOKEN_INVALID", "invalid refresh token")
 	ErrRefreshTokenExpired = infraerrors.Unauthorized("REFRESH_TOKEN_EXPIRED", "refresh token has expired")
 
-	ErrEmailVerifyRequired          = infraerrors.BadRequest("EMAIL_VERIFY_REQUIRED", "email verification is required")
-	ErrEmailSuffixNotAllowed        = infraerrors.BadRequest("EMAIL_SUFFIX_NOT_ALLOWED", "email suffix is not allowed")
+	ErrEmailVerifyRequired   = infraerrors.BadRequest("EMAIL_VERIFY_REQUIRED", "email verification is required")
+	ErrEmailSuffixNotAllowed = infraerrors.BadRequest("EMAIL_SUFFIX_NOT_ALLOWED", "email suffix is not allowed")
+	ErrEmailAliasNotAllowed  = infraerrors.BadRequest(
+		"EMAIL_ALIAS_NOT_ALLOWED",
+		"email aliases and hidden relay addresses are not allowed; use your primary email",
+	)
 	ErrEmailDomainRegistrationLimit = infraerrors.BadRequest(
 		"EMAIL_DOMAIN_REGISTRATION_LIMIT",
 		"this email domain cannot register another account; use a mainstream email or contact us to add the enterprise domain",
@@ -1028,10 +1032,15 @@ func AuthInferLegacySignupSource(email string) string {
 }
 
 // AuthValidateRegistrationEmailPolicy applies strict current mailbox suffix
-// policy for binding and verified-provider login. Missing settings permits
-// input and an empty whitelist allows any suffix; registration-domain quota
-// is a separate policy used by creation/challenge flows.
+// policy for binding and verified-provider login. Alias and hidden-relay
+// addresses are rejected before the suffix check so a whitelisted domain
+// cannot admit them; missing settings then permits input and an empty
+// whitelist allows any suffix. Registration-domain quota is a separate
+// policy used by creation/challenge flows.
 func (s *AuthService) AuthValidateRegistrationEmailPolicy(ctx context.Context, email string) error {
+	if IsRegistrationEmailAliasOrHidden(email) {
+		return ErrEmailAliasNotAllowed
+	}
 	if s.Settings == nil {
 		return nil
 	}
@@ -1054,7 +1063,16 @@ func (s *AuthService) AuthValidateRegistrationEmailPolicy(ctx context.Context, e
 // policy and capacity inside its persistence sequence before committing the
 // account.
 func (s *AuthService) AuthValidateRegistrationEmailQuota(ctx context.Context, email string) error {
-	if s == nil || s.Settings == nil {
+	if s == nil {
+		return nil
+	}
+	// Alias and hidden-relay rejection precedes whitelist and quota handling
+	// so registration and verification-code flows cannot admit an alias that
+	// would claim the primary mailbox identity or bypass the domain policy.
+	if IsRegistrationEmailAliasOrHidden(email) {
+		return ErrEmailAliasNotAllowed
+	}
+	if s.Settings == nil {
 		return nil
 	}
 	whitelist := s.Settings.GetRegistrationEmailSuffixWhitelist(ctx)

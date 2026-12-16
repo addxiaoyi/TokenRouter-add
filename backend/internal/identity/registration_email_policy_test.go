@@ -97,3 +97,44 @@ func TestNormalizeRegistrationEmailAddress(t *testing.T) {
 		})
 	}
 }
+
+// TestIsRegistrationEmailAliasOrHidden contrasts alias and hidden-relay forms
+// with primary mailboxes on the same domains. It requires rejection of plus
+// tags, private relay and generated Apple addresses while primary Google,
+// Microsoft and Apple addresses stay admissible.
+func TestIsRegistrationEmailAliasOrHidden(t *testing.T) {
+	rejected := []string{
+		"user+promo@gmail.com",
+		"user+promo@googlemail.com",
+		"user+promo@outlook.com",
+		"user+promo@hotmail.co.uk",
+		"user+promo@live.com",
+		"user+promo@msn.com",
+		"abc123@privaterelay.appleid.com",
+		"lowery_bonnet3x@icloud.com",
+		"snug.grids.5x@icloud.com",
+		"69quitter.singers@icloud.com",
+		"minnows_14_epicure@icloud.com",
+		"prodigy9mires@icloud.com",
+		"charity-canvass-11@icloud.com",
+	}
+	for _, email := range rejected {
+		require.True(t, identity.IsRegistrationEmailAliasOrHidden(email), email)
+	}
+	allowed := []string{
+		"user@gmail.com",
+		"first.last@gmail.com",
+		"user@outlook.com",
+		"user@hotmail.com",
+		"mason@icloud.com",
+		"john.smith@icloud.com",
+		"john.smith2024@icloud.com",
+		"mason2024@icloud.com",
+		"john.smith@me.com",
+		"user+promo@qq.com",
+		"invalid-email",
+	}
+	for _, email := range allowed {
+		require.False(t, identity.IsRegistrationEmailAliasOrHidden(email), email)
+	}
+}

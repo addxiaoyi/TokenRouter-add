@@ -22,6 +22,11 @@ import (
 // Empty whitelists allow any address at the suffix-check layer, so tolerating a
 // wholly invalid saved list has a different effect from rejecting an invalid
 // administrator update. Wildcards include their base domain and its subdomains.
+//
+// Alias and hidden-relay detection runs independently of the whitelist: plus
+// tags on Google and Microsoft mailbox domains, Apple private-relay domains
+// and generated Apple hidden addresses are rejected even when their domain is
+// whitelisted, while the primary mailbox on the same domain stays admissible.
 
 // RegistrationEmailDomainPattern accepts lowercase ASCII hostnames with multiple
 // labels, bounding each label and rejecting characters outside letters, digits
@@ -98,6 +103,112 @@ func NormalizeRegistrationEmailAddress(email string) string {
 		return ""
 	}
 	return local + "@" + domain
+}
+
+// IsRegistrationEmailAliasOrHidden reports whether an address is a disposable
+// alias form rather than a primary mailbox. It rejects Apple private-relay
+// domains, plus tags on Google and Microsoft mailbox domains, and generated
+// Apple hidden addresses on icloud.com, me.com and mac.com. Primary addresses
+// on those same domains return false, including dotted names without a short
+// digit group and names carrying a four-digit year. Invalid splitting returns
+// false so syntax validation stays with the callers that already perform it.
+//
+// Generated Apple hidden addresses combine dictionary words with separators
+// and a one- or two-digit group, or embed a short digit group between letter
+// runs without a separator. The separator-plus-short-digit shape is the
+// detection rule; a primary name that happens to use a separator and a one-
+// or two-digit group is rejected as well and needs administrator help.
+func IsRegistrationEmailAliasOrHidden(email string) bool {
+	local, domain, ok := SplitEmailForPolicy(email)
+	if !ok {
+		return false
+	}
+	if domain == "privaterelay.appleid.com" {
+		return true
+	}
+	// A plus tag after the first local character is an alias suffix on the
+	// mailbox providers that route it to the primary inbox; rejecting it here
+	// stops an alias from claiming the primary mailbox identity first.
+	if strings.IndexByte(local, '+') > 0 && isPlusTagMailboxDomain(domain) {
+		return true
+	}
+	if domain == "icloud.com" || domain == "me.com" || domain == "mac.com" {
+		return isGeneratedAppleHiddenLocal(local)
+	}
+	return false
+}
+
+// isPlusTagMailboxDomain reports whether a domain routes plus-tagged local
+// parts to the primary mailbox. Google domains match exactly, while Microsoft
+// consumer domains match by their outlook, hotmail and live prefixes so
+// country variants share the rule with the global domains.
+func isPlusTagMailboxDomain(domain string) bool {
+	switch domain {
+	case "gmail.com", "googlemail.com", "msn.com":
+		return true
+	}
+	return strings.HasPrefix(domain, "outlook.") ||
+		strings.HasPrefix(domain, "hotmail.") ||
+		strings.HasPrefix(domain, "live.")
+}
+
+// isGeneratedAppleHiddenLocal reports whether a local part matches the
+// generated Apple hidden-address shape. A separator combined with a one- or
+// two-digit group matches, as does a separator-free letter run embedding a
+// short digit group between longer letter runs. Four-digit groups such as
+// years and separator-free trailing numbers stay admissible primary names.
+func isGeneratedAppleHiddenLocal(local string) bool {
+	hasSeparator := strings.ContainsAny(local, "._-")
+	if hasSeparator {
+		return hasShortDigitGroup(local)
+	}
+	// Without a separator, generated addresses still embed the digit group
+	// between word fragments; requiring letter runs on both sides keeps
+	// ordinary name-plus-number primary addresses admissible.
+	start := -1
+	for i := 0; i < len(local); i++ {
+		if local[i] >= '0' && local[i] <= '9' {
+			start = i
+			break
+		}
+	}
+	if start < 4 {
+		return false
+	}
+	end := start
+	for end < len(local) && local[end] >= '0' && local[end] <= '9' {
+		end++
+	}
+	if end-start > 2 || len(local)-end < 3 {
+		return false
+	}
+	for i := end; i < len(local); i++ {
+		if local[i] < 'a' || local[i] > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// hasShortDigitGroup reports whether the text contains a digit group of one
+// or two digits. Longer groups, such as a four-digit year in a primary name,
+// do not count, which keeps those primary addresses admissible.
+func hasShortDigitGroup(text string) bool {
+	for i := 0; i < len(text); {
+		if text[i] < '0' || text[i] > '9' {
+			i++
+			continue
+		}
+		end := i
+		for end < len(text) && text[end] >= '0' && text[end] <= '9' {
+			end++
+		}
+		if end-i <= 2 {
+			return true
+		}
+		i = end
+	}
+	return false
 }
 
 // IsRegistrationEmailSuffixAllowed reports whether the suffix policy accepts an
