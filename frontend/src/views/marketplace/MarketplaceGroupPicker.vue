@@ -10,7 +10,7 @@ import type { MonitoringSnapshot } from '@/api/monitoring'
 // catalog's dialog. Its monitoring cards and probe history load only when that
 // dialog opens. The page retains search and selection state, while this panel
 // displays the same authorized groups and shared observation window. Routing-only
-// groups carry a billing label instead of their catalog base multiplier.
+// groups report landed-group billing instead of a reference multiplier.
 
 // props supplies permission-filtered choices and the existing group snapshot;
 // the picker emits browsing actions while the page owns reads and selection.
@@ -67,7 +67,9 @@ const byID = computed(() => new Map(props.snapshot?.groups.map((group) => [group
       <GroupMonitorCard
         :name="group.name"
         :description="group.description"
-        :multiplier="group.hide_rate_multiplier ? null : group.rate_multiplier"
+        :multiplier="
+          group.routing_only || group.hide_rate_multiplier ? null : group.rate_multiplier
+        "
         :routing-only="group.routing_only"
         :reference-multiplier="group.hide_max_discount ? null : group.official_price_ratio"
         :model-count="group.model_count"

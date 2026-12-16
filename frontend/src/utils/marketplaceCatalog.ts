@@ -264,8 +264,7 @@ export function buildModelIndex(groups: readonly MarketplaceGroup[]): ModelSearc
       }
       entry.groupCount++
       if (group.routing_only) {
-        // A routing-only group's catalog amounts are base references, not a
-        // price users pay; never let them become the displayed quote.
+        // A routing group's catalog base amounts never represent its billed quote.
         entry.routingOnly = true
         continue
       }

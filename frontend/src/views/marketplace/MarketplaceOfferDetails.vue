@@ -20,8 +20,9 @@ import { modelPriceSummary } from '@/utils/marketplaceCatalog'
 // capabilities, and observations. The catalog loads this panel only inside an
 // open dialog, keeping detailed price controls outside its initial dependency
 // graph. The page owns the selected routing offer; the panel publishes group
-// choices and derives every displayed price from that original offer. A
-// routing-only offer shows its landed-group billing rule instead of base rates.
+// choices and derives every displayed price from that original offer. A routing-only
+// offer retains its provider choices while reporting landed-group billing instead of
+// displaying reference amounts that the entry group does not charge.
 //
 // Model observations belong to this mounted panel and track the selected group
 // and model together. Closing the dialog unmounts the reader and releases its
@@ -86,7 +87,11 @@ watch(
 
 // The selected offer defines both pricing and model-level observations; group
 // statistics retain their separate group scope and existing shared window.
-const selectedQuote = computed(() => modelPriceSummary(props.offer.model.pricing))
+const selectedQuote = computed(() =>
+  props.offer.group.routing_only
+    ? { kind: 'routing_only' as const }
+    : modelPriceSummary(props.offer.model.pricing),
+)
 const groupStats = computed(() =>
   props.snapshot?.groups.find((group) => group.id === props.offer.group.id),
 )
@@ -244,7 +249,11 @@ const detailMessage = computed(() => {
     <GroupMonitorCard
       :name="offer.group.name"
       :description="offer.group.description"
-      :multiplier="offer.group.hide_rate_multiplier ? null : offer.group.rate_multiplier"
+      :multiplier="
+        offer.group.routing_only || offer.group.hide_rate_multiplier
+          ? null
+          : offer.group.rate_multiplier
+      "
       :routing-only="offer.group.routing_only"
       :reference-multiplier="
         offer.group.hide_max_discount ? null : offer.group.official_price_ratio
@@ -254,12 +263,11 @@ const detailMessage = computed(() => {
       :window-start="snapshot?.start"
       :bucket-minutes="snapshot?.bucket_minutes"
     />
-    <p v-if="offer.group.routing_only" class="text-sm text-gray-600 dark:text-dark-300">
-      {{ t('common.routingOnly') }}
-    </p>
-    <template v-else>
-      <ModelPriceSummary :price="selectedQuote" :token-unit="tokenUnit" />
-      <ModelPricingPanel :key="offer.group.id" :model="offer.model" />
-    </template>
+    <ModelPriceSummary :price="selectedQuote" :token-unit="tokenUnit" />
+    <ModelPricingPanel
+      v-if="!offer.group.routing_only"
+      :key="offer.group.id"
+      :model="offer.model"
+    />
   </div>
 </template>

@@ -23,8 +23,7 @@ import { monitoringBuckets, monitoringRateStatus } from '@/utils/monitoring'
 // collapsed card. Missing observations remain empty, and cache hits use the same
 // input-token denominator as service monitoring. Group identity beside each measure
 // prevents a merged model row from implying universal performance across its
-// independently priced and authorized routing offers. Routing-only models display
-// landed-group billing guidance, while their base references never appear as prices.
+// independently priced and authorized routing offers.
 
 // Props supplies immutable catalog and observation values; actions remain owned
 // by the page so this card cannot alter routing or fetch additional private groups.

@@ -13,9 +13,7 @@ import {
 // Comparing only the input side could attach a cache price to a different offer
 // when two routes share their input amount but charge different output amounts.
 // Routing-only groups never supply indexed prices, even when their catalog base
-// references match, so monitoring stays attached to a group that actually prices.
-// Routing-only groups never supply indexed prices, even when their catalog base
-// references match, so monitoring stays attached to a group that actually prices.
+// references match, so monitoring remains attached to an offer with its own quote.
 //
 // Candidate groups follow the same stable order used by the catalog index, which
 // determines the winning identity when primary quotes tie. Missing matches remain
@@ -54,8 +52,7 @@ function samePrice(left: ModelPriceSummary, right: ModelPriceSummary): boolean {
 // observations can then be attached without borrowing data from another route.
 // Unpriced summaries match unpriced originals; an inconsistent priced summary
 // remains unavailable instead of borrowing another group's auxiliary metadata.
-// Routing-only groups are skipped because their catalog base rates are not prices
-// charged for requests entering through that group.
+// Routing-only groups are skipped because their catalog rates are not billed to users.
 export function catalogQuote(
   entry: ModelSearchEntry,
   groups: readonly MarketplaceGroup[],
@@ -76,8 +73,7 @@ export function catalogQuote(
 // cache-read amounts and unpriced offers, while ignoring unrelated model IDs.
 // Missing matches remain absent so callers cannot attach observations from an
 // unrelated route. Within each group the first occurrence of an ID wins, matching
-// the individual lookup even when a response repeats that model. Routing-only
-// groups are skipped because their base reference rates are never their own quote.
+// the individual lookup even when a response repeats that model.
 export function catalogQuotes(
   entries: readonly ModelSearchEntry[],
   groups: readonly MarketplaceGroup[],

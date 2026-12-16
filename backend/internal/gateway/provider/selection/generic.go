@@ -347,13 +347,12 @@ func (s *Generic) shouldClearStickySessionForProviderLayer(ctx context.Context, 
 	return shouldClearStickySession(provider, routingModel)
 }
 
-// configuredProviderSource supplies the group's configured providers for
-// model-support diagnosis. Unlike the schedulable candidate pool, this read
-// retains providers blocked only by transient state: rate-limit, overload and
-// temporary-pause windows, and the scheduling switch an automatic circuit
-// breaker flips while a provider is paused.
+// configuredProviderSource supplies persistent group members for model
+// diagnosis, retaining providers excluded only by temporary scheduling state.
+// Its distinct capability name prevents partial execution-store fixtures from
+// inheriting a method they cannot safely call.
 type configuredProviderSource interface {
-	ListModelAvailabilityCandidates(ctx context.Context, groupID *int64, platforms []string, includeGrouped bool) ([]gatewayprovider.ExecutionProvider, error)
+	ListConfiguredModelCandidates(ctx context.Context, groupID *int64, platforms []string) ([]gatewayprovider.ExecutionProvider, error)
 }
 
 // configuredGroupProviders reads the group's configured providers, ignoring
@@ -374,7 +373,7 @@ func configuredGroupProviders(ctx context.Context, repo Providers, groupID *int6
 	if platform = strings.TrimSpace(platform); platform != "" {
 		platforms = []string{platform}
 	}
-	providers, err := source.ListModelAvailabilityCandidates(ctx, groupID, platforms, false)
+	providers, err := source.ListConfiguredModelCandidates(ctx, groupID, platforms)
 	if err != nil {
 		return nil, false
 	}

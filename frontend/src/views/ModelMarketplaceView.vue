@@ -40,8 +40,7 @@ import { monitoringStatus } from '@/utils/monitoring'
 // Dialog bodies load only when opened. The lazy detail panel owns its single-offer
 // observation scope, releasing that reader when its dialog closes and retiring the
 // previous model measurements immediately when the selected routing group changes.
-// Routing-only groups identify landed-group billing and never expose their base
-// reference amounts as a price.
+// Routing-only offers keep their group choices while displaying landed-group billing.
 
 // Optional dialog bodies keep detailed pricing and group-history dependencies
 // outside initial browsing; shared shells retain focus management and loading feedback.

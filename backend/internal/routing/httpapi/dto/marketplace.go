@@ -228,8 +228,8 @@ type ModelMarketplaceGroup struct {
 	DisplayBrand   string  `json:"display_brand"`   // resolved group display brand
 	SortOrder      int     `json:"sort_order"`      // manual group display order
 	RateMultiplier float64 `json:"rate_multiplier"` // group user quote multiplier
-	// RoutingOnly reports a failover routing group billed by landed group;
-	// its rate_multiplier and model quotes are not a price of its own.
+	// RoutingOnly identifies a failover route whose request price belongs to the
+	// provider binding's landed billing group rather than this entry group.
 	RoutingOnly bool `json:"routing_only"` // landed-group billing routing-only flag
 	// HideMaxDiscount and HideRateMultiplier independently suppress the group's
 	// marketplace header tags. False keeps each tag eligible for display while

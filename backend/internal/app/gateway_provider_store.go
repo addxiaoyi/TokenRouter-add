@@ -148,3 +148,16 @@ func (r *executionProviderStore) ListModelAvailabilityCandidates(
 	v, err := r.data.ListModelAvailabilityCandidates(ctx, groupID, platforms, includeGrouped)
 	return gatewayprovider.ExecutionProviders(v), err
 }
+
+// ListConfiguredModelCandidates reads persistent group members for model
+// diagnosis without filtering transient scheduler state. A missing group or
+// platform restriction keeps the underlying store's query semantics, and read
+// errors reach selection so diagnostic classification can remain non-authoritative.
+func (r *executionProviderStore) ListConfiguredModelCandidates(
+	ctx context.Context,
+	groupID *int64,
+	platforms []string,
+) ([]gatewayprovider.ExecutionProvider, error) {
+	v, err := r.data.ListModelAvailabilityCandidates(ctx, groupID, platforms, false)
+	return gatewayprovider.ExecutionProviders(v), err
+}

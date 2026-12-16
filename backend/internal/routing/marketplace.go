@@ -60,9 +60,8 @@ type ModelMarketplaceGroup struct {
 	DisplayBrand   string  // resolved product brand label
 	SortOrder      int     // saved administrative display position
 	RateMultiplier float64 // base group price scaling factor
-	// RoutingOnly marks a failover routing group with no price of its own;
-	// requests bill at the landed group's multiplier, so display surfaces
-	// must not present RateMultiplier or model quotes as this group's price.
+	// RoutingOnly marks a failover routing group billed by its landed group;
+	// display surfaces must not present its multiplier as its own price.
 	RoutingOnly bool // landed-group billing routing-only flag
 	// HideMaxDiscount and HideRateMultiplier suppress independent group header
 	// tags. Only saved boolean true values hide tags; absent feature options keep
