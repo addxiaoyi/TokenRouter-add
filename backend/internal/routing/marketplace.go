@@ -253,13 +253,13 @@ type MarketplaceOptions struct {
 	// blank. The history reader decides its response to an invalid nonblank
 	// timezone.
 	Timezone string // availability bucket interpretation timezone
-	// Now is called when querying a nonempty set of visible groups.
-	// NewMarketplace retains it as supplied, so that observation path requires a
-	// configured callback.
-	Now func() time.Time // availability query time callback
-	// Warn is invoked on provider-prefetch and attribute-reader failures.
-	// NewMarketplace retains it as supplied, so callers configure it before using
-	// paths that can report those diagnostics.
+	// Now supplies the current time for traffic-history queries and broad-listing
+	// cache aging. A nil callback selects time.Now, so tests can inject a fake
+	// clock while production wiring passes time.Now explicitly.
+	Now func() time.Time // current-time callback for observations and cache aging
+	// Warn is invoked on provider-prefetch, attribute-reader, and background
+	// cache-refresh failures. NewMarketplace retains it as supplied, so callers
+	// configure it before using paths that can report those diagnostics.
 	Warn func(string, ...any) // synchronous marketplace diagnostic callback
 }
 
@@ -279,26 +279,40 @@ type Marketplace struct {
 }
 
 // marketplaceCacheEntry holds one assembled broad listing. Broad assembly is
-// expensive on large catalogs, so entries are served fresh for a minute and
-// then stale while a single background refresh rebuilds them; entries older
-// than the stale bound are rebuilt synchronously. Concurrent cold misses for
-// one key coalesce onto the first builder through done.
+// expensive on large catalogs, so an existing entry never makes a request wait
+// for a rebuild while it is inside the stale bound: it is served fresh for a
+// minute, then stale while a single background refresh rebuilds it. Only an
+// entry older than the stale bound, or a cold miss with no entry at all, is
+// rebuilt synchronously, and concurrent cold misses for one key coalesce onto
+// the first builder through done. A failed background refresh records its
+// failure time so later requests keep serving the stale listing without
+// retriggering an expensive rebuild until the backoff interval has elapsed.
 type marketplaceCacheEntry struct {
-	groups     []ModelMarketplaceGroup // assembled listing, read-only for callers
-	storedAt   time.Time               // when groups were assembled
-	refreshing bool                    // a builder currently owns this entry
-	done       chan struct{}           // closed when the current builder finishes
-	err        error                   // last builder error for waiting callers
+	groups             []ModelMarketplaceGroup // assembled listing, read-only for callers
+	storedAt           time.Time               // when groups were assembled
+	lastRefreshFailure time.Time               // when the last background refresh failed; zero after success
+	refreshing         bool                    // a builder currently owns this entry
+	done               chan struct{}           // closed when the current builder finishes
+	err                error                   // last builder error for waiting callers
 }
 
+// Broad-listing cache timing bounds govern how long an assembled listing is
+// served without a rebuild, how long it may be served stale while a background
+// refresh runs, and how long a failed background refresh suppresses the next
+// attempt. The stale bound is generous because assembly can take about a
+// minute on large catalogs and an idle authorized group set should not make
+// its next visitor pay that cost; it is still bounded so a refresh that keeps
+// failing eventually forces a synchronous rebuild instead of serving
+// indefinitely old prices and group visibility.
 const (
-	marketplaceCacheFreshTTL = 60 * time.Second
-	marketplaceCacheStaleTTL = 5 * time.Minute
+	marketplaceCacheFreshTTL       = 60 * time.Second
+	marketplaceCacheStaleTTL       = 24 * time.Hour
+	marketplaceCacheRefreshBackoff = 60 * time.Second
 )
 
 // NewMarketplace retains readers for active groups, models, prices, and
-// optional observations. Construction performs no queries; callers configure
-// Now when querying traffic history and Warn for provider-prefetch or
+// optional observations. Construction performs no queries; Now defaults to
+// time.Now when unset, and callers configure Warn for provider-prefetch or
 // attribute-error reporting paths.
 func NewMarketplace(groups MarketplaceGroups, settings MarketplaceSettings, models MarketplaceModels, resolver RequestableResolver, prices MarketplacePrices, capacity MarketplaceCapacity, availability MarketplaceAvailability, options MarketplaceOptions) *Marketplace {
 	return &Marketplace{groups: groups, settings: settings, models: models, requestable: resolver, prices: prices, capacity: capacity, availability: availability, options: options}
@@ -323,7 +337,12 @@ func (s *Marketplace) ListPublic(ctx context.Context, options MarketplaceListOpt
 // Optional attributes, observations, and currency metadata may remain absent
 // without hiding otherwise eligible groups. Targeted GroupID and ModelID filters
 // resolve one authorized offer for its deferred protocol details; broad listings
-// can omit protocol unions and capacity work independently.
+// can omit protocol unions and capacity work independently. Broad listings are
+// cached per language, option set, and authorized group set: an existing entry
+// inside the stale bound is returned immediately, triggering at most one
+// background refresh once it is no longer fresh and any failure backoff has
+// elapsed, while cold misses and entries past the stale bound assemble
+// synchronously and coalesce concurrent callers onto one builder.
 // @project-doc docs/interfaces/model_catalog_and_marketplace.md#marketplace_visibility
 func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
 	if options.GroupID > 0 || options.ModelID != "" {
@@ -337,14 +356,20 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		}
 		entry := s.cache[key]
 		if entry != nil && entry.groups != nil {
-			age := time.Since(entry.storedAt)
+			now := s.now()
+			age := now.Sub(entry.storedAt)
 			if age < marketplaceCacheFreshTTL {
 				groups := entry.groups
 				s.cacheMu.Unlock()
 				return groups, nil
 			}
 			if age < marketplaceCacheStaleTTL {
-				if !entry.refreshing {
+				// Serve the stale listing immediately and let one background
+				// refresh rebuild it, so an idle group set never makes its next
+				// visitor wait for a full assembly. After a failed refresh the
+				// backoff window suppresses new attempts, keeping a broken
+				// assembly from being retriggered by every request.
+				if !entry.refreshing && now.Sub(entry.lastRefreshFailure) >= marketplaceCacheRefreshBackoff {
 					entry.refreshing = true
 					entry.done = make(chan struct{})
 					go s.refreshMarketplaceCache(key, entry, locale.FromContext(ctx), exclusiveGroupIDs, options)
@@ -383,7 +408,8 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		s.cacheMu.Lock()
 		if err == nil {
 			entry.groups = groups
-			entry.storedAt = time.Now()
+			entry.storedAt = s.now()
+			entry.lastRefreshFailure = time.Time{}
 		}
 		entry.err = err
 		entry.refreshing = false
@@ -395,7 +421,10 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 
 // refreshMarketplaceCache rebuilds one stale entry in the background. The
 // previous listing stays visible until the rebuild succeeds, so a slow or
-// failing assembly never blocks or empties the marketplace page.
+// failing assembly never blocks or empties the marketplace page. A failure
+// records when it finished, starting the backoff window during which requests
+// keep serving the stale listing without launching another rebuild; a success
+// clears that record together with the entry age.
 func (s *Marketplace) refreshMarketplaceCache(key string, entry *marketplaceCacheEntry, language string, exclusiveGroupIDs []int64, options MarketplaceListOptions) {
 	ctx, cancel := context.WithTimeout(locale.WithLanguage(context.Background(), language), 2*time.Minute)
 	defer cancel()
@@ -403,7 +432,10 @@ func (s *Marketplace) refreshMarketplaceCache(key string, entry *marketplaceCach
 	s.cacheMu.Lock()
 	if err == nil {
 		entry.groups = groups
-		entry.storedAt = time.Now()
+		entry.storedAt = s.now()
+		entry.lastRefreshFailure = time.Time{}
+	} else {
+		entry.lastRefreshFailure = s.now()
 	}
 	entry.err = err
 	entry.refreshing = false
@@ -412,6 +444,16 @@ func (s *Marketplace) refreshMarketplaceCache(key string, entry *marketplaceCach
 	if err != nil && s.options.Warn != nil {
 		s.options.Warn("failed to refresh marketplace cache", "error", err)
 	}
+}
+
+// now reports the current time from the configured callback, falling back to
+// time.Now when the caller supplied none. Cache aging and traffic-history
+// queries share it so an injected clock governs both consistently.
+func (s *Marketplace) now() time.Time {
+	if s.options.Now != nil {
+		return s.options.Now()
+	}
+	return time.Now()
 }
 
 // WarmCache assembles the common public listings in the background so the
@@ -698,7 +740,7 @@ func (s *Marketplace) getVisibleAvailabilityMap(ctx context.Context, groups []Gr
 	// history while the already resolved model catalog and quotes remain
 	// available.
 	windowDays, bucketMinutes := s.resolveMarketplaceAvailabilityWindow(ctx)
-	availabilityMap, err := s.availability.GetSummaryByGroupIDs(ctx, groupIDs, windowDays, bucketMinutes, timezone, s.options.Now())
+	availabilityMap, err := s.availability.GetSummaryByGroupIDs(ctx, groupIDs, windowDays, bucketMinutes, timezone, s.now())
 	if err != nil {
 		return nil
 	}
