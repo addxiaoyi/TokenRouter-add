@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing/pricing"
@@ -265,15 +266,35 @@ type MarketplaceOptions struct {
 // Marketplace assembles eligible visible models with shared quotes and optional
 // observations.
 type Marketplace struct {
-	groups       MarketplaceGroups       // active product group reader
-	settings     MarketplaceSettings     // currency and observation settings reader
-	models       MarketplaceModels       // provider and requestable model reader
-	requestable  RequestableResolver     // prefetched-provider model eligibility resolver
-	prices       MarketplacePrices       // public model quote reader
-	capacity     MarketplaceCapacity     // optional runtime capacity reader
-	availability MarketplaceAvailability // optional traffic-history summary reader
-	options      MarketplaceOptions      // attribute and observation callbacks
+	groups       MarketplaceGroups                 // active product group reader
+	settings     MarketplaceSettings               // currency and observation settings reader
+	models       MarketplaceModels                 // provider and requestable model reader
+	requestable  RequestableResolver               // prefetched-provider model eligibility resolver
+	prices       MarketplacePrices                 // public model quote reader
+	capacity     MarketplaceCapacity               // optional runtime capacity reader
+	availability MarketplaceAvailability           // optional traffic-history summary reader
+	options      MarketplaceOptions                // attribute and observation callbacks
+	cacheMu      sync.Mutex                        // guards broad-listing cache entries
+	cache        map[string]*marketplaceCacheEntry // broad listings by scope and options
 }
+
+// marketplaceCacheEntry holds one assembled broad listing. Broad assembly is
+// expensive on large catalogs, so entries are served fresh for a minute and
+// then stale while a single background refresh rebuilds them; entries older
+// than the stale bound are rebuilt synchronously. Concurrent cold misses for
+// one key coalesce onto the first builder through done.
+type marketplaceCacheEntry struct {
+	groups     []ModelMarketplaceGroup // assembled listing, read-only for callers
+	storedAt   time.Time               // when groups were assembled
+	refreshing bool                    // a builder currently owns this entry
+	done       chan struct{}           // closed when the current builder finishes
+	err        error                   // last builder error for waiting callers
+}
+
+const (
+	marketplaceCacheFreshTTL = 60 * time.Second
+	marketplaceCacheStaleTTL = 5 * time.Minute
+)
 
 // NewMarketplace retains readers for active groups, models, prices, and
 // optional observations. Construction performs no queries; callers configure
@@ -305,6 +326,123 @@ func (s *Marketplace) ListPublic(ctx context.Context, options MarketplaceListOpt
 // can omit protocol unions and capacity work independently.
 // @project-doc docs/interfaces/model_catalog_and_marketplace.md#marketplace_visibility
 func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
+	if options.GroupID > 0 || options.ModelID != "" {
+		return s.listVisibleUncached(ctx, exclusiveGroupIDs, options)
+	}
+	key := marketplaceCacheKey(ctx, exclusiveGroupIDs, options)
+	for {
+		s.cacheMu.Lock()
+		if s.cache == nil {
+			s.cache = make(map[string]*marketplaceCacheEntry)
+		}
+		entry := s.cache[key]
+		if entry != nil && entry.groups != nil {
+			age := time.Since(entry.storedAt)
+			if age < marketplaceCacheFreshTTL {
+				groups := entry.groups
+				s.cacheMu.Unlock()
+				return groups, nil
+			}
+			if age < marketplaceCacheStaleTTL {
+				if !entry.refreshing {
+					entry.refreshing = true
+					entry.done = make(chan struct{})
+					go s.refreshMarketplaceCache(key, entry, locale.FromContext(ctx), exclusiveGroupIDs, options)
+				}
+				groups := entry.groups
+				s.cacheMu.Unlock()
+				return groups, nil
+			}
+		}
+		if entry != nil && entry.refreshing {
+			done := entry.done
+			s.cacheMu.Unlock()
+			select {
+			case <-done:
+				s.cacheMu.Lock()
+				groups, err := entry.groups, entry.err
+				s.cacheMu.Unlock()
+				if err == nil && groups != nil {
+					return groups, nil
+				}
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if entry == nil {
+			entry = &marketplaceCacheEntry{}
+			s.cache[key] = entry
+		}
+		entry.refreshing = true
+		entry.done = make(chan struct{})
+		done := entry.done
+		s.cacheMu.Unlock()
+
+		groups, err := s.listVisibleUncached(ctx, exclusiveGroupIDs, options)
+		s.cacheMu.Lock()
+		if err == nil {
+			entry.groups = groups
+			entry.storedAt = time.Now()
+		}
+		entry.err = err
+		entry.refreshing = false
+		close(done)
+		s.cacheMu.Unlock()
+		return groups, err
+	}
+}
+
+// refreshMarketplaceCache rebuilds one stale entry in the background. The
+// previous listing stays visible until the rebuild succeeds, so a slow or
+// failing assembly never blocks or empties the marketplace page.
+func (s *Marketplace) refreshMarketplaceCache(key string, entry *marketplaceCacheEntry, language string, exclusiveGroupIDs []int64, options MarketplaceListOptions) {
+	ctx, cancel := context.WithTimeout(locale.WithLanguage(context.Background(), language), 2*time.Minute)
+	defer cancel()
+	groups, err := s.listVisibleUncached(ctx, exclusiveGroupIDs, options)
+	s.cacheMu.Lock()
+	if err == nil {
+		entry.groups = groups
+		entry.storedAt = time.Now()
+	}
+	entry.err = err
+	entry.refreshing = false
+	close(entry.done)
+	s.cacheMu.Unlock()
+	if err != nil && s.options.Warn != nil {
+		s.options.Warn("failed to refresh marketplace cache", "error", err)
+	}
+}
+
+// WarmCache assembles the common public listings in the background so the
+// first marketplace visit after a restart does not pay full assembly cost.
+func (s *Marketplace) WarmCache() {
+	go func() {
+		for _, language := range []string{"zh-Hans", "en"} {
+			ctx, cancel := context.WithTimeout(locale.WithLanguage(context.Background(), language), 2*time.Minute)
+			_, _ = s.ListPublic(ctx, MarketplaceListOptions{OmitProtocolAttributes: true})
+			cancel()
+		}
+		ctx, cancel := context.WithTimeout(locale.WithLanguage(context.Background(), "zh-Hans"), 2*time.Minute)
+		_, _ = s.ListPublic(ctx, MarketplaceListOptions{OmitProtocolAttributes: true, SummaryOnly: true})
+		cancel()
+	}()
+}
+
+// marketplaceCacheKey identifies one broad listing by display language,
+// listing options, and the authorized exclusive group set.
+func marketplaceCacheKey(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) string {
+	ids := slices.Clone(exclusiveGroupIDs)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return fmt.Sprintf("%s|%t|%t|%t|%s", locale.FromContext(ctx), options.IncludeCapacity, options.OmitProtocolAttributes, options.SummaryOnly, strings.Join(parts, ","))
+}
+
+func (s *Marketplace) listVisibleUncached(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
 	if s.requestable.Attributes != nil && ModelAttributesFromContext(ctx) == nil {
 		ctx = WithModelAttributes(ctx, s.requestable.Attributes)
 	}

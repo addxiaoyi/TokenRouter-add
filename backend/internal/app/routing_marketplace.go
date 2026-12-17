@@ -67,7 +67,9 @@ func (a marketplaceGroupAccess) AllowedGroupIDs(ctx context.Context, userID int6
 // user traffic, not probe history.
 func provideMarketplace(groups *routingpostgres.GroupStore, store *settings.Store, catalogue *routing.RequestableCatalogue, prices *billing.PriceResolver, calculator *billing.Calculator, capacity *routing.CapacityService, availability routing.MarketplaceAvailability, cfg *config.Config, attributes *routing.ModelAttributeService) *routing.Marketplace {
 	options := routing.MarketplaceOptions{AttributesWithProtocolOptions: attributes.ResolveMarketplaceGroupsWithProtocolAttributes, Timezone: cfg.Timezone, Now: time.Now, Warn: slog.Warn}
-	return routing.NewMarketplace(groups, store, catalogue, catalogue.Resolver, marketplacePrices{prices, calculator}, capacity, availability, options)
+	marketplace := routing.NewMarketplace(groups, store, catalogue, catalogue.Resolver, marketplacePrices{prices, calculator}, capacity, availability, options)
+	marketplace.WarmCache()
+	return marketplace
 }
 
 // PublicStats returns dashboard token and user counts for public marketplace
