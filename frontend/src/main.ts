@@ -45,6 +45,17 @@ function initIOSViewportZoomFix() {
 // need a locale refresh before router installation starts navigation. The router and
 // translation plugin are installed before awaiting route readiness. Only after that
 // navigation completes does the application mount its shell and routed view.
+// A deploy replaces hashed chunks; a tab holding the previous index can then
+// fail dynamic imports (locale catalogs, route views) and render raw i18n
+// keys. Reload once to pick up the new index, guarded so a genuinely missing
+// chunk cannot loop the page.
+window.addEventListener('vite:preloadError', () => {
+  const key = 'tokenrouter_preload_reload'
+  if (sessionStorage.getItem(key)) return
+  sessionStorage.setItem(key, '1')
+  window.location.reload()
+})
+
 async function bootstrap() {
   initTheme()
   initIOSViewportZoomFix()
@@ -63,7 +74,13 @@ async function bootstrap() {
 
   // Complete language initialization before checking configuration freshness; settings
   // translated for another locale are refreshed before the initial route starts.
-  await initI18n()
+  try {
+    await initI18n()
+  } catch {
+    // One retry covers a transient chunk or network failure; a second
+    // failure still mounts with fallback keys rather than a blank page.
+    await initI18n().catch(() => undefined)
+  }
   if (appStore.cachedPublicSettings?.locale !== getLocale())
     await appStore.fetchPublicSettings(true)
 

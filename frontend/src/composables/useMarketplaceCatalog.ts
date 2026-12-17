@@ -185,9 +185,17 @@ export function useMarketplaceCatalog() {
     loading.value = true
     error.value = ''
     try {
-      const catalog = await (authenticated
-        ? getAvailableMarketplaceModels()
-        : getMarketplaceModels())
+      // A cold authorized catalog can take long enough for the first read to
+      // fail or be abandoned; one delayed retry usually lands on the warmed
+      // cache instead of leaving an error page with zero models.
+      const loadCatalog = () =>
+        authenticated ? getAvailableMarketplaceModels() : getMarketplaceModels()
+      const catalog = await loadCatalog().catch(async (cause) => {
+        if (!ownsRequest()) throw cause
+        await new Promise((resolve) => setTimeout(resolve, 3000))
+        if (!ownsRequest()) throw cause
+        return loadCatalog()
+      })
       if (!ownsRequest()) return
       if (
         !Array.isArray(catalog) ||
