@@ -983,6 +983,13 @@ func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, model
 				presentation = &value.Presentation
 				if includeProtocolAttributes {
 					protocolAttributes = value.Protocols
+				} else {
+					// Broad listings repeat each model once per offering group,
+					// so per-route attribute variants multiply across the whole
+					// catalog. Detail reads keep them; cards use the aggregate.
+					trimmed := value.Presentation
+					trimmed.Variants = nil
+					presentation = &trimmed
 				}
 				attrs := value.Presentation
 				if attrs.DisplayName != nil {

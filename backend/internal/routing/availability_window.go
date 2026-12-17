@@ -14,7 +14,9 @@ package routing
 // final interval can exceed its independently normalized input value.
 
 // Availability defaults and bounds govern public history size; the bucket cap
-// also constrains the combined normalized window and interval. The default
+// also constrains the combined normalized window and interval. The cap stays
+// small because every group in a broad catalog carries its own series, so a
+// per-group series multiplies by the group count in one response. The default
 // window is one day at thirty-minute buckets, matching the twenty-four-hour
 // service monitoring that supplies the traffic observations.
 const (
@@ -24,7 +26,7 @@ const (
 	MaxMarketplaceAvailabilityWindowDays        = 90   // maximum history days
 	MinMarketplaceAvailabilityBucketMinutes     = 5    // initial minimum bucket minutes
 	MaxMarketplaceAvailabilityBucketMinutes     = 1440 // initial maximum bucket minutes
-	MaxMarketplaceAvailabilityBuckets           = 720  // public response bucket cap
+	MaxMarketplaceAvailabilityBuckets           = 96   // public response bucket cap
 )
 
 // NormalizeMarketplaceAvailabilityWindow returns normalized history days and

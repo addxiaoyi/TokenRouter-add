@@ -8,6 +8,7 @@ import { getAvailableMarketplaceModels, getMarketplaceModels } from '../marketpl
 // Controlled HTTP responses make scope selection and request failures directly observable.
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('../client', () => ({ apiClient: { get } }))
+vi.mock('@/i18n', () => ({ getLocale: () => 'zh-Hans' }))
 
 describe('marketplace API scopes', () => {
   beforeEach(() => {
@@ -21,12 +22,39 @@ describe('marketplace API scopes', () => {
     get.mockResolvedValue({ data })
     expect(await getAvailableMarketplaceModels()).toBe(data)
     expect(get).toHaveBeenLastCalledWith('/marketplace/models/available', {
-      params: { include_capacity: false },
+      params: { include_capacity: false, omit_protocol_attributes: true },
     })
     await getMarketplaceModels()
     expect(get).toHaveBeenLastCalledWith('/marketplace/models', {
-      params: { include_capacity: false },
+      signal: undefined,
+      params: {
+        include_capacity: false,
+        omit_protocol_attributes: true,
+        summary_only: undefined,
+      },
     })
+  })
+
+  // Concurrent broad reads share one in-flight request instead of downloading
+  // the whole catalog once per caller; a later read after settlement refetches.
+  it('shares one in-flight broad catalog request', async () => {
+    const data = [{ id: 1 }]
+    let resolveGet: (value: { data: typeof data }) => void = () => {}
+    get.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveGet = resolve
+        }),
+    )
+    const first = getMarketplaceModels()
+    const second = getMarketplaceModels()
+    expect(get).toHaveBeenCalledOnce()
+    resolveGet({ data })
+    await expect(first).resolves.toBe(data)
+    await expect(second).resolves.toBe(data)
+    get.mockResolvedValue({ data })
+    await getMarketplaceModels()
+    expect(get).toHaveBeenCalledTimes(2)
   })
 
   // An authorization error must reach the page's error state without a public retry.

@@ -214,8 +214,8 @@ func TestMarketplaceBatchAttributesAndOptionalCapacity(t *testing.T) {
 
 // TestParseMarketplaceAvailabilityWindowSettings supplies missing, valid,
 // invalid, and oversized history settings. Assertions check the one-day,
-// thirty-minute default and widening a ninety-day window's buckets to one
-// hundred eighty minutes.
+// thirty-minute default and widening long windows so each group's series
+// stays within the public bucket cap.
 func TestParseMarketplaceAvailabilityWindowSettings(t *testing.T) {
 	tests := []struct {
 		name              string            // subtest window settings label
@@ -236,7 +236,7 @@ func TestParseMarketplaceAvailabilityWindowSettings(t *testing.T) {
 				routing.SettingKeyMarketplaceAvailabilityBucketMinutes: "60",
 			},
 			wantWindowDays:    14,
-			wantBucketMinutes: 60,
+			wantBucketMinutes: 210,
 		},
 		{
 			name: "invalid settings fall back to defaults",
@@ -254,7 +254,7 @@ func TestParseMarketplaceAvailabilityWindowSettings(t *testing.T) {
 				routing.SettingKeyMarketplaceAvailabilityBucketMinutes: "5",
 			},
 			wantWindowDays:    90,
-			wantBucketMinutes: 180,
+			wantBucketMinutes: 1350,
 		},
 	}
 
