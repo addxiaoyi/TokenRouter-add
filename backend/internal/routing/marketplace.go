@@ -985,10 +985,18 @@ func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, model
 					protocolAttributes = value.Protocols
 				} else {
 					// Broad listings repeat each model once per offering group,
-					// so per-route attribute variants multiply across the whole
-					// catalog. Detail reads keep them; cards use the aggregate.
+					// so detail-only attribute data multiplies across the whole
+					// catalog. Cards use modalities and context from the
+					// aggregate; the single-offer detail read refetches variants,
+					// reasoning controls, and the remaining capability detail.
 					trimmed := value.Presentation
 					trimmed.Variants = nil
+					trimmed.DisplayName = nil
+					trimmed.DisplayNameLocalization = nil
+					trimmed.ReasoningOptions = nil
+					trimmed.Interleaved = nil
+					trimmed.Conditions = nil
+					trimmed.Media = nil
 					presentation = &trimmed
 				}
 				attrs := value.Presentation
@@ -1009,6 +1017,28 @@ func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, model
 			inputModalities, outputModalities = s.ModelModalities(modelDef)
 		}
 
+		nativeProtocols := modelDef.NativeProtocols
+		if !includeProtocolAttributes {
+			// Broad cards price from the standard quote and its first context
+			// interval. Service-tier quotes, later intervals, native-protocol
+			// detail, and modality copies already present in attributes are
+			// detail data; the single-offer read returns them in full.
+			pricing.Flex = nil
+			pricing.Ultrafast = nil
+			if len(pricing.ContextIntervals) > 1 {
+				pricing.ContextIntervals = pricing.ContextIntervals[:1]
+			}
+			if len(pricing.ContextIntervals) == 1 {
+				pricing.ContextIntervals[0].Flex = nil
+				pricing.ContextIntervals[0].Ultrafast = nil
+			}
+			nativeProtocols = nil
+			if presentation != nil {
+				inputModalities = nil
+				outputModalities = nil
+			}
+		}
+
 		models = append(models, ModelMarketplaceModel{
 			ID:                 modelDef.ID,
 			Attributes:         presentation,
@@ -1018,7 +1048,7 @@ func (s *Marketplace) buildPublicModels(ctx context.Context, group *Group, model
 			InputModalities:    inputModalities,
 			OutputModalities:   outputModalities,
 			Protocols:          modelDef.Protocols,
-			NativeProtocols:    modelDef.NativeProtocols,
+			NativeProtocols:    nativeProtocols,
 		})
 	}
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/layout/AppHeader.vue'
@@ -139,8 +139,47 @@ const filtersActive = computed(
 )
 // Card quotes match the indexed price pair before borrowing cache prices or
 // observations, so every compact card keeps one coherent original routing identity.
+// Cards reveal in batches as the sentinel approaches the viewport, so the
+// first paint and model-monitoring scope cover only loaded cards. Environments
+// without IntersectionObserver reveal the whole page instead of hiding models.
+const CARD_REVEAL_BATCH = 6
+const revealedCount = ref(CARD_REVEAL_BATCH)
+const revealed = computed(() => catalog.visible.value.slice(0, revealedCount.value))
+const revealSentinel = ref<HTMLElement | null>(null)
+let revealObserver: IntersectionObserver | null = null
+watch(
+  () => catalog.visible.value,
+  () => {
+    revealedCount.value = CARD_REVEAL_BATCH
+  },
+)
+watch(revealSentinel, (element) => {
+  revealObserver?.disconnect()
+  revealObserver = null
+  if (!element) return
+  if (typeof IntersectionObserver === 'undefined') {
+    revealedCount.value = catalog.visible.value.length
+    return
+  }
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      revealedCount.value = Math.min(
+        revealedCount.value + CARD_REVEAL_BATCH,
+        catalog.visible.value.length,
+      )
+      // Re-observing rechecks the moved sentinel; a tall viewport can keep it
+      // intersecting without another intersection change to report.
+      revealObserver?.unobserve(element)
+      void nextTick(() => revealObserver?.observe(element))
+    },
+    { rootMargin: '600px' },
+  )
+  revealObserver.observe(element)
+})
+onBeforeUnmount(() => revealObserver?.disconnect())
 const cardQuotes = computed(() =>
-  catalogQuotes(catalog.visible.value, catalog.filteredGroups.value),
+  catalogQuotes(revealed.value, catalog.filteredGroups.value),
 )
 // Model observations follow the same original offer as each visible price pair;
 // changing a quote or switching to table view retires measurements immediately.
@@ -521,7 +560,7 @@ watch(
           <template v-else>
             <div v-if="viewMode === 'cards'" class="catalog-model-grid"
               ><ModelOfferCard
-                v-for="entry in catalog.visible.value"
+                v-for="entry in revealed"
                 :key="entry.id"
                 :entry="entry"
                 :quote="cardQuotes.get(entry.id)"
@@ -538,7 +577,13 @@ watch(
                 @details="openDetails"
                 @copy="copyToClipboard"
             /></div>
-            <div v-else class="reference-table"
+            <div
+              v-if="viewMode === 'cards' && revealed.length < catalog.visible.value.length"
+              ref="revealSentinel"
+              class="h-1"
+              aria-hidden="true"
+            />
+            <div v-else-if="viewMode === 'table'" class="reference-table"
               ><table
                 ><thead
                   ><tr

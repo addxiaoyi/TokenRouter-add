@@ -192,8 +192,8 @@ type ModelMarketplaceAvailabilityDay struct {
 	// SuccessCount, TotalCount, and AvailabilityRate summarize observed user
 	// requests within this bucket. AvailabilityRate is success divided by total,
 	// with nil indicating no recorded requests.
-	SuccessCount     int64    `json:"success_count"`               // successful request count
-	TotalCount       int64    `json:"total_count"`                 // recorded request count
+	SuccessCount     int64    `json:"success_count,omitempty"`     // successful request count
+	TotalCount       int64    `json:"total_count,omitempty"`       // recorded request count
 	AvailabilityRate *float64 `json:"availability_rate,omitempty"` // successful request proportion
 }
 
@@ -312,8 +312,14 @@ func modelMarketplaceAvailabilityFromRouting(availability *routing.GroupAvailabi
 	}
 	days := make([]ModelMarketplaceAvailabilityDay, 0, len(availability.Days))
 	for _, day := range availability.Days {
+		// Bucket labels repeat once per group; the calendar date identifies
+		// the bucket without carrying a full timestamp in every record.
+		date := day.Date
+		if len(date) > len("2006-01-02") {
+			date = date[:len("2006-01-02")]
+		}
 		days = append(days, ModelMarketplaceAvailabilityDay{
-			Date:             day.Date,
+			Date:             date,
 			SuccessCount:     day.SuccessCount,
 			TotalCount:       day.TotalCount,
 			AvailabilityRate: day.AvailabilityRate,
