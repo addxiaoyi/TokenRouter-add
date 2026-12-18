@@ -21,7 +21,8 @@ import (
 // selects that work before the marketplace query; homepage totals use a
 // separate statistics reader and the same success envelope. Personal browsing
 // reads current grants for the authenticated subject, and private responses
-// instruct shared and browser HTTP caches not to store their contents.
+// instruct shared and browser HTTP caches not to store their contents. Public
+// listings carry a short shared-cache lifetime matching the in-process cache.
 
 // MarketplaceStatsReader supplies token and user totals for public homepage
 // responses.
@@ -60,6 +61,11 @@ func NewMarketplaceHandler(marketplace *routing.Marketplace, stats MarketplaceSt
 // true skips protocol-specific capability ranges. Invalid options return a
 // validation error before reading marketplace groups.
 func (h *MarketplaceHandler) ListPublic(c *gin.Context) {
+	// The broad public listing is identical for every visitor and already
+	// served from a minute-fresh in-process cache; let browsers and shared
+	// caches reuse it briefly and revalidate in the background instead of
+	// paying a network round trip on every marketplace visit.
+	c.Header("Cache-Control", "public, max-age=60, stale-while-revalidate=3600")
 	options, err := marketplaceListOptions(c)
 	if err != nil {
 		httpx.ErrorFrom(c, err)

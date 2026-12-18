@@ -47,6 +47,23 @@ func TestMarketplaceBroadListingCache(t *testing.T) {
 	require.EqualValues(t, 2, groups.calls.Load())
 }
 
+// TestMarketplaceSharedAssemblyAcrossGrantSets verifies public and
+// authenticated broad listings with different exclusive grants reuse the one
+// warmed assembly instead of each grant set assembling cold.
+func TestMarketplaceSharedAssemblyAcrossGrantSets(t *testing.T) {
+	groups := &countingMarketplaceGroups{}
+	svc := routing.NewMarketplace(groups, nil, nil, routing.RequestableResolver{}, nil, nil, nil, routing.MarketplaceOptions{})
+	options := routing.MarketplaceListOptions{OmitProtocolAttributes: true}
+
+	_, err := svc.ListPublic(context.Background(), options)
+	require.NoError(t, err)
+	_, err = svc.ListVisible(context.Background(), []int64{1, 2}, options)
+	require.NoError(t, err)
+	_, err = svc.ListVisible(context.Background(), []int64{3}, options)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, groups.calls.Load())
+}
+
 // fakeMarketplaceClock is a manually advanced clock injected through
 // MarketplaceOptions.Now so cache aging is deterministic in tests.
 type fakeMarketplaceClock struct {

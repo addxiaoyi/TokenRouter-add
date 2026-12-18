@@ -252,7 +252,9 @@ export function useMarketplaceCatalog() {
   })
   onMounted(async () => {
     auth.checkAuth()
-    if (!app.publicSettingsLoaded) await app.fetchPublicSettings()
+    // Public settings only gate display extras; load them beside the catalog
+    // instead of serializing the first paint behind that request.
+    if (!app.publicSettingsLoaded) void app.fetchPublicSettings()
     ready = true
     await refresh()
   })

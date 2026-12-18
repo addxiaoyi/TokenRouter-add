@@ -300,7 +300,7 @@ type marketplaceCacheEntry struct {
 // served without a rebuild, how long it may be served stale while a background
 // refresh runs, and how long a failed background refresh suppresses the next
 // attempt. The stale bound is generous because assembly can take about a
-// minute on large catalogs and an idle authorized group set should not make
+// minute on large catalogs and an idle listing should not make
 // its next visitor pay that cost; it is still bounded so a refresh that keeps
 // failing eventually forces a synchronous rebuild instead of serving
 // indefinitely old prices and group visibility.
@@ -330,15 +330,17 @@ func (s *Marketplace) ListPublic(ctx context.Context, options MarketplaceListOpt
 // nil grants restrict the result to public groups. Active repository records
 // require active providers and requestable models before display enrichment.
 //
-// Authorization filtering precedes model resolution, attribute batching, and
-// optional observation reads. Exclusive groups precede public groups while
+// Broad listings assemble every eligible group once per language and option
+// set, then filter exclusive groups by the caller's grants on each return, so
+// startup warmup covers authenticated visitors and no authorized group set
+// pays its own cold assembly. Exclusive groups precede public groups while
 // preserving repository order within each category. Provider prefetch failures
 // fall back to individual reads; model-resolution failures abort the query.
 // Optional attributes, observations, and currency metadata may remain absent
 // without hiding otherwise eligible groups. Targeted GroupID and ModelID filters
 // resolve one authorized offer for its deferred protocol details; broad listings
 // can omit protocol unions and capacity work independently. Broad listings are
-// cached per language, option set, and authorized group set: an existing entry
+// cached per language and option set: an existing entry
 // inside the stale bound is returned immediately, triggering at most one
 // background refresh once it is no longer fresh and any failure backoff has
 // elapsed, while cold misses and entries past the stale bound assemble
@@ -346,9 +348,9 @@ func (s *Marketplace) ListPublic(ctx context.Context, options MarketplaceListOpt
 // @project-doc docs/interfaces/model_catalog_and_marketplace.md#marketplace_visibility
 func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
 	if options.GroupID > 0 || options.ModelID != "" {
-		return s.listVisibleUncached(ctx, exclusiveGroupIDs, options)
+		return s.listVisibleUncached(ctx, exclusiveGroupIDs, options, false)
 	}
-	key := marketplaceCacheKey(ctx, exclusiveGroupIDs, options)
+	key := marketplaceCacheKey(ctx, options)
 	for {
 		s.cacheMu.Lock()
 		if s.cache == nil {
@@ -361,22 +363,22 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 			if age < marketplaceCacheFreshTTL {
 				groups := entry.groups
 				s.cacheMu.Unlock()
-				return groups, nil
+				return filterMarketplaceGroups(groups, exclusiveGroupIDs), nil
 			}
 			if age < marketplaceCacheStaleTTL {
 				// Serve the stale listing immediately and let one background
-				// refresh rebuild it, so an idle group set never makes its next
+				// refresh rebuild it, so an idle listing never makes its next
 				// visitor wait for a full assembly. After a failed refresh the
 				// backoff window suppresses new attempts, keeping a broken
 				// assembly from being retriggered by every request.
 				if !entry.refreshing && now.Sub(entry.lastRefreshFailure) >= marketplaceCacheRefreshBackoff {
 					entry.refreshing = true
 					entry.done = make(chan struct{})
-					go s.refreshMarketplaceCache(key, entry, locale.FromContext(ctx), exclusiveGroupIDs, options)
+					go s.refreshMarketplaceCache(key, entry, locale.FromContext(ctx), options)
 				}
 				groups := entry.groups
 				s.cacheMu.Unlock()
-				return groups, nil
+				return filterMarketplaceGroups(groups, exclusiveGroupIDs), nil
 			}
 		}
 		if entry != nil && entry.refreshing {
@@ -388,7 +390,7 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 				groups, err := entry.groups, entry.err
 				s.cacheMu.Unlock()
 				if err == nil && groups != nil {
-					return groups, nil
+					return filterMarketplaceGroups(groups, exclusiveGroupIDs), nil
 				}
 				continue
 			case <-ctx.Done():
@@ -404,7 +406,7 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		done := entry.done
 		s.cacheMu.Unlock()
 
-		groups, err := s.listVisibleUncached(ctx, exclusiveGroupIDs, options)
+		groups, err := s.listVisibleUncached(ctx, nil, options, true)
 		s.cacheMu.Lock()
 		if err == nil {
 			entry.groups = groups
@@ -415,7 +417,10 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 		entry.refreshing = false
 		close(done)
 		s.cacheMu.Unlock()
-		return groups, err
+		if err != nil {
+			return nil, err
+		}
+		return filterMarketplaceGroups(groups, exclusiveGroupIDs), nil
 	}
 }
 
@@ -425,10 +430,10 @@ func (s *Marketplace) ListVisible(ctx context.Context, exclusiveGroupIDs []int64
 // records when it finished, starting the backoff window during which requests
 // keep serving the stale listing without launching another rebuild; a success
 // clears that record together with the entry age.
-func (s *Marketplace) refreshMarketplaceCache(key string, entry *marketplaceCacheEntry, language string, exclusiveGroupIDs []int64, options MarketplaceListOptions) {
+func (s *Marketplace) refreshMarketplaceCache(key string, entry *marketplaceCacheEntry, language string, options MarketplaceListOptions) {
 	ctx, cancel := context.WithTimeout(locale.WithLanguage(context.Background(), language), 2*time.Minute)
 	defer cancel()
-	groups, err := s.listVisibleUncached(ctx, exclusiveGroupIDs, options)
+	groups, err := s.listVisibleUncached(ctx, nil, options, true)
 	s.cacheMu.Lock()
 	if err == nil {
 		entry.groups = groups
@@ -471,20 +476,39 @@ func (s *Marketplace) WarmCache() {
 	}()
 }
 
-// marketplaceCacheKey identifies one broad listing by display language,
-// listing options, and the authorized exclusive group set.
-func marketplaceCacheKey(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) string {
-	ids := slices.Clone(exclusiveGroupIDs)
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	parts := make([]string, len(ids))
-	for i, id := range ids {
-		parts[i] = strconv.FormatInt(id, 10)
-	}
-	return fmt.Sprintf("%s|%t|%t|%t|%s", locale.FromContext(ctx), options.IncludeCapacity, options.OmitProtocolAttributes, options.SummaryOnly, strings.Join(parts, ","))
+// marketplaceCacheKey identifies one broad listing by display language and
+// listing options. Authorization is applied after cache lookup, so the key
+// deliberately excludes the caller's exclusive group set.
+func marketplaceCacheKey(ctx context.Context, options MarketplaceListOptions) string {
+	return fmt.Sprintf("%s|%t|%t|%t", locale.FromContext(ctx), options.IncludeCapacity, options.OmitProtocolAttributes, options.SummaryOnly)
 }
 
-func (s *Marketplace) listVisibleUncached(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions) ([]ModelMarketplaceGroup, error) {
+// filterMarketplaceGroups returns the public groups plus the exclusive groups
+// named by exclusiveGroupIDs from one shared broad assembly. The cached slice
+// and its group records stay unmodified; the result is a fresh slice in the
+// assembly's exclusive-first order.
+func filterMarketplaceGroups(groups []ModelMarketplaceGroup, exclusiveGroupIDs []int64) []ModelMarketplaceGroup {
+	allowed := make(map[int64]struct{}, len(exclusiveGroupIDs))
+	for _, id := range exclusiveGroupIDs {
+		allowed[id] = struct{}{}
+	}
+	out := make([]ModelMarketplaceGroup, 0, len(groups))
+	for _, group := range groups {
+		if group.IsExclusive {
+			if _, ok := allowed[group.ID]; !ok {
+				continue
+			}
+		}
+		out = append(out, group)
+	}
+	return out
+}
+
+// listVisibleUncached assembles one listing directly. With allExclusive set
+// (broad shared assembly) every eligible exclusive group is included and the
+// caller filters by grants afterwards; otherwise exclusiveGroupIDs restricts
+// exclusive groups during assembly, as targeted offer reads require.
+func (s *Marketplace) listVisibleUncached(ctx context.Context, exclusiveGroupIDs []int64, options MarketplaceListOptions, allExclusive bool) ([]ModelMarketplaceGroup, error) {
 	if s.requestable.Attributes != nil && ModelAttributesFromContext(ctx) == nil {
 		ctx = WithModelAttributes(ctx, s.requestable.Attributes)
 	}
@@ -511,7 +535,7 @@ func (s *Marketplace) listVisibleUncached(ctx context.Context, exclusiveGroupIDs
 			continue
 		}
 		_, authorized := allowed[group.ID]
-		if (group.IsExclusive && !authorized) || group.ActiveProviderCount <= 0 {
+		if (group.IsExclusive && !authorized && !allExclusive) || group.ActiveProviderCount <= 0 {
 			continue
 		}
 
