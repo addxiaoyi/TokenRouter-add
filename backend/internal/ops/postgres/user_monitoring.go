@@ -87,30 +87,30 @@ func (s *UserMonitoringStore) ReadUserMonitoring(ctx context.Context, groups []o
             COALESCE(sum(input_tokens),0) AS input_tokens,
             COALESCE(sum(cache_creation_tokens),0) AS cache_creation_tokens,
             COALESCE(sum(cache_read_tokens),0) AS cache_read_tokens,
-            avg(`+usageTPSSQL("")+`) AS tps,count(DISTINCT model) AS active_models
+            avg(`+usageCacheRateSQL("")+`) AS cache_rate,`+usageWeightedTPSSQL("")+` AS tps,count(DISTINCT model) AS active_models
         FROM usage_logs u WHERE `+userMonitoringSuccessSQL("u")+` AND group_id=ANY($1)
             AND created_at>=$2 AND created_at<$3 GROUP BY group_id
         UNION ALL
-        SELECT group_id,0,count(*),NULL,NULL,0,0,0,NULL,0 FROM ops_error_logs e
+        SELECT group_id,0,count(*),NULL,NULL,0,0,0,NULL,NULL,0 FROM ops_error_logs e
         WHERE group_id=ANY($1) AND created_at>=$2 AND created_at<$3
             AND `+userMonitoringFailureSQL("e")+` GROUP BY group_id
     ) SELECT group_id,sum(success),sum(errors),max(duration),max(ttft),sum(input_tokens),
-        sum(cache_creation_tokens),sum(cache_read_tokens),max(tps),max(active_models)
+        sum(cache_creation_tokens),sum(cache_read_tokens),max(cache_rate),max(tps),max(active_models)
     FROM observations GROUP BY group_id`, pq.Array(ids), start, end)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var id, success, failures, input, creation, read, models int64
-		var duration, ttft, tps *float64
-		if err = rows.Scan(&id, &success, &failures, &duration, &ttft, &input, &creation, &read, &tps, &models); err != nil {
+		var duration, ttft, cacheRate, tps *float64
+		if err = rows.Scan(&id, &success, &failures, &duration, &ttft, &input, &creation, &read, &cacheRate, &tps, &models); err != nil {
 			return nil, errors.Join(err, rows.Close())
 		}
 		g := &groups[byID[id]]
 		g.InputTokens = input
 		g.CacheCreationTokens = creation
 		g.CacheReadTokens = read
-		g.CacheHitRate = ops.CacheHitRate(read, input, creation)
+		g.CacheHitRate = cacheRate
 		g.Success = success
 		g.Errors = failures
 		g.AvgDurationMS = duration
@@ -152,7 +152,7 @@ func (s *UserMonitoringStore) ReadUserMonitoring(ctx context.Context, groups []o
 	if err != nil {
 		return nil, err
 	}
-	rows, err = tx.QueryContext(ctx, `WITH models AS (SELECT group_id,model,count(*) AS requests,avg(duration_ms) AS duration,avg(`+usageTTFTSQL("")+`) AS ttft,avg(`+usageTPSSQL("")+`) AS tps FROM usage_logs u WHERE `+userMonitoringSuccessSQL("u")+` AND group_id=ANY($1) AND created_at>=$2 AND created_at<$3 GROUP BY group_id,model), ranked AS (SELECT *,row_number() OVER(PARTITION BY group_id ORDER BY requests DESC,model) AS rank FROM models) SELECT group_id,model,requests,duration,ttft,tps FROM ranked WHERE rank<=10 ORDER BY group_id,rank`, pq.Array(ids), start, end)
+	rows, err = tx.QueryContext(ctx, `WITH models AS (SELECT group_id,model,count(*) AS requests,avg(duration_ms) AS duration,avg(`+usageTTFTSQL("")+`) AS ttft,`+usageWeightedTPSSQL("")+` AS tps FROM usage_logs u WHERE `+userMonitoringSuccessSQL("u")+` AND group_id=ANY($1) AND created_at>=$2 AND created_at<$3 GROUP BY group_id,model), ranked AS (SELECT *,row_number() OVER(PARTITION BY group_id ORDER BY requests DESC,model) AS rank FROM models) SELECT group_id,model,requests,duration,ttft,tps FROM ranked WHERE rank<=10 ORDER BY group_id,rank`, pq.Array(ids), start, end)
 	if err != nil {
 		return nil, err
 	}

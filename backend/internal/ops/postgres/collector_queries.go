@@ -307,12 +307,36 @@ func usageTPSExprSQL(alias string) string {
 	}
 	column := prefix + "timings"
 	elapsed := "((" + column + "->'values'->>'upstream_last_output_ms')::bigint-" +
-		"(" + column + "->'values'->>'upstream_started_ms')::bigint)"
+		"(" + column + "->'values'->>'upstream_first_output_ms')::bigint)"
 	// SQL preserves absent estimates while converting milliseconds and matching
 	// the API's one-decimal rounding for eligible streams.
 	return "(CASE WHEN " + column + "->>'upstream_stream'='true'" +
 		" AND " + column + "->>'upstream_complete'='true'" +
 		" AND " + column + "->>'usage_complete'='true'" +
-		" AND " + prefix + "output_tokens>0 AND " + elapsed + ">0" +
+		" AND " + prefix + "output_tokens>0 AND " + elapsed + ">=100" +
 		" THEN ROUND(" + prefix + "output_tokens*1000.0/" + elapsed + ",1) END)"
+}
+
+// usageWeightedTPSSQL aggregates decode speed token-weighted: total output
+// tokens over total decode milliseconds. Averaging per-request TPS lets many
+// tiny replies dominate and understates the speed users actually observe.
+func usageWeightedTPSSQL(alias string) string {
+	prefix := ""
+	if alias != "" {
+		prefix = alias + "."
+	}
+	return "(sum(" + prefix + "output_tokens) FILTER (WHERE " + prefix + "decode_ms>=100)*1000.0" +
+		"/nullif(sum(" + prefix + "decode_ms) FILTER (WHERE " + prefix + "decode_ms>=100),0))"
+}
+
+// usageCacheRateSQL is one request's cache-read share of its input side.
+// Monitoring averages this per request so a few mega-context conversations
+// (or cached injected prompts) cannot push a whole group to ~99%.
+func usageCacheRateSQL(alias string) string {
+	prefix := ""
+	if alias != "" {
+		prefix = alias + "."
+	}
+	return "(" + prefix + "cache_read_tokens::double precision/nullif(" + prefix +
+		"input_tokens+" + prefix + "cache_creation_tokens+" + prefix + "cache_read_tokens,0))"
 }

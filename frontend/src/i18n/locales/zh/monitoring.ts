@@ -18,7 +18,7 @@ export default {
   viewModels: '查看模型',
   cacheExplanation: '缓存统计说明',
   tpsHint:
-    'TPS 为具有完整输出计时的流式请求的平均输出速度，单位为 tokens/秒。没有有效计时的请求不参与平均。',
+    'TPS 为流式请求首字到末字之间的解码速度（总输出 tokens ÷ 总解码时间），不含首字等待。单块或缓冲返回不参与。',
   groupCount: '{count} 个分组',
   windowHours: '{count} 小时观测窗口',
   hours1: '1h',
@@ -37,7 +37,7 @@ export default {
   cacheHitRate: '缓存命中率',
   noCacheSamples: '暂无输入 token 数据',
   cacheHitRateHint:
-    '缓存读取 tokens ÷（普通输入 + 缓存写入 + 缓存读取 tokens），按所选时间段汇总。',
+    '每请求缓存读取 ÷（普通输入 + 缓存写入 + 缓存读取）的平均值，避免少数大上下文请求把整组拉到接近 100%。',
   title: '服务监控',
   description: '查看可用分组的请求表现、延迟和模型使用情况。',
   window: '观测时间',

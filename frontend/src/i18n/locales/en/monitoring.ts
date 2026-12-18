@@ -18,7 +18,7 @@ export default {
   viewModels: 'View models',
   cacheExplanation: 'Cache statistics',
   tpsHint:
-    'TPS averages output tokens per second across complete streams with valid output timing. Requests without valid timing are excluded.',
+    'TPS is decode speed from first to last output token (total output tokens / total decode time), excluding first-token wait. Single-chunk or buffered replies are excluded.',
   groupCount: '{count} groups',
   windowHours: '{count}-hour observation window',
   hours1: '1h',
@@ -37,7 +37,7 @@ export default {
   cacheHitRate: 'Cache hit rate',
   noCacheSamples: 'No input token samples',
   cacheHitRateHint:
-    'Cache read tokens / (input + cache creation + cache read tokens), summed over the selected window.',
+    'Mean per-request cache read / (input + cache creation + cache read), so a few mega-context requests cannot push a group near 100%.',
   title: 'Service monitoring',
   description: 'Review request performance, latency, and model activity across available groups.',
   window: 'Observation window',

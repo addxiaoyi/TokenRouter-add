@@ -25,7 +25,7 @@ func TestUserMonitoringProjection(t *testing.T) {
 	start := time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
 	end := start.Add(time.Hour)
 	mock.ExpectBegin()
-	mock.ExpectQuery("WITH observations AS").WithArgs("{4,5}", start, end).WillReturnRows(sqlmock.NewRows([]string{"group_id", "success", "errors", "duration", "ttft", "input_tokens", "cache_creation_tokens", "cache_read_tokens", "tps", "active_models"}).AddRow(4, 3, 1, 200, nil, 20, 20, 60, 25.5, 1))
+	mock.ExpectQuery("WITH observations AS").WithArgs("{4,5}", start, end).WillReturnRows(sqlmock.NewRows([]string{"group_id", "success", "errors", "duration", "ttft", "input_tokens", "cache_creation_tokens", "cache_read_tokens", "cache_rate", "tps", "active_models"}).AddRow(4, 3, 1, 200, nil, 20, 20, 60, 0.6, 25.5, 1))
 	mock.ExpectQuery("SELECT group_id,bucket").WithArgs("{4,5}", start, end, 5).WillReturnRows(sqlmock.NewRows([]string{"group_id", "bucket", "success", "errors"}).AddRow(4, start, 3, 1))
 	mock.ExpectQuery("WITH models AS").WithArgs("{4,5}", start, end).WillReturnRows(sqlmock.NewRows([]string{"group_id", "model", "requests", "duration", "ttft", "tps"}).AddRow(4, "visible-model", 3, 200, nil, 25.5))
 	mock.ExpectCommit()

@@ -78,7 +78,8 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
             AND probe_settings.collection='settings' AND probe_settings.key='settings'
     ), candidate_usage AS MATERIALIZED (
         SELECT u.group_id,u.api_key_id,u.request_id,u.created_at,u.model,u.duration_ms,
-            `+usageTTFTSQL("u")+` AS ttft,`+usageTPSSQL("u")+` AS tps,
+            `+usageTTFTSQL("u")+` AS ttft,u.output_tokens,u.decode_ms,
+            `+usageCacheRateSQL("u")+` AS cache_rate,
             u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
         FROM usage_logs u JOIN requested r
             ON r.group_id=u.group_id AND r.identity=lower(btrim(u.model))
@@ -168,18 +169,19 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
         WHERE NULLIF(e.request_id,'') IS NULL
     ), observations AS (
         SELECT u.group_id,r.model,u.created_at,1::bigint AS success,0::bigint AS errors,
-            u.duration_ms::double precision AS duration,u.ttft,u.tps,
+            u.duration_ms::double precision AS duration,u.ttft,u.output_tokens,u.decode_ms,u.cache_rate,
             u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
         FROM successful_usage u JOIN requested r
             ON r.group_id=u.group_id AND r.identity=lower(btrim(u.model))
         UNION ALL
-        SELECT e.group_id,e.model,e.created_at,0,1,NULL,NULL,NULL,0,0,0
+        SELECT e.group_id,e.model,e.created_at,0,1,NULL,NULL,0,NULL,NULL,0,0,0
         FROM resolved_error_models e
     ), bucketed AS (
         SELECT *,date_bin($5 * interval '1 minute',created_at,
             TIMESTAMPTZ '2000-01-01 00:00:00+00') AS bucket FROM observations
-    ) SELECT group_id,model,bucket,sum(success),sum(errors),avg(duration),avg(ttft),avg(tps),
-        COALESCE(sum(input_tokens),0),COALESCE(sum(cache_creation_tokens),0),COALESCE(sum(cache_read_tokens),0)
+    ) SELECT group_id,model,bucket,sum(success),sum(errors),avg(duration),avg(ttft),
+        (sum(output_tokens) FILTER (WHERE decode_ms>=100)*1000.0/nullif(sum(decode_ms) FILTER (WHERE decode_ms>=100),0)),
+        COALESCE(sum(input_tokens),0),COALESCE(sum(cache_creation_tokens),0),COALESCE(sum(cache_read_tokens),0),avg(cache_rate)
     FROM bucketed GROUP BY GROUPING SETS ((group_id,model),(group_id,model,bucket))
     ORDER BY group_id,model,bucket NULLS FIRST`, pq.Array(groupIDs), pq.Array(names), start, end, ops.UserMonitoringBucketMinutes(start, end))
 	if err != nil {
@@ -192,8 +194,8 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
 		var offer ops.MonitoringModelOffer
 		var bucket *time.Time
 		var success, failures, input, creation, read int64
-		var duration, ttft, tps *float64
-		if err = rows.Scan(&offer.GroupID, &offer.Model, &bucket, &success, &failures, &duration, &ttft, &tps, &input, &creation, &read); err != nil {
+		var duration, ttft, tps, cacheRate *float64
+		if err = rows.Scan(&offer.GroupID, &offer.Model, &bucket, &success, &failures, &duration, &ttft, &tps, &input, &creation, &read, &cacheRate); err != nil {
 			return nil, err
 		}
 		model := &models[positions[offer]]
@@ -206,7 +208,7 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
 		model.AvgDurationMS = duration
 		model.AvgTTFTMS = ttft
 		model.AvgTPS = tps
-		model.CacheHitRate = ops.CacheHitRate(read, input, creation)
+		model.CacheHitRate = cacheRate
 		if success+failures > 0 {
 			// Request counts weight busy and sparse periods equally per request.
 			rate := float64(success) * 100 / float64(success+failures)

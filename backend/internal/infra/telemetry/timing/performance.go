@@ -167,7 +167,10 @@ func (p *Performance) DurationMs() *int {
 	return p.elapsed("upstream_started_ms", "upstream_finished_ms")
 }
 
-// TPS estimates average output speed from exchange start to last useful content.
+// TPS estimates decode speed from first useful content to last useful content,
+// excluding connection setup, upstream waiting, prefill and reasoning (TTFT),
+// which otherwise dominate short replies and understate generation speed.
+// Intervals under 100ms (single or buffered chunks) carry no decode evidence.
 // Complete streaming usage, positive output tokens and a positive observed interval
 // are required; missing evidence leaves the estimate absent. Single-chunk output
 // qualifies because the interval includes waiting before content arrives.
@@ -181,8 +184,8 @@ func (p *Performance) TPS(tokens int) *float64 {
 	if p == nil || !p.Stream || !p.Complete || !p.UsageComplete || tokens <= 0 {
 		return nil
 	}
-	duration := p.elapsed("upstream_started_ms", "upstream_last_output_ms")
-	if duration == nil || *duration <= 0 {
+	duration := p.elapsed("upstream_first_output_ms", "upstream_last_output_ms")
+	if duration == nil || *duration < 100 {
 		return nil
 	}
 	// Convert milliseconds to seconds and round the shared API estimate to one decimal.
