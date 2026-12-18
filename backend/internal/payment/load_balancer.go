@@ -211,6 +211,16 @@ func (lb *DefaultLoadBalancer) SelectInstance(
 	// Every eligible instance exceeded observed channel limits. Reuse those
 	// candidates to permit distribution despite the advisory bounds, retaining
 	// the selected provider's later validation and persistence errors.
+	if len(available) == 0 && GetBasePaymentType(string(paymentType)) == TypeNOWPayments {
+		// The provider rejects payments below its asset minimum, so a
+		// below-minimum NOWPayments order must fail here instead of falling
+		// back to an instance that cannot create it.
+		for _, c := range candidates {
+			if cl := getInstanceChannelLimits(c.inst, paymentType); cl.SingleMin > 0 && orderAmount < cl.SingleMin {
+				return nil, fmt.Errorf("nowpayments amount is below the minimum of %v", cl.SingleMin)
+			}
+		}
+	}
 	if len(available) == 0 {
 		lb.observe("warn", "all instances exceeded limits, using full candidate list",
 			"provider", providerKey, "payment_type", paymentType,
