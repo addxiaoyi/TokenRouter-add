@@ -71,7 +71,7 @@ func TestNOWPaymentsCreatePayment(t *testing.T) {
 		require.Equal(t, "tr_fixture_order", body["order_id"])
 		require.Equal(t, "https://site.example/api/v1/payment/webhook/nowpayments", body["ipn_callback_url"])
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"payment_id":123456,"payment_status":"waiting","pay_address":"TXyzExampleAddress","price_amount":100,"price_currency":"usd","pay_amount":100.25,"pay_currency":"usdttrc20","order_id":"tr_fixture_order"}`))
+		_, _ = w.Write([]byte(`{"payment_id":"123456","payment_status":"waiting","pay_address":"TXyzExampleAddress","price_amount":100,"price_currency":"usd","pay_amount":100.25,"pay_currency":"usdttrc20","order_id":"tr_fixture_order"}`))
 	}))
 	defer server.Close()
 	adapter := newNOWPaymentsFixture(t, server)

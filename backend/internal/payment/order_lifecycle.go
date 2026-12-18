@@ -323,6 +323,14 @@ func (s *OrderLifecycle) QueryPaymentOrderWithProvider(ctx context.Context, prov
 	if GetBasePaymentType(prov.ProviderKey()) == TypeEasyPay && errors.Is(err, ErrProviderOrderNotFound) {
 		return &QueryOrderResponse{Status: ProviderStatusPending}, nil
 	}
+	// A NOWPayments order whose provider reference was never stored cannot be
+	// queried upstream; its local merchant number is not a payment identity.
+	// Report it unpaid so timeout expiry can close it instead of retrying a
+	// locally rejected reference forever. A late signed IPN can still recover
+	// an expired order through fulfillment.
+	if GetBasePaymentType(prov.ProviderKey()) == TypeNOWPayments && !nowPaymentsNumericReference(queryRef) {
+		return &QueryOrderResponse{Status: ProviderStatusPending}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("query upstream payment %s: %w", queryRef, err)
 	}
@@ -447,6 +455,21 @@ func (s *OrderLifecycle) RequeryPaidOrderOnce(ctx context.Context, prov Provider
 		return nil, false
 	}
 	return resp, true
+}
+
+// nowPaymentsNumericReference reports whether a query reference has the plain
+// decimal shape NOWPayments payment identifiers use.
+func nowPaymentsNumericReference(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > 20 {
+		return false
+	}
+	for _, ch := range value {
+		if ch < '0' || ch > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // PaymentOrderQueryReference selects the identifier the resolved adapter

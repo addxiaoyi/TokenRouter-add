@@ -91,7 +91,7 @@ func (s *Fulfillment) HandlePaymentNotification(ctx context.Context, n *PaymentN
 		return nil
 	}
 	switch n.Status {
-	case NotificationStatusSuccess, NotificationStatusPaid, ProviderStatusProcessing, ProviderStatusFailed:
+	case NotificationStatusSuccess, NotificationStatusPaid, ProviderStatusProcessing, ProviderStatusFailed, ProviderStatusPending:
 	default:
 		return nil
 	}
@@ -111,6 +111,21 @@ func (s *Fulfillment) HandlePaymentNotification(ctx context.Context, n *PaymentN
 		return s.MarkPaymentProcessing(ctx, order, n.TradeNo, pk, n.Metadata)
 	case ProviderStatusFailed:
 		return s.MarkPaymentFailed(ctx, order, n.TradeNo, pk)
+	case ProviderStatusPending:
+		// A waiting NOWPayments IPN carries the provider payment identity even
+		// when the creation response was lost before it could be stored.
+		// Backfill that reference on the still-pending order so later queries
+		// and expiry can address the upstream payment; no state change or
+		// fulfillment happens for an unpaid observation.
+		if GetBasePaymentType(pk) != TypeNOWPayments || strings.TrimSpace(n.TradeNo) == "" ||
+			order.Status != OrderStatusPending || order.PaymentTradeNo == strings.TrimSpace(n.TradeNo) {
+			return nil
+		}
+		_, err := s.store.TransitionOrder(ctx, OrderTransition{
+			ID: order.ID, From: []string{OrderStatusPending},
+			Status: OrderStatusPending, TradeNo: strings.TrimSpace(n.TradeNo),
+		})
+		return err
 	default:
 		return nil
 	}

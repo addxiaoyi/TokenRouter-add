@@ -88,14 +88,38 @@ type NOWPayments struct {
 // queries, and IPN callbacks. Amounts keep their received number literals so
 // later decimal comparisons do not inherit binary rounding.
 type nowPaymentsPayment struct {
-	PaymentID     int64       `json:"payment_id"`     // provider payment identity
-	PaymentStatus string      `json:"payment_status"` // provider lifecycle label
-	PayAddress    string      `json:"pay_address"`    // deposit address for the buyer transfer
-	PriceAmount   json.Number `json:"price_amount"`   // fiat amount quoted at creation
-	PriceCurrency string      `json:"price_currency"` // fiat currency of the quote
-	PayAmount     json.Number `json:"pay_amount"`     // asset amount the buyer must transfer
-	PayCurrency   string      `json:"pay_currency"`   // settlement asset code
-	OrderID       string      `json:"order_id"`       // merchant order number echoed by the provider
+	PaymentID     nowPaymentsID `json:"payment_id"`     // provider payment identity
+	PaymentStatus string        `json:"payment_status"` // provider lifecycle label
+	PayAddress    string        `json:"pay_address"`    // deposit address for the buyer transfer
+	PriceAmount   json.Number   `json:"price_amount"`   // fiat amount quoted at creation
+	PriceCurrency string        `json:"price_currency"` // fiat currency of the quote
+	PayAmount     json.Number   `json:"pay_amount"`     // asset amount the buyer must transfer
+	PayCurrency   string        `json:"pay_currency"`   // settlement asset code
+	OrderID       string        `json:"order_id"`       // merchant order number echoed by the provider
+}
+
+// nowPaymentsID decodes a provider payment identifier that arrives as a JSON
+// string from payment creation and as a JSON number from queries and IPN
+// callbacks. Both spellings carry the same decimal identity.
+type nowPaymentsID int64
+
+// UnmarshalJSON accepts either the quoted or numeric spelling and rejects
+// anything that is not a plain decimal integer.
+func (id *nowPaymentsID) UnmarshalJSON(data []byte) error {
+	text := strings.TrimSpace(string(data))
+	if len(text) >= 2 && text[0] == '"' {
+		unquoted, err := strconv.Unquote(text)
+		if err != nil {
+			return err
+		}
+		text = strings.TrimSpace(unquoted)
+	}
+	parsed, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		return err
+	}
+	*id = nowPaymentsID(parsed)
+	return nil
 }
 
 // NewNOWPayments constructs an account adapter with a bounded HTTPS client.
@@ -225,7 +249,7 @@ func (n *NOWPayments) CreatePayment(ctx context.Context, req payment.CreatePayme
 		return nil, apperror.ServiceUnavailable(payment.CodePaymentCreateUnconfirmed, "NOWPayments payment creation could not be confirmed")
 	}
 	return &payment.CreatePaymentResponse{
-		TradeNo:  strconv.FormatInt(created.PaymentID, 10),
+		TradeNo:  strconv.FormatInt(int64(created.PaymentID), 10),
 		QRCode:   created.PayAddress,
 		Currency: n.currency,
 	}, nil
@@ -250,7 +274,7 @@ func (n *NOWPayments) QueryOrder(ctx context.Context, tradeNo string) (*payment.
 		return nil, fmt.Errorf("nowpayments payment query was rejected (HTTP %d)", status)
 	}
 	observed, err := nowPaymentsDecodePayment(data)
-	if err != nil || strconv.FormatInt(observed.PaymentID, 10) != tradeNo {
+	if err != nil || strconv.FormatInt(int64(observed.PaymentID), 10) != tradeNo {
 		return nil, fmt.Errorf("nowpayments payment query response could not be confirmed")
 	}
 	normalized, err := nowPaymentsNormalizeStatus(observed.PaymentStatus)
@@ -303,7 +327,7 @@ func (n *NOWPayments) VerifyNotification(ctx context.Context, rawBody string, he
 	if err != nil {
 		return nil, err
 	}
-	tradeNo := strconv.FormatInt(payload.PaymentID, 10)
+	tradeNo := strconv.FormatInt(int64(payload.PaymentID), 10)
 	if normalized == payment.ProviderStatusSuccess {
 		queried, queryErr := n.QueryOrder(ctx, tradeNo)
 		if queryErr != nil || queried.Status != payment.ProviderStatusSuccess ||
