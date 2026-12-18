@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -33,11 +34,16 @@ import (
 
 const (
 	// Table dimensions reserve separate horizontal regions for labels, percentages, and the bounded observation strip.
-	imageWidth = 1200
-	rowHeight  = 112
-	tableTop   = 218
-	chartLeft  = 648
-	chartWidth = 504
+	// Rows stay compact: bucket/window annotations that are identical for
+	// every group print once in the header/footer instead of per row, so
+	// 60+ groups fit in roughly half the previous image height and group
+	// names get a wider column before ellipsising.
+	imageWidth = 1240
+	rowHeight  = 76
+	tableTop   = 232
+	rateLeft   = 540
+	chartLeft  = 716
+	chartWidth = 476
 )
 
 var (
@@ -46,10 +52,13 @@ var (
 	reportFont []byte
 
 	// The static picture uses the host's light surfaces and brand foreground, with semantic historical observation colors.
-	ink     = color.RGBA{20, 20, 19, 255}
-	muted   = color.RGBA{104, 104, 98, 255}
-	paper   = color.RGBA{250, 249, 245, 255}
-	stripe  = color.RGBA{243, 242, 237, 255}
+	ink     = color.RGBA{34, 35, 32, 255}
+	muted   = color.RGBA{104, 106, 98, 255}
+	paper   = color.RGBA{247, 246, 241, 255}
+	stripe  = color.RGBA{239, 237, 228, 255}
+	accent  = color.RGBA{0, 121, 107, 255}
+	accentD = color.RGBA{0, 88, 79, 255}
+	white   = color.RGBA{255, 255, 255, 255}
 	unknown = color.RGBA{220, 221, 216, 255}
 	green   = color.RGBA{30, 137, 106, 255}
 	lime    = color.RGBA{110, 143, 46, 255}
@@ -79,9 +88,9 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 	if err != nil {
 		return nil, fmt.Errorf("parse report font: %w", err)
 	}
-	height := tableTop + max(1, len(value.Groups))*rowHeight + 134
+	height := tableTop + max(1, len(value.Groups))*rowHeight + 118
 	page := canvas{image: image.NewRGBA(image.Rect(0, 0, imageWidth, height)), faces: make(map[int]font.Face)}
-	for _, size := range []int{14, 16, 18, 22, 28, 34} {
+	for _, size := range []int{14, 16, 18, 22, 23, 28, 42} {
 		face, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: float64(size), DPI: 72, Hinting: font.HintingFull})
 		if err != nil {
 			return nil, fmt.Errorf("size report font: %w", err)
@@ -90,19 +99,43 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 		defer face.Close()
 	}
 	page.fill(0, 0, imageWidth, height, paper)
-	page.fill(0, 0, imageWidth, 7, ink)
-	page.text(48, 64, 34, ink, boundedText(title, 40), 1080)
-	page.text(48, 100, 18, muted, fmt.Sprintf("公开渠道状态 · 展示 %d / %d 个公开分组", len(value.Groups), value.TotalGroups), 1080)
-	page.text(48, 133, 16, muted, "目录采集 "+value.CollectedAt.In(location).Format("2006-01-02 15:04:05 MST"), 1080)
-	if stale {
-		page.text(48, 167, 18, red, "历史数据 · 保留上次成功采集时间，请以最新实测为准", 1080)
-	} else {
-		page.text(48, 167, 16, muted, "历史观测仅供参考，实际可用性以请求结果为准。", 1080)
+	page.fill(0, 0, imageWidth, 12, accent)
+	page.text(48, 58, 18, accentD, "HELSTARE / 渠道状态", 600)
+	page.text(48, 108, 42, ink, boundedText(title, 40), 700)
+	page.text(48, 142, 18, muted, fmt.Sprintf("公开渠道状态 · 展示 %d / %d 个公开分组 · 目录采集 %s", len(value.Groups), value.TotalGroups, value.CollectedAt.In(location).Format("2006-01-02 15:04 MST")), 1140)
+	// Summary pills: healthy share and mean rate readable at a glance.
+	rated, healthy, rateSum := 0, 0, 0.0
+	for _, row := range value.Groups {
+		if row.Rate != nil {
+			rated++
+			rateSum += *row.Rate
+			if *row.Rate >= 0.9 {
+				healthy++
+			}
+		}
 	}
-	page.fill(32, 183, imageWidth-32, tableTop, ink)
-	page.text(48, 207, 16, paper, "公开分组 / 最近实测", 330)
-	page.text(406, 207, 16, paper, "窗口成功率", 220)
-	page.text(chartLeft, 207, 16, paper, "近期历史 · 由旧到新", chartWidth)
+	pills := []string{fmt.Sprintf("共 %d 个分组", len(value.Groups))}
+	if rated > 0 {
+		pills = append(pills,
+			fmt.Sprintf("成功率 ≥90%%：%d 个", healthy),
+			fmt.Sprintf("平均 %.1f%%", rateSum/float64(rated)*100))
+	}
+	pillRight := imageWidth - 48
+	for i := len(pills) - 1; i >= 0; i-- {
+		pillW := page.measure(pills[i], 18) + 40
+		page.pill(pillRight-pillW, 62, pillRight, 106, accent)
+		page.text(pillRight-pillW+20, 91, 18, white, pills[i], pillW-40)
+		pillRight -= pillW + 14
+	}
+	if stale {
+		page.text(48, 176, 18, red, "历史数据 · 保留上次成功采集时间，请以最新实测为准", 1140)
+	} else {
+		page.text(48, 176, 16, muted, "历史观测仅供参考，实际可用性以请求结果为准。色块为最近 48 个时间桶，由旧到新。", 1140)
+	}
+	page.fill(32, 196, imageWidth-32, tableTop, accentD)
+	page.text(48, 221, 16, white, "公开分组 / 最近实测", 470)
+	page.text(rateLeft, 221, 16, white, "窗口成功率", 160)
+	page.text(chartLeft, 221, 16, white, "近期历史 · 由旧到新", chartWidth)
 	if len(value.Groups) == 0 {
 		page.text(48, tableTop+65, 22, muted, "暂无公开分组", 1050)
 	}
@@ -111,8 +144,8 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 		if index%2 == 0 {
 			page.fill(32, top, imageWidth-32, top+rowHeight, stripe)
 		}
-		page.text(48, top+38, 22, ink, row.Name, 330)
-		page.text(48, top+69, 14, muted, "最近实测 "+observationTime(row.CheckedAt, location), 335)
+		page.text(48, top+34, 22, ink, row.Name, 472)
+		page.text(48, top+60, 14, muted, "最近实测 "+observationTime(row.CheckedAt, location), 472)
 		rateLabel := "暂无数据"
 		if row.Rate != nil {
 			rateLabel = fmt.Sprintf("%.1f%%", *row.Rate*100)
@@ -121,12 +154,10 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 		if row.Rate == nil {
 			labelColor = muted
 		}
-		page.text(406, top+40, 28, labelColor, rateLabel, 220)
-		windowLabel := "观测窗口未提供"
+		page.text(rateLeft, top+36, 28, labelColor, rateLabel, 160)
 		if row.WindowDays > 0 {
-			windowLabel = fmt.Sprintf("窗口 %g 天", row.WindowDays)
+			page.text(rateLeft, top+60, 14, muted, fmt.Sprintf("窗口 %g 天", row.WindowDays), 160)
 		}
-		page.text(406, top+70, 14, muted, windowLabel, 220)
 		page.history(top, row)
 	}
 	footer := tableTop + max(1, len(value.Groups))*rowHeight
@@ -145,8 +176,16 @@ func renderPNG(value report, title string, location *time.Location, stale bool) 
 		page.fill(left, footer+28, left+15, footer+43, item.shade)
 		page.text(left+24, footer+42, 16, muted, item.label, 190)
 	}
-	page.text(48, footer+78, 14, muted, "百分比采用宿主公开观测值；色块最多展示最近 48 个时间桶，灰色表示缺少有效观测。", 1100)
-	page.text(48, footer+105, 14, muted, "来源：本站公开模型目录 · 图片中的时间保留各自的数据含义", 1100)
+	bucketNote := "百分比采用宿主公开观测值；色块最多展示最近 48 个时间桶，灰色表示缺少有效观测。"
+	for _, row := range value.Groups {
+		if len(row.History) > 0 && row.BucketMinutes > 0 {
+			bucketNote = fmt.Sprintf("百分比采用宿主公开观测值；色块为最近 %d 个时间桶（%d 分钟/桶，%s 至 %s），灰色表示缺少有效观测。",
+				len(row.History), row.BucketMinutes, row.FirstBucket, row.LastBucket)
+			break
+		}
+	}
+	page.text(48, footer+74, 14, muted, bucketNote, 1140)
+	page.text(48, footer+100, 14, muted, "来源：本站公开模型目录 · api.star-mc.top", 1140)
 	var encoded bytes.Buffer
 	if err := png.Encode(&encoded, page.image); err != nil {
 		return nil, fmt.Errorf("encode report PNG: %w", err)
@@ -166,18 +205,10 @@ func (page *canvas) history(top int, row groupRow) {
 		}
 		left := chartLeft + index*chartWidth/maxBuckets
 		right := chartLeft + (index+1)*chartWidth/maxBuckets - 3
-		page.fill(left, top+23, right, top+48, ratioColor(rate))
+		page.fill(left, top+18, right, top+44, ratioColor(rate))
 	}
-	label := "暂无有效时间桶"
-	if len(row.History) > 0 {
-		label = fmt.Sprintf("%d 桶", len(row.History))
-		if row.BucketMinutes > 0 {
-			label += fmt.Sprintf(" · %d 分钟/桶", row.BucketMinutes)
-		}
-	}
-	page.text(chartLeft, top+73, 14, muted, label, chartWidth)
-	if row.FirstBucket != "" {
-		page.text(chartLeft, top+96, 14, muted, row.FirstBucket+" 至 "+row.LastBucket, chartWidth)
+	if len(row.History) == 0 {
+		page.text(chartLeft, top+60, 14, muted, "暂无有效时间桶", chartWidth)
 	}
 }
 
@@ -209,6 +240,26 @@ func observationTime(value string, location *time.Location) string {
 		return "未提供"
 	}
 	return parsed.In(location).Format("01-02 15:04")
+}
+
+// measure returns the pixel width of a label at one font size.
+func (page *canvas) measure(label string, size int) int {
+	drawer := font.Drawer{Face: page.faces[size]}
+	return drawer.MeasureString(label).Ceil()
+}
+
+// pill paints a rounded summary badge behind header counts.
+func (page *canvas) pill(left, top, right, bottom int, shade color.RGBA) {
+	radius := (bottom - top) / 2
+	page.fill(left+radius, top, right-radius, bottom, shade)
+	page.fill(left, top+radius, right, bottom-radius, shade)
+	for _, cx := range []int{left + radius, right - radius} {
+		cy := (top + bottom) / 2
+		for dy := -radius; dy <= radius; dy++ {
+			dx := int(math.Sqrt(float64(radius*radius - dy*dy)))
+			page.fill(cx-dx, cy+dy, cx+dx, cy+dy+1, shade)
+		}
+	}
 }
 
 // fill paints one rectangular region with the requested opaque semantic color.
