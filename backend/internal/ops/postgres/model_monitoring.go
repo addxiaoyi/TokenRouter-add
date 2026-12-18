@@ -78,7 +78,7 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
             AND probe_settings.collection='settings' AND probe_settings.key='settings'
     ), candidate_usage AS MATERIALIZED (
         SELECT u.group_id,u.api_key_id,u.request_id,u.created_at,u.model,u.duration_ms,
-            `+usageTTFTSQL("u")+` AS ttft,u.output_tokens,u.decode_ms,
+            `+usageTTFTSQL("u")+` AS ttft,u.output_tokens,(CASE WHEN u.timings->>'upstream_stream'='true' AND u.timings->>'upstream_complete'='true' AND u.timings->>'usage_complete'='true' AND u.output_tokens>0 THEN (u.timings->'values'->>'upstream_last_output_ms')::bigint-(u.timings->'values'->>'upstream_first_output_ms')::bigint END) AS decode_ms,
             `+usageCacheRateSQL("u")+` AS cache_rate,
             u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
         FROM usage_logs u JOIN requested r

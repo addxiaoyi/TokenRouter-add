@@ -318,15 +318,22 @@ func usageTPSExprSQL(alias string) string {
 }
 
 // usageWeightedTPSSQL aggregates decode speed token-weighted: total output
-// tokens over total decode milliseconds. Averaging per-request TPS lets many
-// tiny replies dominate and understates the speed users actually observe.
+// tokens over total decode milliseconds, deriving the interval from stored
+// timings so historical rows need no backfill. Averaging per-request TPS
+// lets many tiny replies dominate and understates observed speed.
 func usageWeightedTPSSQL(alias string) string {
 	prefix := ""
 	if alias != "" {
 		prefix = alias + "."
 	}
-	return "(sum(" + prefix + "output_tokens) FILTER (WHERE " + prefix + "decode_ms>=100)*1000.0" +
-		"/nullif(sum(" + prefix + "decode_ms) FILTER (WHERE " + prefix + "decode_ms>=100),0))"
+	column := prefix + "timings"
+	elapsed := "((" + column + "->'values'->>'upstream_last_output_ms')::bigint-" +
+		"(" + column + "->'values'->>'upstream_first_output_ms')::bigint)"
+	eligible := column + "->>'upstream_stream'='true' AND " + column +
+		"->>'upstream_complete'='true' AND " + column + "->>'usage_complete'='true' AND " +
+		prefix + "output_tokens>0 AND " + elapsed + ">=100"
+	return "(sum(" + prefix + "output_tokens) FILTER (WHERE " + eligible + ")*1000.0" +
+		"/nullif(sum(" + elapsed + ") FILTER (WHERE " + eligible + "),0))"
 }
 
 // usageCacheRateSQL is one request's cache-read share of its input side.

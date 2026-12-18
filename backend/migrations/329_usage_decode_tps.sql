@@ -3,9 +3,6 @@
 -- monitoring TPS far below observed generation speed, especially for
 -- reasoning models and short replies. Intervals under 100ms (single or
 -- buffered chunks) carry no decode evidence and stay NULL.
--- decode_ms stores the eligible interval so monitoring can aggregate
--- token-weighted (sum output / sum decode) instead of averaging ratios.
-ALTER TABLE usage_logs ADD COLUMN IF NOT EXISTS decode_ms BIGINT;
 
 CREATE OR REPLACE FUNCTION public.usage_logs_timing_metrics() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -25,16 +22,15 @@ BEGIN
         AND NEW.timings->>'upstream_complete'='true'
         AND NEW.timings->>'usage_complete'='true'
         AND NEW.output_tokens>0 AND decode_interval>=100 THEN
-        NEW.decode_ms := decode_interval;
         NEW.tps_value := ROUND(NEW.output_tokens*1000.0/decode_interval,1);
     ELSE
-        NEW.decode_ms := NULL;
         NEW.tps_value := NULL;
     END IF;
     RETURN NEW;
 END
 $$;
-
--- Backfill the monitoring window (max 7 days) from stored timings.
-UPDATE usage_logs SET timings=timings
-WHERE created_at >= now() - interval '8 days' AND timings IS NOT NULL;
+-- No backfill: a mass UPDATE over the monitoring window outlasts the deploy
+-- health check and triggers rollback. Monitoring aggregates derive the
+-- decode interval from stored timings, so history is correct immediately;
+-- tps_value rows written before this migration keep the old definition
+-- until they age out of the window.
