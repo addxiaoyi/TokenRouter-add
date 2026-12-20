@@ -16,7 +16,13 @@ import (
 // AvailabilityStore converts execution-store fixtures into provider records
 // for diagnostics.
 type AvailabilityStore struct {
-	Source gatewayadapter.ExecutionProviderStore // execution-provider fixture query source
+	Source any // optional provider-availability query source
+}
+
+// availabilitySource keeps the optional diagnosis query separate from the
+// execution store used by most gateway fixtures.
+type availabilitySource interface {
+	ListModelAvailabilityCandidates(context.Context, *int64, []string, bool) ([]gatewayadapter.ExecutionProvider, error)
 }
 
 // ListModelAvailabilityCandidates delegates the group and platform filters and
@@ -24,7 +30,11 @@ type AvailabilityStore struct {
 // errors return immediately; a nil source collection remains nil in the
 // diagnostic result.
 func (s AvailabilityStore) ListModelAvailabilityCandidates(ctx context.Context, group *int64, platforms []string, grouped bool) ([]provider.Record, error) {
-	values, err := s.Source.ListModelAvailabilityCandidates(ctx, group, platforms, grouped)
+	source, ok := s.Source.(availabilitySource)
+	if !ok {
+		return nil, nil
+	}
+	values, err := source.ListModelAvailabilityCandidates(ctx, group, platforms, grouped)
 	if err != nil {
 		return nil, err
 	}

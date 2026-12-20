@@ -88,14 +88,6 @@ type ExecutionProviderStore interface {
 	// platforms with no group memberships. Empty platforms return nil, and
 	// returned targets still need the consumer's model and capability checks.
 	ListSchedulableUngroupedByPlatforms(ctx context.Context, platforms []string) ([]ExecutionProvider, error)
-	// ListModelAvailabilityCandidates returns persistently active targets for
-	// model diagnosis. The scheduling switch and transient pause, expiry,
-	// overload, and rate-limit windows remain unfiltered, so a circuit-broken
-	// provider still proves configured model support; a supplied group selects
-	// its members,
-	// otherwise includeGrouped chooses all matching records or ungrouped records.
-	ListModelAvailabilityCandidates(ctx context.Context, groupID *int64, platforms []string, includeGrouped bool) ([]ExecutionProvider, error)
-
 	// SetRateLimited stores provider rate-limit observation and reset time for
 	// subsequent eligibility reads. The app store replaces the deadline, so
 	// callers use a conditional extension capability when older observations must

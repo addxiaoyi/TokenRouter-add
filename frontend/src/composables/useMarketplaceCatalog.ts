@@ -1,6 +1,5 @@
 import { useI18n } from 'vue-i18n'
 import { computed, ref, shallowRef, watch, onBeforeUnmount, onMounted } from 'vue'
-import { refDebounced } from '@vueuse/core'
 import { useAuthStore, useAppStore } from '@/stores'
 import { getMarketplaceModels, getAvailableMarketplaceModels } from '@/api/marketplace'
 import type { MarketplaceGroup, MarketplaceModel } from '@/api/marketplace.types'
@@ -19,8 +18,8 @@ import { useLocaleRefresh } from './useLocaleRefresh'
 // model identity. Every detail offer retains its group and original quote so
 // collapsing duplicate model names does not combine incompatible routing prices.
 // Filters operate before model indexing and leave the received catalog immutable.
-// Search text updates immediately, while a settled query prevents rapid typing from
-// rebuilding the full group filter and merged model index for every keystroke.
+// Search text updates immediately because the visible page is bounded; pagination
+// keeps the filtering pass small without delaying the user's result feedback.
 // Vendor filtering shares a once-per-catalog model lookup with its unique-model counts.
 //
 // Catalog reads capture account identity and a generation before awaiting. Logout,
@@ -38,10 +37,9 @@ export interface MarketplaceOffer {
 // PricingFilter identifies the billing category used by the catalog sidebar.
 export type PricingFilter = 'all' | 'token' | 'image' | 'video' | 'per_request' | 'unpriced'
 
-// MARKETPLACE_* bounds catalog filtering frequency and the rendered page's model workload.
-// Search waits for a typing pause, and pagination caps active model cards and observations.
+// MARKETPLACE_PAGE_SIZE bounds the rendered page's model workload and active
+// model observations.
 const MARKETPLACE_PAGE_SIZE = 18
-const MARKETPLACE_SEARCH_DEBOUNCE_MS = 120
 
 // useMarketplaceCatalog exposes account-scoped model browsing and original offer details.
 // Call during component setup. Consumers supply translated presentation and retry
@@ -56,8 +54,8 @@ export function useMarketplaceCatalog() {
   const loading = ref(true)
   const error = ref('')
   const search = ref('')
-  // filteredSearch runs one catalog pass after a typing burst settles.
-  const filteredSearch = refDebounced(search, MARKETPLACE_SEARCH_DEBOUNCE_MS)
+  // filteredSearch aliases the bounded query used by group and model filtering.
+  const filteredSearch = search
   // Adjacent filters share reset and pagination rules across one catalog snapshot.
   const brand = ref('all')
   const vendor = ref('all')

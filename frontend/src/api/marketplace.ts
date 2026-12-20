@@ -82,7 +82,6 @@ export async function getAvailableMarketplaceModels(): Promise<MarketplaceGroup[
       params: {
         include_capacity: false,
         omit_protocol_attributes: true,
-        summary_only: false,
       },
     })
     return data
