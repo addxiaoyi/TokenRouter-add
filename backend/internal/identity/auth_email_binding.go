@@ -55,8 +55,9 @@ type AuthEmailIdentityAliasGuardRepository interface {
 
 // BindEmailIdentity verifies a mailbox challenge and binds local
 // email/password credentials to the current account. It rejects reserved
-// mailboxes and applies strict suffix policy; first nonreserved email binding
-// requires at least six password bytes, while an existing mailbox requires
+// mailboxes, applies the configured suffix whitelist, and permits aliases only
+// when ownership checks find no other account; first email binding requires
+// at least six password bytes, while an existing mailbox requires
 // the current password, which is rehashed for this write.
 //
 // A database-backed path delegates ownership guards, credentials, identity
@@ -95,10 +96,10 @@ func (s *AuthService) BindEmailIdentity(
 	if err := s.AuthEnsureUserEmailChangeAllowed(ctx, currentUser, normalizedEmail); err != nil {
 		return nil, err
 	}
-	if err := s.VerifyOAuthEmailCode(ctx, normalizedEmail, verifyCode); err != nil {
+	if err := s.AuthValidateEmailBindingPolicy(ctx, normalizedEmail); err != nil {
 		return nil, err
 	}
-	if err := s.AuthValidateRegistrationEmailPolicy(ctx, normalizedEmail); err != nil {
+	if err := s.VerifyOAuthEmailCode(ctx, normalizedEmail, verifyCode); err != nil {
 		return nil, err
 	}
 	firstRealEmailBind := !AuthHasBindableEmailIdentitySubject(currentUser.Email)
@@ -164,10 +165,10 @@ func (s *AuthService) BindEmailIdentity(
 }
 
 // SendEmailIdentityBindCode sends a local challenge after checking the
-// current account's mailbox-change policy, strict suffix policy and
-// destination occupancy. It requires email delivery, returns lookup/delivery
-// failures and passes the selected locale/site text without changing account
-// credentials.
+// current account's mailbox-change policy, configured suffix whitelist and
+// destination occupancy. Alias addresses proceed to ownership checks before
+// code delivery. It returns lookup/delivery failures and passes the selected
+// locale/site text without changing account credentials.
 func (s *AuthService) SendEmailIdentityBindCode(ctx context.Context, userID int64, email string, locale ...string) error {
 	if s == nil {
 		return ErrServiceUnavailable
@@ -190,7 +191,7 @@ func (s *AuthService) SendEmailIdentityBindCode(ctx context.Context, userID int6
 	if err := s.AuthEnsureUserEmailChangeAllowed(ctx, currentUser, normalizedEmail); err != nil {
 		return err
 	}
-	if err := s.AuthValidateRegistrationEmailPolicy(ctx, normalizedEmail); err != nil {
+	if err := s.AuthValidateEmailBindingPolicy(ctx, normalizedEmail); err != nil {
 		return err
 	}
 	if s.Email == nil {
@@ -206,6 +207,22 @@ func (s *AuthService) SendEmailIdentityBindCode(ctx context.Context, userID int6
 		siteName = s.Settings.GetSiteName(ctx)
 	}
 	return s.Email.SendVerifyCode(ctx, normalizedEmail, siteName, FirstEmailLocale(locale))
+}
+
+// AuthValidateEmailBindingPolicy checks the configured destination suffix
+// whitelist before challenge delivery or credential persistence. Missing
+// settings and an empty whitelist allow any suffix; a configured mismatch
+// returns the suffix-policy error, while alias ownership remains a binding
+// guard responsibility.
+func (s *AuthService) AuthValidateEmailBindingPolicy(ctx context.Context, email string) error {
+	if s.Settings == nil {
+		return nil
+	}
+	whitelist := s.Settings.GetRegistrationEmailSuffixWhitelist(ctx)
+	if !IsRegistrationEmailSuffixAllowed(email, whitelist) {
+		return AuthBuildEmailSuffixNotAllowedError(whitelist)
+	}
+	return nil
 }
 
 // AuthEnsureUserEmailChangeAllowed admits initial nonreserved-mailbox binding

@@ -167,19 +167,15 @@ func (p *Performance) DurationMs() *int {
 	return p.elapsed("upstream_started_ms", "upstream_finished_ms")
 }
 
-// TPS estimates decode speed from first useful content to last useful content,
-// excluding connection setup, upstream waiting, prefill and reasoning (TTFT),
-// which otherwise dominate short replies and understate generation speed.
-// Intervals under 100ms (single or buffered chunks) carry no decode evidence.
-// Complete streaming usage, positive output tokens and a positive observed interval
-// are required; missing evidence leaves the estimate absent. Single-chunk output
-// qualifies because the interval includes waiting before content arrives.
+// TPS estimates decode speed from first useful content through the final useful output.
+// Complete streaming usage, positive output tokens and a decode interval of at least
+// 100 milliseconds are required; absent evidence stays nil. A single output event
+// alone has no decode interval, while later useful output can establish one.
 //
-// The interval includes connection setup, upstream waiting, prefill and reasoning
-// within this attempt, excluding admission and earlier failed attempts. Later usage
-// or repeated terminal snapshots do not extend the last useful content timestamp.
-// This measures observed service speed rather than the model's internal decode rate.
-// Rounding happens here so API, CSV and spreadsheet consumers use one value.
+// The interval excludes connection setup and the wait for first output within this
+// attempt, while earlier failed attempts remain outside the captured snapshot. Later
+// usage or repeated terminal snapshots do not extend the last useful content time.
+// Rounding here gives API, CSV and spreadsheet consumers the same per-request value.
 func (p *Performance) TPS(tokens int) *float64 {
 	if p == nil || !p.Stream || !p.Complete || !p.UsageComplete || tokens <= 0 {
 		return nil

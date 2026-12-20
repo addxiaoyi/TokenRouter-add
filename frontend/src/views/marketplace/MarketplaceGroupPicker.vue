@@ -35,12 +35,14 @@ const byID = computed(() => new Map(props.snapshot?.groups.map((group) => [group
 </script>
 
 <template>
-  <label class="sr-only" for="catalog-group-search">{{ t('keys.searchGroup') }}</label>
+  <label class="sr-only" for="marketplace-group-picker-search">{{
+    t('marketplace.searchGroups')
+  }}</label>
   <input
-    id="catalog-group-search"
+    id="marketplace-group-picker-search"
     :value="search"
     class="input mb-4 text-base"
-    :placeholder="t('keys.searchGroup')"
+    :placeholder="t('marketplace.searchGroups')"
     @input="emit('update:search', ($event.target as HTMLInputElement).value)"
   />
   <div
@@ -87,6 +89,6 @@ const byID = computed(() => new Map(props.snapshot?.groups.map((group) => [group
     </button>
   </div>
   <p v-if="!groups.length" class="py-8 text-center text-sm text-gray-500 dark:text-dark-300">
-    {{ t('keys.noGroupFound') }}
+    {{ t('marketplace.noMatchingGroups') }}
   </p>
 </template>

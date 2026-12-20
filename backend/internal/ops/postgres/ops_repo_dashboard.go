@@ -1050,36 +1050,48 @@ FROM (SELECT * FROM usage_logs WHERE request_source = 'user') ul
 	return successCount, tokenConsumed, nil
 }
 
-// queryUsageLatency returns duration and TTFT percentile measurements
-// from raw usage rows plus the count of nonnull TTFT samples. Shared
-// filtering uses the supplied half-open range and saved dimensions. SQL
-// excludes missing measurement values from each statistic, while recorded zero
-// still contributes.
+// queryUsageLatency returns duration and TTFT percentile measurements from raw
+// usage rows plus the count of nonnull TTFT samples. Shared filtering uses the
+// supplied half-open range and saved dimensions. SQL excludes missing
+// measurements from each statistic while recorded zero still contributes.
 //
 // Percentiles and means are rounded into newly allocated native-int pointers,
 // preserving absence as nil. The returned sample count weights TTFT summaries
 // when combining raw fragments with saved hours. If the query reaches its own
 // deadline while the parent remains active, errOpsRawLatencyTimeout accompanies
 // empty summaries and a zero sample count. Other query failures are returned
-// to the caller.
+// to the caller. Compatibility views that lack the precomputed TTFT column
+// derive TTFT from timings and retain duration_ms when it exists. Views without
+// that duration column derive duration from the upstream start and finish
+// offsets recorded in timings.
 func (r *Store) queryUsageLatency(ctx context.Context, filter *ops.OpsDashboardFilter, start, end time.Time) (duration ops.OpsPercentiles, ttft ops.OpsPercentiles, ttftSampleCount int64, err error) {
 	join, where, args, _ := buildUsageWhere(filter, start, end, 1)
-	// Materialize the two measurements after filtering. PostgreSQL can reuse the
-	// computed TTFT across aggregates without decoding the same timing JSON for each one.
-	q := `
-WITH latency_samples AS MATERIALIZED (
-  SELECT duration_ms, ` + usageTTFTSQL("ul") + ` AS ttft_ms
-  FROM (SELECT * FROM usage_logs WHERE request_source = 'user') ul
-  ` + join + `
-  ` + where + `
-)
-SELECT
+	// Missing or reversed timing endpoints produce no duration sample, matching
+	// Performance.DurationMs, so incomplete requests stay out of duration summaries.
+	timingDurationSQL := `(CASE
+  WHEN (ul.timings->'values'->>'upstream_finished_ms')::bigint >=
+       (ul.timings->'values'->>'upstream_started_ms')::bigint
+  THEN (ul.timings->'values'->>'upstream_finished_ms')::bigint -
+       (ul.timings->'values'->>'upstream_started_ms')::bigint
+END)`
+	// buildQuery keeps duration and TTFT aggregates on one scan shape across schema fallbacks.
+	buildQuery := func(ttftExpression string, durationExpression string) string {
+		durationColumns := `
   percentile_cont(0.50) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL) AS duration_p50,
   percentile_cont(0.90) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL) AS duration_p90,
   percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL) AS duration_p95,
   percentile_cont(0.99) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL) AS duration_p99,
   AVG(duration_ms) FILTER (WHERE duration_ms IS NOT NULL) AS duration_avg,
-  MAX(duration_ms) AS duration_max,
+  MAX(duration_ms) AS duration_max,`
+		return `
+WITH latency_samples AS MATERIALIZED (
+  SELECT ` + durationExpression + ` AS duration_ms, ` + ttftExpression + ` AS ttft_ms
+  FROM (SELECT * FROM usage_logs WHERE request_source = 'user') ul
+  ` + join + `
+  ` + where + `
+)
+SELECT
+` + durationColumns + `
   percentile_cont(0.50) WITHIN GROUP (ORDER BY ttft_ms) FILTER (WHERE ttft_ms IS NOT NULL) AS ttft_p50,
   percentile_cont(0.90) WITHIN GROUP (ORDER BY ttft_ms) FILTER (WHERE ttft_ms IS NOT NULL) AS ttft_p90,
   percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms) FILTER (WHERE ttft_ms IS NOT NULL) AS ttft_p95,
@@ -1088,6 +1100,7 @@ SELECT
   MAX(ttft_ms) AS ttft_max,
   COUNT(ttft_ms) AS ttft_sample_count
 FROM latency_samples`
+	}
 
 	var dP50, dP90, dP95, dP99 sql.NullFloat64
 	var dAvg sql.NullFloat64
@@ -1100,17 +1113,52 @@ FROM latency_samples`
 	// the parent context. Release the timer after the query and its error classification.
 	latencyCtx, cancel := context.WithTimeout(ctx, opsRawLatencyQueryTimeout)
 	defer cancel()
-	if err := r.db.QueryRowContext(latencyCtx, q, args...).Scan(
-		&dP50, &dP90, &dP95, &dP99, &dAvg, &dMax,
-		&tP50, &tP90, &tP95, &tP99, &tAvg, &tMax, &tCount,
-	); err != nil {
-		// lib/pq can surface cancellation as SQLSTATE 57014. Check the child's
-		// deadline and the parent's status before treating that code as recoverable.
-		if latencyCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil &&
-			(isQueryTimeoutErr(err) || infra.SQLState(err) == "57014") {
+	// scanLatency applies common SQL arguments and scan destinations to each
+	// compatible schema query.
+	scanLatency := func(query string) error {
+		return r.db.QueryRowContext(latencyCtx, query, args...).Scan(
+			&dP50, &dP90, &dP95, &dP99, &dAvg, &dMax,
+			&tP50, &tP90, &tP95, &tP99, &tAvg, &tMax, &tCount,
+		)
+	}
+	queryErr := scanLatency(buildQuery(usageTTFTSQL("ul"), "ul.duration_ms"))
+	missingTTFT := false
+	missingDuration := false
+	// Two absent precomputed latency columns are the maximum schema retries needed here.
+	const maxLatencySchemaFallbacks = 2
+	// Compatibility views may lack either derived column, so each retry targets
+	// only the missing fields reported by PostgreSQL.
+	for attempt := 0; queryErr != nil && attempt < maxLatencySchemaFallbacks && infra.SQLState(queryErr) == "42703"; attempt++ {
+		errorText := queryErr.Error()
+		missingTTFT = missingTTFT || strings.Contains(errorText, "ttft_ms")
+		missingDuration = missingDuration || strings.Contains(errorText, "duration_ms")
+		if !missingTTFT && !missingDuration {
+			break
+		}
+		if ctx.Err() != nil {
+			return ops.OpsPercentiles{}, ops.OpsPercentiles{}, 0, ctx.Err()
+		}
+		if latencyCtx.Err() == context.DeadlineExceeded {
 			return ops.OpsPercentiles{}, ops.OpsPercentiles{}, 0, errOpsRawLatencyTimeout
 		}
-		return ops.OpsPercentiles{}, ops.OpsPercentiles{}, 0, err
+		ttftExpression := usageTTFTSQL("ul")
+		if missingTTFT {
+			ttftExpression = usageTTFTExprSQL("ul")
+		}
+		durationExpression := "ul.duration_ms"
+		if missingDuration {
+			durationExpression = timingDurationSQL
+		}
+		queryErr = scanLatency(buildQuery(ttftExpression, durationExpression))
+	}
+	if queryErr != nil {
+		// lib/pq reports cancellation as SQLSTATE 57014; only the actual child
+		// deadline makes that query error recoverable.
+		if latencyCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil &&
+			(isQueryTimeoutErr(queryErr) || infra.SQLState(queryErr) == "57014") {
+			return ops.OpsPercentiles{}, ops.OpsPercentiles{}, 0, errOpsRawLatencyTimeout
+		}
+		return ops.OpsPercentiles{}, ops.OpsPercentiles{}, 0, queryErr
 	}
 
 	// Round available SQL percentiles and means into fresh integer pointers,
@@ -1121,20 +1169,14 @@ FROM latency_samples`
 	duration.P95 = floatToIntPtr(dP95)
 	duration.P99 = floatToIntPtr(dP99)
 	duration.Avg = floatToIntPtr(dAvg)
-	if dMax.Valid {
-		v := int(dMax.Int64)
-		duration.Max = &v
-	}
+	duration.Max = nullIntToIntPtr(dMax)
 
 	ttft.P50 = floatToIntPtr(tP50)
 	ttft.P90 = floatToIntPtr(tP90)
 	ttft.P95 = floatToIntPtr(tP95)
 	ttft.P99 = floatToIntPtr(tP99)
 	ttft.Avg = floatToIntPtr(tAvg)
-	if tMax.Valid {
-		v := int(tMax.Int64)
-		ttft.Max = &v
-	}
+	ttft.Max = nullIntToIntPtr(tMax)
 
 	return duration, ttft, tCount, nil
 }
@@ -1346,6 +1388,15 @@ func floatToIntPtr(v sql.NullFloat64) *int {
 	// away from zero.
 	n := int(math.Round(v.Float64))
 	return &n
+}
+
+// nullIntToIntPtr copies a valid SQL integer into a fresh native-int pointer.
+func nullIntToIntPtr(v sql.NullInt64) *int {
+	if !v.Valid {
+		return nil
+	}
+	value := int(v.Int64)
+	return &value
 }
 
 // safeDivideFloat64 divides supplied values with zero returned for a zero

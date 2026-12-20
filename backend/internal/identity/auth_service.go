@@ -1031,12 +1031,10 @@ func AuthInferLegacySignupSource(email string) string {
 	}
 }
 
-// AuthValidateRegistrationEmailPolicy applies strict current mailbox suffix
-// policy for binding and verified-provider login. Alias and hidden-relay
-// addresses are rejected before the suffix check so a whitelisted domain
-// cannot admit them; missing settings then permits input and an empty
-// whitelist allows any suffix. Registration-domain quota is a separate
-// policy used by creation/challenge flows.
+// AuthValidateRegistrationEmailPolicy applies strict suffix and mailbox-alias
+// rules to registration and verified-provider OAuth login. Alias rejection
+// precedes suffix checks, so whitelists cannot admit hidden mailbox identities;
+// authenticated email binding uses its separate suffix and ownership policy.
 func (s *AuthService) AuthValidateRegistrationEmailPolicy(ctx context.Context, email string) error {
 	if IsRegistrationEmailAliasOrHidden(email) {
 		return ErrEmailAliasNotAllowed

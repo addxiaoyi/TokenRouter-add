@@ -6,22 +6,16 @@ import {
   type ModelPriceSummary,
 } from './marketplaceCatalog'
 
-// catalogQuote.ts connects an indexed model summary to its original routing quote.
-// A model can appear in several groups with different prices. The compact card
-// must obtain cache pricing and monitoring identity from the same group whose
-// input/output pair supplied its summary, preserving a coherent quoted offer.
-// Comparing only the input side could attach a cache price to a different offer
-// when two routes share their input amount but charge different output amounts.
-// Routing-only groups never supply indexed prices, even when their catalog base
-// references match, so monitoring remains attached to an offer with its own quote.
+// catalogQuote.ts resolves model summaries to original priced offers and their group IDs.
+// Merged models can carry one starting price while appearing in other priced or routing-only
+// groups. Cache pricing and monitoring therefore need the exact offer whose full price pair
+// supplied the summary. Filtering occurs before group IDs are matched, preserving catalog
+// authorization for card metadata and measurements.
 //
-// Candidate groups follow the same stable order used by the catalog index, which
-// determines the winning identity when primary quotes tie. Missing matches remain
-// unavailable so a stale or inconsistent index cannot display cache pricing or
-// monitoring from an unrelated offer. Unpriced entries can still retain their
-// original capability metadata through an equally unpriced candidate.
-// Batch resolution visits each group's offers once for the requested page;
-// individual lookup uses the same price summary without rebuilding a model index.
+// The batch resolver matches only the current page's model IDs and stops after finding
+// each quote. Groups follow the same display ordering as the merged summaries, with the
+// first duplicate model in each group kept. Stale summaries remain unresolved, and
+// routing-only groups have no standalone quote to supply.
 
 // CatalogQuote identifies one original model offer and its routing group.
 export interface CatalogQuote {
@@ -67,31 +61,39 @@ export function catalogQuote(
   return undefined
 }
 
-// catalogQuotes resolves a page of indexed models to their original quoted offers.
-// Callers supply entries and authorized groups from the same filtered catalog.
-// One ordered traversal preserves the first matching group's identity, including
-// cache-read amounts and unpriced offers, while ignoring unrelated model IDs.
-// Missing matches remain absent so callers cannot attach observations from an
-// unrelated route. Within each group the first occurrence of an ID wins, matching
-// the individual lookup even when a response repeats that model.
+// quoteKey identifies all displayed rate dimensions, including an absent cache price.
+function quoteKey(price: ModelPriceSummary): string {
+  if (price.kind === 'token') {
+    return JSON.stringify([price.kind, price.input, price.output, price.cacheRead])
+  }
+  if (price.kind === 'image' || price.kind === 'video' || price.kind === 'per_request') {
+    return JSON.stringify([price.kind, price.amount])
+  }
+  return price.kind
+}
+
+// catalogQuotes resolves visible model summaries to their matching original offers.
+// Groups must already be filtered and sorted like the model index. Duplicate model IDs
+// use their first response entry; missing matches remain unresolved, and scanning stops
+// once the page's summaries have all found their original offers.
 export function catalogQuotes(
   entries: readonly ModelSearchEntry[],
   groups: readonly MarketplaceGroup[],
 ): Map<string, CatalogQuote> {
-  const pending = new Map(entries.map((entry) => [entry.id, entry]))
+  const pending = new Map(entries.map((entry) => [entry.id, quoteKey(entry.price)] as const))
   const quotes = new Map<string, CatalogQuote>()
-  for (const group of [...groups].sort(compareMarketplaceGroups)) {
-    if (!pending.size) break
+  for (const group of groups) {
     if (group.routing_only) continue
-    const visited = new Set<string>()
+    const seenInGroup = new Set<string>()
     for (const model of group.models) {
-      const entry = pending.get(model.id)
-      if (!entry || visited.has(model.id)) continue
-      visited.add(model.id)
-      if (!samePrice(entry.price, modelPriceSummary(model.pricing))) continue
-      quotes.set(entry.id, { group, model })
-      pending.delete(entry.id)
+      const candidate = pending.get(model.id)
+      if (candidate === undefined || seenInGroup.has(model.id)) continue
+      seenInGroup.add(model.id)
+      if (candidate !== quoteKey(modelPriceSummary(model.pricing))) continue
+      quotes.set(model.id, { group, model })
+      pending.delete(model.id)
     }
+    if (!pending.size) break
   }
   return quotes
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Disclosure from '@/components/common/Disclosure.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -82,8 +82,11 @@ const rateLabel = computed(() => {
   if (props.monitoringState === 'disabled') return t('monitoring.disabled')
   return t('monitoring.idle')
 })
+// detailsOpen keeps interval expansion work scoped to the card the visitor opened.
+const detailsOpen = ref(false)
 const buckets = computed(() => {
-  if (!props.windowStart || !props.windowEnd) return []
+  if (!detailsOpen.value) return []
+  if (!props.windowStart || !props.windowEnd || !props.stats?.trend.length) return []
   return monitoringBuckets(
     props.stats?.trend ?? [],
     props.windowStart,
@@ -161,6 +164,7 @@ function copyID(): void {
         class="offer-observation-details"
         summary-class="offer-observation-summary"
         unmount-on-hide
+        @update:open="detailsOpen = $event"
       >
         <template #summary>{{ t('marketplace.detailsAndPerformance') }}</template>
         <p v-if="facts.length" class="offer-description">{{ facts.join(' · ') }}</p>

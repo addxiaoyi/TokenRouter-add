@@ -13,6 +13,11 @@ import ModelMarketplaceSkeleton from '@/components/marketplace/ModelMarketplaceS
 import ModelPriceSummary from '@/components/marketplace/ModelPriceSummary.vue'
 import ModelOfferCard from '@/components/marketplace/ModelOfferCard.vue'
 import { catalogQuotes } from '@/utils/catalogQuote'
+import type {
+  ModelPriceSummary as ModelPriceQuote,
+  ModelSearchEntry,
+} from '@/utils/marketplaceCatalog'
+import { modelPriceSummary } from '@/utils/marketplaceCatalog'
 import { useAuthStore } from '@/stores'
 import { useClipboard } from '@/composables/useClipboard'
 import { useMarketplaceCatalog, type PricingFilter } from '@/composables/useMarketplaceCatalog'
@@ -20,27 +25,17 @@ import { useGroupMonitoring } from '@/composables/useGroupMonitoring'
 import { useModelMonitoring } from '@/composables/useModelMonitoring'
 import { monitoringStatus } from '@/utils/monitoring'
 
-// ModelMarketplaceView.vue presents a paginated model catalog with comparable quotes
-// and routing choices.
-// Search and persistent sidebar filters precede a model-level catalog, while
-// detailed pricing remains attached to each original group offer. Card and table
-// views use the same indexed models and price summaries, so changing density does
-// not change authorization, selected filters, or the meaning of quoted prices.
+// ModelMarketplaceView.vue presents authorized model offers in searchable, paginated
+// cards or a compact table. It keeps merged model identities separate from the group
+// offer that supplies each displayed price and performance observation.
 //
-// Group and vendor filters narrow the authorized model list before its priced
-// identities are indexed.
-// Each page limits visible model cards and monitoring offers to preserve responsive catalog browsing.
-// Group selection opens measured monitoring cards beside the catalog metadata.
-// Authenticated observations come from the permission-filtered monitoring reader;
-// guests retain the public probe history when it exists. Detail dialogs keep
-// model capabilities and complete price controls beside the selected offer,
-// allowing users to compare routing choices without merging their distinct quotes.
-// Model cards read separate group-and-model observations for their quoted offers;
-// group summaries remain confined to group selectors and comparison cards.
-// Dialog bodies load only when opened. The lazy detail panel owns its single-offer
-// observation scope, releasing that reader when its dialog closes and retiring the
-// previous model measurements immediately when the selected routing group changes.
-// Routing-only offers keep their group choices while displaying landed-group billing.
+// Large catalogs share filters and indexed summaries between both presentations, but
+// mounting every card also creates pricing, disclosure, and observation work for
+// models the visitor has not reached. Cards therefore enter the grid in viewport-led
+// batches; pagination, filtering, or layout changes restart admission for the new
+// results. Each card's pricing, detail disclosure, and model observation share the
+// same mounted lifetime. Dialog bodies remain independently lazy and retain the
+// endpoint's authorization and offer identity.
 
 // Optional dialog bodies keep detailed pricing and group-history dependencies
 // outside initial browsing; shared shells retain focus management and loading feedback.
@@ -137,11 +132,8 @@ const filtersActive = computed(
     catalog.pricing.value !== 'all' ||
     catalog.groupID.value !== 'all',
 )
-// Card quotes match the indexed price pair before borrowing cache prices or
-// observations, so every compact card keeps one coherent original routing identity.
-// Cards reveal in batches as the sentinel approaches the viewport, so the
-// first paint and model-monitoring scope cover only loaded cards. Environments
-// without IntersectionObserver reveal the whole page instead of hiding models.
+// Cards reveal in batches while their quote and observation work stays limited
+// to mounted offers. Table rows use the same quote identity without monitoring.
 const CARD_REVEAL_BATCH = 6
 const revealedCount = ref(CARD_REVEAL_BATCH)
 const revealed = computed(() => catalog.visible.value.slice(0, revealedCount.value))
@@ -153,7 +145,15 @@ watch(
     revealedCount.value = CARD_REVEAL_BATCH
   },
 )
-watch(revealSentinel, (element) => {
+// observeRevealSentinel owns one observer for the current paginated card list.
+// Disconnect before replacing it so filter and page transitions cannot reveal
+// cards from an earlier result set. Browsers without intersection support and
+// layouts without measurable geometry reveal the bounded page because neither
+// can produce the event that advances the sentinel. Each intersection mounts
+// another batch and rechecks the sentinel after Vue moves it, so a tall viewport
+// can request subsequent batches without scrolling. A result change also replaces
+// the observer when Vue reuses the same sentinel element.
+function observeRevealSentinel(element: HTMLElement | null): void {
   revealObserver?.disconnect()
   revealObserver = null
   if (!element) return
@@ -161,28 +161,47 @@ watch(revealSentinel, (element) => {
     revealedCount.value = catalog.visible.value.length
     return
   }
-  revealObserver = new IntersectionObserver(
+  const bounds = element.getBoundingClientRect()
+  const pageHeight = document.documentElement.clientHeight
+  if ((bounds.width === 0 && bounds.height === 0) || pageHeight === 0) {
+    revealedCount.value = catalog.visible.value.length
+    return
+  }
+  const observer = new IntersectionObserver(
     (entries) => {
+      if (revealObserver !== observer || revealSentinel.value !== element) return
       if (!entries.some((entry) => entry.isIntersecting)) return
       revealedCount.value = Math.min(
         revealedCount.value + CARD_REVEAL_BATCH,
         catalog.visible.value.length,
       )
-      // Re-observing rechecks the moved sentinel; a tall viewport can keep it
-      // intersecting without another intersection change to report.
-      revealObserver?.unobserve(element)
-      void nextTick(() => revealObserver?.observe(element))
+      observer.unobserve(element)
+      // Vue moves the sentinel after each batch; reobserve only while this result set still owns it.
+      void nextTick(() => {
+        if (revealObserver === observer && revealSentinel.value === element) {
+          observer.observe(element)
+        }
+      })
     },
     { rootMargin: '600px' },
   )
-  revealObserver.observe(element)
-})
-onBeforeUnmount(() => revealObserver?.disconnect())
-const cardQuotes = computed(() =>
-  catalogQuotes(revealed.value, catalog.filteredGroups.value),
+  revealObserver = observer
+  observer.observe(element)
+}
+// Pagination may reuse the sentinel element, so result changes also recreate its observer.
+watch([() => catalog.visible.value, revealSentinel], ([, element]) =>
+  observeRevealSentinel(element),
 )
-// Model observations follow the same original offer as each visible price pair;
-// changing a quote or switching to table view retires measurements immediately.
+onBeforeUnmount(() => revealObserver?.disconnect())
+const cardQuotes = computed(() => catalogQuotes(revealed.value, catalog.filteredGroups.value))
+const tableQuotes = computed(() =>
+  catalogQuotes(catalog.visible.value, catalog.filteredGroups.value),
+)
+// tablePrice returns the matching offer summary or the catalog's indexed fallback.
+function tablePrice(entry: ModelSearchEntry): ModelPriceQuote {
+  const quote = tableQuotes.value.get(entry.id)
+  return quote ? modelPriceSummary(quote.model.pricing) : entry.price
+}
 const monitoredOffers = computed(() =>
   viewMode.value === 'cards'
     ? [...cardQuotes.value.values()].flatMap((quote) =>
@@ -191,6 +210,10 @@ const monitoredOffers = computed(() =>
     : [],
 )
 const modelMonitoring = useModelMonitoring(monitoredOffers)
+const monitoringFailed = computed(
+  () =>
+    monitoring.failed.value || (monitoredOffers.value.length > 0 && modelMonitoring.failed.value),
+)
 // catalogCountText formats the header departure board while catalog data loads or updates.
 const catalogCountText = computed(() =>
   catalog.loading.value ? '---' : String(catalog.allModels.value.length),
@@ -240,7 +263,7 @@ function resetFilters(): void {
 // a lower summary quote from opening a differently priced route by default.
 function openDetails(id: string): void {
   catalog.openModel(id)
-  const quote = cardQuotes.value.get(id)
+  const quote = (viewMode.value === 'cards' ? cardQuotes.value : tableQuotes.value).get(id)
   if (quote) catalog.offerGroupID.value = quote.group.id
 }
 
@@ -533,7 +556,7 @@ watch(
             {{ t('monitoring.modelScope') }}
           </p>
           <div
-            v-if="monitoring.failed.value || modelMonitoring.failed.value"
+            v-if="monitoringFailed"
             class="flex flex-wrap items-center justify-between gap-2 rounded-control border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-300"
             role="alert"
           >
@@ -601,7 +624,8 @@ watch(
                       ><button type="button" @click="openDetails(entry.id)">{{
                         entry.id
                       }}</button></td
-                    ><td><ModelPriceSummary :price="entry.price" :token-unit="tokenUnit" /></td
+                    ><td
+                      ><ModelPriceSummary :price="tablePrice(entry)" :token-unit="tokenUnit" /></td
                     ><td>{{ entry.groupCount }}</td
                     ><td
                       ><button

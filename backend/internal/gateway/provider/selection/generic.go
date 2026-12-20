@@ -61,6 +61,24 @@ type selectionFailureDiagnosis struct {
 	Detail   string // optional outcome explanation
 }
 
+// configuredProviderSource supplies persistent group members for model
+// diagnosis, retaining providers excluded only by temporary scheduling state.
+type configuredProviderSource interface {
+	// ListConfiguredModelCandidates reads active group candidates without
+	// applying transient scheduling filters.
+	ListConfiguredModelCandidates(context.Context, *int64, []string) ([]gatewayprovider.ExecutionProvider, error)
+}
+
+// modelAvailabilityProviderSource supplies the shared persistent read when a
+// repository does not expose the dedicated configured-model query.
+type modelAvailabilityProviderSource interface {
+	// ListModelAvailabilityCandidates reads active records for model diagnosis
+	// from the requested group and platforms. Group scope selects its members
+	// regardless of includeGrouped, while transient scheduler state remains
+	// unfiltered; read errors prevent an authoritative support decision.
+	ListModelAvailabilityCandidates(context.Context, *int64, []string, bool) ([]gatewayprovider.ExecutionProvider, error)
+}
+
 // SelectProviderForModel chooses a target for the requested model using the
 // generic scheduler's slot-free mode. The group is validated against admission
 // state, and session affinity can influence which eligible target is returned.
@@ -347,34 +365,39 @@ func (s *Generic) shouldClearStickySessionForProviderLayer(ctx context.Context, 
 	return shouldClearStickySession(provider, routingModel)
 }
 
-// configuredProviderSource supplies persistent group members for model
-// diagnosis, retaining providers excluded only by temporary scheduling state.
-// Its distinct capability name prevents partial execution-store fixtures from
-// inheriting a method they cannot safely call.
-type configuredProviderSource interface {
-	ListConfiguredModelCandidates(ctx context.Context, groupID *int64, platforms []string) ([]gatewayprovider.ExecutionProvider, error)
-}
-
-// configuredGroupProviders reads the group's configured providers, ignoring
-// transient scheduling state. The boolean reports whether the read is
-// authoritative: a missing group, a repository without the configured read,
-// or a read error leaves the caller with only its candidate slice, so a
-// storage failure cannot by itself turn a configured model into a rejection
-// or an unconfigured model into a capacity error.
+// configuredGroupProviders reads active group members for model diagnosis
+// without applying transient scheduling filters. It prefers the dedicated
+// configured-model query, then uses the shared availability query with grouped
+// records excluded; unsupported repositories and read failures leave candidate-
+// slice diagnosis non-authoritative.
 func configuredGroupProviders(ctx context.Context, repo Providers, groupID *int64, platform string) ([]gatewayprovider.ExecutionProvider, bool) {
 	if repo == nil || groupID == nil || *groupID <= 0 {
-		return nil, false
-	}
-	source, ok := repo.(configuredProviderSource)
-	if !ok {
 		return nil, false
 	}
 	platforms := capability.ProviderPlatforms()
 	if platform = strings.TrimSpace(platform); platform != "" {
 		platforms = []string{platform}
 	}
-	providers, err := source.ListConfiguredModelCandidates(ctx, groupID, platforms)
+	source, ok := repo.(configuredProviderSource)
+	if ok {
+		providers, err := source.ListConfiguredModelCandidates(ctx, groupID, platforms)
+		if err != nil {
+			// A configured-query error cannot establish whether the group supports
+			// the model, so candidate-slice classification remains available.
+			return nil, false
+		}
+		return providers, true
+	}
+	availability, ok := repo.(modelAvailabilityProviderSource)
+	if !ok {
+		return nil, false
+	}
+	// When a repository lacks the dedicated read, its shared query retains paused
+	// group members so configured-but-unavailable models are not rejected.
+	providers, err := availability.ListModelAvailabilityCandidates(ctx, groupID, platforms, false)
 	if err != nil {
+		// An availability-query error cannot establish whether the group supports
+		// the model, so candidate-slice classification remains available.
 		return nil, false
 	}
 	return providers, true

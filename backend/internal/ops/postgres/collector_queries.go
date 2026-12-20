@@ -289,13 +289,14 @@ func usageTPSSQL(alias string) string {
 	return alias + ".tps_value"
 }
 
-// usageTPSExprSQL derives average output speed from attempt start to last useful content.
+// usageTPSExprSQL derives decode speed from first useful content to last useful
+// output.
 // Alias is a trusted internal table alias, never user input. Eligibility and rounding
 // match timing.Performance.TPS so model averages use the same estimates as usage DTOs.
 // Production aggregates read the precomputed tps_value column instead; this
 // expression remains the reference derivation the trigger implements.
 //
-// Single-chunk output qualifies when the attempt has a positive observed interval.
+// Single-chunk output qualifies when its useful content spans at least 100 milliseconds.
 // Missing endpoints, nonstreaming exchanges, incomplete usage or nonpositive output
 // tokens produce SQL NULL, keeping unavailable estimates out of averages rather than
 // counting them as zero speed. First-event and first-output timestamps do not select
@@ -306,15 +307,12 @@ func usageTPSExprSQL(alias string) string {
 		prefix = alias + "."
 	}
 	column := prefix + "timings"
-	elapsed := "((" + column + "->'values'->>'upstream_last_output_ms')::bigint-" +
+	decodeDuration := "((" + column + "->'values'->>'upstream_last_output_ms')::bigint-" +
 		"(" + column + "->'values'->>'upstream_first_output_ms')::bigint)"
-	// SQL preserves absent estimates while converting milliseconds and matching
-	// the API's one-decimal rounding for eligible streams.
-	return "(CASE WHEN " + column + "->>'upstream_stream'='true'" +
-		" AND " + column + "->>'upstream_complete'='true'" +
-		" AND " + column + "->>'usage_complete'='true'" +
-		" AND " + prefix + "output_tokens>0 AND " + elapsed + ">=100" +
-		" THEN ROUND(" + prefix + "output_tokens*1000.0/" + elapsed + ",1) END)"
+	eligible := column + "->>'upstream_stream'='true' AND " + column +
+		"->>'upstream_complete'='true' AND " + column + "->>'usage_complete'='true' AND " +
+		prefix + "output_tokens>0 AND " + decodeDuration + ">=100"
+	return "(CASE WHEN " + eligible + " THEN ROUND(" + prefix + "output_tokens*1000.0/" + decodeDuration + ",1) END)"
 }
 
 // usageWeightedTPSSQL aggregates decode speed token-weighted: total output
@@ -326,14 +324,13 @@ func usageWeightedTPSSQL(alias string) string {
 	if alias != "" {
 		prefix = alias + "."
 	}
-	column := prefix + "timings"
-	elapsed := "((" + column + "->'values'->>'upstream_last_output_ms')::bigint-" +
-		"(" + column + "->'values'->>'upstream_first_output_ms')::bigint)"
-	eligible := column + "->>'upstream_stream'='true' AND " + column +
-		"->>'upstream_complete'='true' AND " + column + "->>'usage_complete'='true' AND " +
-		prefix + "output_tokens>0 AND " + elapsed + ">=100"
+	decodeDuration := "((" + prefix + "timings->'values'->>'upstream_last_output_ms')::bigint-" +
+		"(" + prefix + "timings->'values'->>'upstream_first_output_ms')::bigint)"
+	eligible := prefix + "timings->>'upstream_stream'='true' AND " + prefix +
+		"timings->>'upstream_complete'='true' AND " + prefix + "timings->>'usage_complete'='true' AND " +
+		prefix + "output_tokens>0 AND " + decodeDuration + ">=100"
 	return "(sum(" + prefix + "output_tokens) FILTER (WHERE " + eligible + ")*1000.0" +
-		"/nullif(sum(" + elapsed + ") FILTER (WHERE " + eligible + "),0))"
+		"/nullif(sum(" + decodeDuration + ") FILTER (WHERE " + eligible + "),0))"
 }
 
 // usageCacheRateSQL is one request's cache-read share of its input side.

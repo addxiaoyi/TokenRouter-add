@@ -72,13 +72,18 @@ export async function getMarketplaceModels(
 
 /**
  * getAvailableMarketplaceModels retrieves public and authorized exclusive groups.
- * The shared client supplies authentication; permission or session failures reject
- * the request rather than silently returning an incomplete public catalog.
+ * The shared request retains model rows and omits expensive capacities and
+ * protocol ranges. Permission or session failures reject instead of exposing
+ * an incomplete public catalog.
  */
 export async function getAvailableMarketplaceModels(): Promise<MarketplaceGroup[]> {
   return sharedCatalog(catalogKey('/marketplace/models/available'), async () => {
     const { data } = await apiClient.get<MarketplaceGroup[]>('/marketplace/models/available', {
-      params: { include_capacity: false, omit_protocol_attributes: true },
+      params: {
+        include_capacity: false,
+        omit_protocol_attributes: true,
+        summary_only: false,
+      },
     })
     return data
   })

@@ -66,7 +66,7 @@
         <div v-else class="header-brand group/brand flex min-w-0 items-center gap-2.5 py-1">
           <router-link
             :to="homePath"
-            class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-control border border-white/80 bg-white/80 p-0.5 shadow-sm dark:border-white/[0.12] dark:bg-white/[0.08]"
+            class="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-control p-0"
             :aria-label="siteName"
           >
             <img
