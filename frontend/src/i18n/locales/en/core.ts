@@ -15,6 +15,7 @@ import freewatch from './freewatch'
 import partnerPurchase from './partnerPurchase'
 import chat from './chat'
 import quality from './quality'
+import helaxisAuthorization from './helaxisAuthorization'
 import taskHistory from './taskHistory'
 import apiDocs from './apiDocs'
 import groupTemplates from './groupTemplates'
@@ -33,6 +34,7 @@ export default {
   apiDocs,
   permissions,
   quality,
+  helaxisAuthorization,
   taskHistory,
   chat,
   support,

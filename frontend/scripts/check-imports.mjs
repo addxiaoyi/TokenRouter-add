@@ -16,7 +16,7 @@ import {
 
 // @project-doc docs/architecture/frontend_modules.md#dependency_ownership
 // PRIVATE_MODULES names implementation folders and their permitted page entry
-// points; route files may load the provider entry component through its exact path.
+// points; route files may load declared page components through their exact paths.
 export const PRIVATE_MODULES = [
   {
     directory: 'src/views/admin/plugins/',
@@ -97,6 +97,11 @@ export const PRIVATE_MODULES = [
     directory: 'src/views/user/keys/',
     owners: ['src/views/user/KeysView.vue'],
     entries: [],
+  },
+  {
+    directory: 'src/views/helaxis/',
+    owners: [],
+    entries: ['src/views/helaxis/HelAxisAuthorizationView.vue'],
   },
 ]
 

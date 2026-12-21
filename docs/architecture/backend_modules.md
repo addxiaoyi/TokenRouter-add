@@ -232,6 +232,9 @@ backend/
 │   │   ├── postgres/                                    PostgreSQL 持久化及事务适配
 │   │   └── rediscache/                                  Redis 缓存、计数或会话适配
 │   │       └── codec/                                   完整提供商与无凭据候选快照的存储编码
+│   ├── helaxis/                                         helAxis 桌面设备配对、分组授权和 Key 发放
+│   │   ├── httpapi/                                     设备轮询与登录用户授权 HTTP 适配
+│   │   └── rediscache/                                  短期配对状态与一次性交付状态
 │   ├── search/                                          外部搜索配置、供应商选择与额度
 │   │   ├── contract/                                    搜索供应商配置、请求和结果值
 │   │   ├── httpapi/                                     HTTP 路由、鉴权接入与输入输出适配
@@ -446,6 +449,7 @@ app/lifecycle 管理这些组件的启动和关闭。audit 独立记录操作审
 | --- | --- |
 | app、config、server、setup、web | [系统架构](system_architecture.md)、[配置](../interfaces/configuration.md)、[HTTP 接口](../interfaces/http_api.md)、[部署](../operations/deployment_and_migrations.md) |
 | identity、team | [身份与租户](../domains/identity_and_tenancy.md) |
+| helaxis | [HTTP 接口](../interfaces/http_api.md#helaxis_device_authorization) |
 | apikey | [身份与租户](../domains/identity_and_tenancy.md)、[复合 Key](../domains/composite_api_keys.md)、[模型重定向](../domains/api_key_model_redirects.md) |
 | routing | [路由与结算](../domains/routing_and_billing.md)、[模型目录](../interfaces/model_catalog_and_marketplace.md)、[协议能力](../interfaces/protocol_capabilities.md) |
 | provider | [提供商能力矩阵](../interfaces/upstream_provider_matrix.md)、[提供商维护](../operations/provider_maintenance.md)、[上游用量](../interfaces/upstream_usage.md) |

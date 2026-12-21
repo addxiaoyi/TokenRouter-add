@@ -23,6 +23,13 @@ export { userAPI } from './user'
 export { redeemAPI, type RedeemHistoryItem } from './redeem'
 export { paymentAPI } from './payment'
 export { userGroupsAPI } from './groups'
+export { approveHelAxisAuthorization, getHelAxisAuthorizationRequest } from './helaxisAuthorization'
+export type {
+  HelAxisAuthorizationConsent,
+  HelAxisAuthorizationGroup,
+  HelAxisAuthorizationRequest,
+  HelAxisAuthorizationResult,
+} from './helaxisAuthorization.types'
 export { totpAPI } from './totp'
 export { teamAPI } from './team'
 export { marketplaceAPI } from './marketplace'

@@ -19,7 +19,7 @@ var (
 	roleLibraries = map[string]dependencySet{
 		"assembly": {Production: `entgo.io/ent/dialect entgo.io/ent/dialect/sql github.com/gin-gonic/gin github.com/google/uuid
 github.com/google/wire github.com/imroc/req/v3 github.com/lib/pq github.com/redis/go-redis/v9
-go.uber.org/zap golang.org/x/term gopkg.in/yaml.v3`, Tests: `github.com/coder/websocket github.com/stretchr/testify/assert github.com/stretchr/testify/require
+go.uber.org/zap golang.org/x/term gopkg.in/yaml.v3`, Tests: `github.com/alicebob/miniredis/v2 github.com/coder/websocket github.com/stretchr/testify/assert github.com/stretchr/testify/require
 github.com/testcontainers/testcontainers-go/modules/postgres
 github.com/testcontainers/testcontainers-go/modules/redis github.com/tidwall/gjson
 go.uber.org/zap/zaptest/observer modernc.org/sqlite`},
@@ -116,6 +116,8 @@ github.com/stretchr/testify/suite`},
 		"internal/mcp": {Production: `internal/mcp/... internal/identity internal/identity/provider internal/identity/httpapi internal/identity/httpapi/authctx
 internal/audit internal/server/adminapi internal/server/httpx`, Tests: `ent ent/runtime internal/identity/postgres internal/infra/crypto internal/testutil/postgrescontainer migrations`},
 		"internal/requestlog": {Production: `internal/usage internal/requestlog/... internal/infra/telemetry/... internal/identity/httpapi/authctx internal/server/httpx`, Tests: `internal/testutil/postgrescontainer migrations`},
+		"internal/helaxis": {Production: `internal/helaxis/... internal/apikey internal/pkg/apperror internal/protocol internal/routing
+internal/identity/httpapi/authctx internal/pkg/locale internal/server/httpx`, Tests: ""},
 		"internal/modelcatalog": {Production: `internal/provider/modelrules internal/pkg/locale internal/modelcatalog internal/modelcatalog/provider internal/billing/pricing
 internal/egress internal/infra/httpclient/... internal/infra/telemetry/...`, Tests: `internal/billing internal/billing/provider
 internal/gateway/media internal/gateway/provider/modelidentity internal/routing/capability
@@ -290,8 +292,9 @@ internal/routing/capability internal/testutil/assertion migrations`},
 	}
 
 	leafDependencies = map[string]dependencySet{
-		"internal/site/content": {Production: "internal/site/content internal/pkg/locale", Tests: ""},
-		"internal/pkg/locale":   {Production: "internal/pkg/locale internal/pkg/apperror", Tests: ""},
+		"internal/helaxis/rediscache": {Production: "internal/helaxis", Tests: ""},
+		"internal/site/content":       {Production: "internal/site/content internal/pkg/locale", Tests: ""},
+		"internal/pkg/locale":         {Production: "internal/pkg/locale internal/pkg/apperror", Tests: ""},
 		"internal/provider/httpapi/dto": {Production: `internal/provider internal/provider/httpapi/dto internal/egress/httpapi/dto internal/routing
 internal/routing/httpapi/dto`, Tests: "internal/routing/capability"},
 		"internal/provider/modelrules": {Production: "internal/modelcatalog", Tests: ""},
@@ -424,6 +427,8 @@ internal/upstream/zhipu/...`, Tests: ""},
 	// File permissions bind imports to reviewed source files; neighboring files
 	// and target subpackages do not inherit these permissions.
 	filePermissions = []filePermission{
+		// The HelAxis HTTP scenario uses an in-memory Redis server through the registered app routes.
+		{Scope: "internal/app", Imports: "github.com/alicebob/miniredis/v2", Files: "helaxis_http_scenario_test.go"},
 		// Initial public HTML replaces a parsed mount host while preserving the
 		// surrounding application document, limiting HTML tree parsing to this renderer.
 		{Scope: "internal/web", Imports: "golang.org/x/net/html", Files: "public_pages_embed.go"},

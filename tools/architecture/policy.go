@@ -91,6 +91,8 @@ func locate(filename string) location {
 		return l
 	}
 	switch {
+	case within(dir, "internal/helaxis/rediscache"):
+		l.role = "redis"
 	case within(dir, "internal/pkg"), within(dir, "internal/protocol"),
 		strings.HasPrefix(dir, "internal/") && (slices.Contains(parts, "dto") || slices.Contains(parts, "contract")),
 		l.leaf != "" && !strings.HasPrefix(l.leaf, "internal/app/"):
@@ -297,6 +299,7 @@ func rulesFor(filename, standardLibrary string) []*dependencyRule {
 			}
 			forbidden = append(forbidden, "internal/gateway/media/provider/...", "internal/notification/smtp/...", "internal/site/filesystem/...", "internal/testutil/...", "internal/web/...")
 			forbidden = append(forbidden, serverImplementations()...)
+			forbidden = append(forbidden, "internal/helaxis/rediscache/...")
 			rules = append(rules, denyProject(forbidden))
 		}
 	case "http":
@@ -363,7 +366,7 @@ func implementationPaths(kinds ...string) []string {
 		}
 	}
 	if slices.Contains(kinds, "rediscache") {
-		result = append(result, "internal/upstream/anthropic/rediscache/...")
+		result = append(result, "internal/upstream/anthropic/rediscache/...", "internal/helaxis/rediscache/...")
 	}
 	return result
 }

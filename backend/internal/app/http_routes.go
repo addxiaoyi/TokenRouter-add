@@ -14,6 +14,7 @@ import (
 	creativehttp "github.com/TokenFlux/TokenRouter/internal/creative/httpapi"
 	gatewayhttp "github.com/TokenFlux/TokenRouter/internal/gateway/httpapi"
 	wshttp "github.com/TokenFlux/TokenRouter/internal/gateway/ws/httpapi"
+	helaxishttp "github.com/TokenFlux/TokenRouter/internal/helaxis/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/idempotency"
 	identityhttp "github.com/TokenFlux/TokenRouter/internal/identity/httpapi"
 	mcphttp "github.com/TokenFlux/TokenRouter/internal/mcp/httpapi"
@@ -32,12 +33,14 @@ import (
 	usagehttp "github.com/TokenFlux/TokenRouter/internal/usage/httpapi"
 )
 
-// http_routes.go mounts panel and gateway route families with their shared
-// security middleware. Panel routes share authentication, backend-mode policy,
-// limits, and audit instances assembled once by the application. Gateway
-// registration uses the engine directly for protocol paths, while
-// authentication, user, administrator, plugin, payment, and page registrars receive the
-// /api/v1 group.
+// http_routes.go composes application HTTP route families on shared Gin engines
+// and security middleware. Route mounts keep public, authenticated,
+// administrative, gateway, payment, and HelAxis device-consent entry points
+// ordered under one application assembly. Authentication mounts share current
+// user and administrator guards, public-IP and panel limits, and mutation audit
+// middleware. HelAxis also uses a fail-closed authentication limiter for native
+// device actions, while browser review requires a current user session and
+// approval records one audited choice from that user's personal group scope.
 
 // httpRouteSecurity carries the assembled guards and limiters used by route
 // families.
@@ -89,12 +92,14 @@ func provideHTTPRouteMount(auth authRouteMount, user userRouteMount, admin admin
 	}
 }
 
-// provideAuthRouteMount binds authentication, public settings, unsubscribe,
-// marketplace, and session routes. Its authentication limiter uses fail-close
-// dependency handling, while public settings use the panel public-IP limiter
-// supplied through security.
-// CCTest resolves personal credentials against their current owner and lifecycle,
-// and reads the target address from public site settings before vendor admission.
+// provideAuthRouteMount binds authentication, public settings, marketplace,
+// session, model-quality, and helAxis consent routes. It composes profile and
+// security-sensitive handlers with shared guards, then adds the personal API
+// Key model reader and fixed-site CCTest adapter. Public browser settings use a
+// public-IP panel limit; signed-in routes use global panel and user-mode guards.
+// Native pairing and polling require fail-closed Redis limits, while browser
+// approval uses the signed-in account context and mutation audit. CCTest checks
+// personal credential ownership and lifecycle against configured site URLs.
 func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 	ePublicSettings *sitehttp.PublicHandler,
 	eNotification *notificationhttp.Handler,
@@ -104,6 +109,7 @@ func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 	eKeys *apikey.APIKeyService,
 	eSite *site.PublicService,
 	eModels *gatewayhttp.ModelsHandler,
+	eHelaxis *helaxishttp.Handler,
 ) authRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity) {
 		v1.GET("/model-quality", security.Panel.PublicIP(), eQuality.List)
@@ -148,7 +154,21 @@ func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 		notificationhttp.RegisterUnsubscribeRoute(public, eNotification)
 		routinghttp.RegisterPublicMarketplaceRoutes(v1, eModelMarketplace)
 		identityhttp.RegisterSessionRoutes(v1, eAuth, guards)
+		registerHelaxisDeviceRoutes(v1, security, eHelaxis)
 	}
+}
+
+// registerHelaxisDeviceRoutes mounts native start and polling endpoints behind
+// fail-closed authentication limits. Browser review and approval require the
+// signed-in user's session, current user backend mode, and panel admission.
+// The approval write also receives mutation audit, and the desktop receives its
+// credential only through native polling after the browser records its choice.
+func registerHelaxisDeviceRoutes(v1 *gin.RouterGroup, security httpRouteSecurity, handler *helaxishttp.Handler) {
+	v1.POST("/helaxis/device", security.AuthLimiter.LimitWithOptions("helaxis-device-start", 10, time.Minute, servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose}), handler.Start)
+	v1.POST("/helaxis/device/status", security.AuthLimiter.LimitWithOptions("helaxis-device-poll", 240, time.Minute, servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose}), handler.Poll)
+	authorization := v1.Group("/helaxis/device/authorization", security.JWT, security.BackendUser, security.Panel.Global())
+	authorization.GET("", handler.Review)
+	authorization.POST("", security.Audit, handler.Approve)
 }
 
 // provideGatewayRouteMount returns gateway registration with the assembled

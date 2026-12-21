@@ -21,7 +21,7 @@
 | `api/`、`api/admin/` | HTTP 客户端、领域请求与响应类型；管理员专有接口位于 `admin` |
 | `stores/` | 认证、应用设置、公告、订阅、支付等跨页面状态 |
 | `pluginHost/` | 共享 Vue 运行时、插件资源加载、页面能力与 SDK 控件适配 |
-| `views/` | 路由页面及按业务归组的页面私有模块（管理端 `providers/`、`groups/`、`settings/`、`plugins/`、`ops/`、`orders/`、`affiliates/`、`risk-control/`、`mcp/`、`proxies/`，用户端 `payment/`、`keys/`，首页 `home/`） |
+| `views/` | 路由页面及按业务归组的页面私有模块（管理端 `providers/`、`groups/`、`settings/`、`plugins/`、`ops/`、`orders/`、`affiliates/`、`risk-control/`、`mcp/`、`proxies/`，用户端 `payment/`、`keys/`、`helaxis/`，首页 `home/`） |
 | `components/common/` | 基础控件与显示组件；表格及其列类型、列顺序逻辑共置于 `table` |
 | `components/layout/` | 应用外壳、导航和页面布局 |
 | `components/plugin/` | manifest 字段表单、权限展示和配置数值校验，供插件管理与领域表单复用 |
@@ -60,7 +60,7 @@
 - `api/` 不得依赖 `views/`、`components/`、`stores/`、`router/`、`composables/` 或 `pluginHost/`。
 - `components/` 不得依赖 `views/` 或 `pluginHost/` 实现；共享 `composables/` 不得依赖组件实现。
 - `pluginHost/` 可组合 API、store 和共享组件，不得导入 `views/`。
-- 13 个页面私有目录（`views/admin/{plugins,providers,groups,settings,risk-control,ops,orders,affiliates,mcp,proxies}/`、`views/user/{payment,keys}/`、`views/home/`）仅允许目录内部文件、登记的页面所有者及准确路由入口导入；跨模块测试例外按准确文件与目标登记。
+- 页面私有目录（`views/admin/{plugins,providers,groups,settings,risk-control,ops,orders,affiliates,mcp,proxies}/`、`views/user/{payment,keys}/`、`views/{home,helaxis}/`）仅允许目录内部文件、登记的页面所有者及准确路由入口导入；跨模块测试例外按准确文件与目标登记。
 
 运行时动态依赖与工具边界：
 

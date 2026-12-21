@@ -20,14 +20,16 @@ describe('application authentication guard', () => {
   // A visitor requests a protected destination with query and fragment state.
   // The login redirect retains that complete destination for the subsequent
   // authenticated visit.
-  it.each(['/dashboard?range=week#usage', '/admin/users?page=2', '/missing-route'])(
-    'preserves the intended destination for %s',
-    async (path) => {
-      const { navigation, next } = runGuard(path)
-      await navigation
-      expect(next).toHaveBeenCalledExactlyOnceWith({ path: '/login', query: { redirect: path } })
-    },
-  )
+  it.each([
+    '/dashboard?range=week#usage',
+    '/admin/users?page=2',
+    '/helaxis/authorize?user_code=ABCD-EFGH',
+    '/missing-route',
+  ])('preserves the intended destination for %s', async (path) => {
+    const { navigation, next } = runGuard(path)
+    await navigation
+    expect(next).toHaveBeenCalledExactlyOnceWith({ path: '/login', query: { redirect: path } })
+  })
 
   // Public destinations remain reachable before a browser session has been
   // restored. Their registered metadata grants access without redirecting
@@ -124,6 +126,19 @@ describe('application authentication guard', () => {
     expect(router.currentRoute.value.name).toBe('NotFound')
     expect(router.currentRoute.value.path).toBe('/missing-route')
     expect(document.title).toBe('404 Not Found - Example Site')
+  })
+})
+
+describe('signed-in HelAxis consent route', () => {
+  // Device authorization keeps the request code intact for a signed-in user without requiring an administrator role.
+  it('opens the HelAxis consent page for a signed-in user', async () => {
+    authStore.isAuthenticated = true
+    const destination = getRouter().resolve('/helaxis/authorize?user_code=ABCD-EFGH')
+    expect(destination.meta.requiresAuth).toBe(true)
+    expect(destination.meta.requiresAdmin).toBe(false)
+    const { navigation, next } = runGuard(destination.fullPath)
+    await navigation
+    expect(next).toHaveBeenCalledExactlyOnceWith()
   })
 })
 

@@ -27,6 +27,17 @@ export const publicRoutes: RouteRecordRaw[] = [
       title: 'Setup',
     },
   },
+  {
+    path: '/helaxis/authorize',
+    name: 'HelAxisAuthorization',
+    component: () => import('@/views/helaxis/HelAxisAuthorizationView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Authorize HelAxis',
+      titleKey: 'helaxisAuthorization.title',
+    },
+  },
 
   {
     path: '/home',

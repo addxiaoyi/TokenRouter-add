@@ -140,6 +140,7 @@ test('private ownership admits declared entries and rejects external implementat
     ['src/views/user/payment/', 'src/views/user/PaymentView.vue'],
     ['src/views/user/keys/', 'src/views/user/KeysView.vue'],
     ['src/views/home/', 'src/views/HomeView.vue'],
+    ['src/views/helaxis/', 'src/views/helaxis/HelAxisAuthorizationView.vue'],
     ['src/views/admin/mcp/', 'src/views/admin/McpManagementView.vue'],
     ['src/views/admin/proxies/', 'src/views/admin/ProxiesView.vue'],
     ['src/views/admin/risk-control/', 'src/views/admin/RiskControlView.vue'],
@@ -152,9 +153,14 @@ test('private ownership admits declared entries and rejects external implementat
     ['src/views/admin/ops/', 'src/views/admin/ops/OpsDashboard.vue'],
     ['src/views/admin/orders/', 'src/views/admin/orders/AdminOrdersView.vue'],
     ['src/views/admin/affiliates/', 'src/views/admin/affiliates/AdminAffiliateInvitesView.vue'],
+    ['src/views/helaxis/', 'src/views/helaxis/HelAxisAuthorizationView.vue'],
   ]) {
-    assert.equal(importViolation('src/router/routes/admin.ts', entry), null)
-    assert.ok(importViolation('src/router/routes/admin.ts', `${directory}privateHelper`))
+    const routeFile =
+      directory === 'src/views/helaxis/'
+        ? 'src/router/routes/public.ts'
+        : 'src/router/routes/admin.ts'
+    assert.equal(importViolation(routeFile, entry), null)
+    assert.ok(importViolation(routeFile, `${directory}privateHelper`))
     assert.ok(importViolation('src/views/RequestsView.vue', `${directory}privateHelper`))
   }
   assert.equal(
@@ -188,6 +194,7 @@ test('Windows source filenames preserve declared private ownership and exact exc
       '@/views/admin/providers/table/ProviderTableActions.vue',
     ],
     ['src/router/routes/admin.ts', '@/views/admin/providers/ProvidersView.vue'],
+    ['src/router/routes/public.ts', '@/views/helaxis/HelAxisAuthorizationView.vue'],
     ['src/views/admin/SettingsView.vue', '@/views/admin/settings/useSettings'],
     [
       'src/__tests__/integration/data-import.spec.ts',
@@ -213,6 +220,10 @@ test('Windows dependency checks retain forbidden layer and private-module edges'
     ['src/composables/useExample.ts', "import A from '@/components/A.vue'"],
     ['src/pluginHost/example.ts', "import A from '../views/Page.vue'"],
     ['src/views/user/KeysView.vue', "import A from '@/views/admin/providers/useList'"],
+    [
+      'src/views/helaxis/HelAxisAuthorizationView.vue',
+      "import A from '@/views/admin/providers/useList'",
+    ],
     ['src/router/routes/admin.ts', "import A from '@/views/admin/providers/useList'"],
     [
       'src/__tests__/integration/data-import.spec.ts',
