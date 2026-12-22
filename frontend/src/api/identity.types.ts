@@ -76,6 +76,7 @@ export interface User {
   role: 'admin' | 'user' // Assigned account access role.
   balance: number // Available account wallet balance.
   frozen_balance?: number // Balance currently reserved for asynchronous batch tasks.
+  stars_balance?: number // Free-group stars balance (1 star = baseline $1).
   concurrency: number // Maximum concurrent account requests.
   // A positive user RPM ceiling is checked independently after the effective
   // user-group ceiling. Zero disables only this user gate; group limits can still apply.

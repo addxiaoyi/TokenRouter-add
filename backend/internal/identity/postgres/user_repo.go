@@ -284,6 +284,11 @@ func (r *UserStore) GetByID(ctx context.Context, id int64) (*identitycore.User, 
 		return nil, err
 	}
 	out.CheckinRestrictedGroups = checkinGroups[id]
+	starsBalances, err := r.loadStarsBalances(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	out.StarsBalance = starsBalances[id]
 	out.GroupRestrictionsLoaded = true
 	return out, nil
 }
@@ -318,6 +323,11 @@ func (r *UserStore) GetByIDIncludeDeleted(ctx context.Context, id int64) (*ident
 		return nil, err
 	}
 	out.CheckinRestrictedGroups = checkinGroups[id]
+	starsBalances, err := r.loadStarsBalances(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	out.StarsBalance = starsBalances[id]
 	out.GroupRestrictionsLoaded = true
 	return out, nil
 }
@@ -362,6 +372,11 @@ func (r *UserStore) GetByEmail(ctx context.Context, email string) (*identitycore
 		return nil, err
 	}
 	out.CheckinRestrictedGroups = checkinGroups[m.ID]
+	starsBalances, err := r.loadStarsBalances(ctx, []int64{m.ID})
+	if err != nil {
+		return nil, err
+	}
+	out.StarsBalance = starsBalances[m.ID]
 	out.GroupRestrictionsLoaded = true
 	return out, nil
 }
@@ -858,11 +873,16 @@ func (r *UserStore) ListWithFilters(ctx context.Context, params pagination.Pagin
 	if err != nil {
 		return nil, nil, err
 	}
+	starsBalances, err := r.loadStarsBalances(ctx, userIDs)
+	if err != nil {
+		return nil, nil, err
+	}
 	for id, u := range userMap {
 		if groups, ok := disabledPublicGroupsByUser[id]; ok {
 			u.DisabledPublicGroups = groups
 		}
 		u.CheckinRestrictedGroups = checkinGroups[id]
+		u.StarsBalance = starsBalances[id]
 		u.GroupRestrictionsLoaded = true
 	}
 
@@ -1668,6 +1688,11 @@ func (r *UserStore) GetFirstAdmin(ctx context.Context) (*identitycore.User, erro
 		return nil, err
 	}
 	out.CheckinRestrictedGroups = checkinGroups[m.ID]
+	starsBalances, err := r.loadStarsBalances(ctx, []int64{m.ID})
+	if err != nil {
+		return nil, err
+	}
+	out.StarsBalance = starsBalances[m.ID]
 	out.GroupRestrictionsLoaded = true
 	return out, nil
 }

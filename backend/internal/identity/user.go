@@ -79,9 +79,12 @@ type User struct {
 	PasswordHash   string  // stored bcrypt password hash
 	Role           string  // stored global account role
 	Balance        float64 // available account balance in USD
-	FrozenBalance  float64 // held account balance in USD
-	Concurrency    int     // concurrent request allowance
-	Status         string  // stored account lifecycle status
+	// StarsBalance is the Free-group stars balance (1 star = baseline $1),
+	// loaded from the site stars account table when present; zero otherwise.
+	StarsBalance  float64
+	FrozenBalance float64 // held account balance in USD
+	Concurrency   int     // concurrent request allowance
+	Status        string  // stored account lifecycle status
 	// AllowedGroups lists explicit exclusive-group grants used by CanBindGroup.
 	// Public-group eligibility instead reads DisabledPublicGroups, keeping grants
 	// and denials distinct.

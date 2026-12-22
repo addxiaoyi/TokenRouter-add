@@ -1,7 +1,8 @@
 import { getLocale } from '@/i18n'
 
 /**
- * formatters.ts formats cache counts, billing multipliers, and token-range labels.
+ * formatters.ts formats cache counts, billing multipliers, stars balances, and
+ * token-range labels.
  * Cache totals use the application locale, while compact ranges use the browser's
  * numeric locale and lowercase units. Multiplier formatting retains small fractional
  * rates that fixed two-decimal output would obscure.
@@ -19,6 +20,19 @@ export function formatCacheTokens(tokens: number): string {
   if (tokens >= 1000000) return `${(tokens / 1000000).toFixed(1)}M`
   if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}K`
   return tokens.toLocaleString(getLocale())
+}
+
+/**
+ * formatStarsBalance renders a Free-group stars balance with locale grouping.
+ * Balances of at least ten stars keep two fractional digits; smaller balances
+ * keep four so single-request deductions stay visible. Non-finite input is zero.
+ */
+export function formatStarsBalance(value: number | null | undefined): string {
+  const amount = Number.isFinite(Number(value)) ? Number(value) : 0
+  return new Intl.NumberFormat(getLocale(), {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: Math.abs(amount) >= 10 ? 2 : 4,
+  }).format(amount)
 }
 
 /**

@@ -27,6 +27,7 @@ type User[K any] struct {
 	Role            string  `json:"role"`           // global account role
 	Balance         float64 `json:"balance"`        // USD
 	FrozenBalance   float64 `json:"frozen_balance"` // USD
+	StarsBalance    float64 `json:"stars_balance"`  // Free-group stars (1 star = baseline $1)
 	Concurrency     int     `json:"concurrency"`    // account concurrency allowance
 	Status          string  `json:"status"`         // account lifecycle status
 	// AllowedGroups retains the account slice of exclusive-group grants. Callers
@@ -121,6 +122,7 @@ func UserFromIdentityShallow[K any](u *identity.User) *User[K] {
 		Role:                       u.Role,
 		Balance:                    u.Balance,
 		FrozenBalance:              u.FrozenBalance,
+		StarsBalance:               u.StarsBalance,
 		Concurrency:                u.Concurrency,
 		Status:                     u.Status,
 		AllowedGroups:              u.AllowedGroups,

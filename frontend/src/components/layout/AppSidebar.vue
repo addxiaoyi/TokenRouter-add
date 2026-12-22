@@ -331,6 +331,12 @@
           >
             {{ formattedBalance }}
           </span>
+          <span
+            class="mt-0.5 block truncate font-mono text-xs tabular-nums text-amber-600 dark:text-amber-300"
+            :title="starsTitle"
+          >
+            ★ {{ formattedStars }} 星辰
+          </span>
         </span>
       </button>
 
@@ -381,6 +387,13 @@
                 {{ formattedBalance }}
               </span>
             </router-link>
+            <div class="menu-item text-xs" :title="starsTitle">
+              <span class="shrink-0 text-amber-500">★</span>
+              <span class="flex-1">星辰余额</span>
+              <span class="font-mono text-xs tabular-nums text-gray-500 dark:text-dark-400">
+                {{ formattedStars }}
+              </span>
+            </div>
             <router-link to="/keys" class="menu-item text-xs" @click="accountMenuOpen = false">
               <Icon name="key" size="sm" class="shrink-0" />
               {{ t('nav.apiKeys') }}
@@ -449,6 +462,7 @@ import { useAdminSettingsStore, useAppStore, useAuthStore, useOnboardingStore } 
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
+import { formatStarsBalance } from '@/utils/formatters'
 import { usePageMeta } from '@/composables/usePageMeta'
 import { useTheme, type ThemePalette } from '@/composables/useTheme'
 import { useNavigationItems, type NavItem } from '@/components/layout/navigationItems'
@@ -592,6 +606,10 @@ const formattedBalance = computed(() => {
   const text = formatBalanceAmount(amount)
   return text.startsWith(balanceUnitSymbol.value) ? text : `${balanceUnitSymbol.value}${text}`
 })
+// formattedStars shows the Free-group stars balance beside the wallet balance;
+// one star equals one baseline dollar of model pricing.
+const formattedStars = computed(() => formatStarsBalance(user.value?.stars_balance))
+const starsTitle = 'Free 分组星辰余额（1 星辰 = 基准价 $1，每日签到领 500–3000 星辰）'
 
 const paletteOptions: Array<{ id: ThemePalette; label: string; swatch: string }> = [
   { id: 'terracotta', label: '暖玉', swatch: '#C96442' },

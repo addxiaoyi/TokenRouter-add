@@ -178,6 +178,12 @@
               {{ formatHeaderMoney(availableBalance, false) }}
             </span>
             <span
+              class="ml-2 font-semibold tabular-nums text-amber-600 dark:text-amber-300"
+              :title="starsTitle"
+            >
+              ★ {{ formattedStars }} 星辰
+            </span>
+            <span
               v-if="frozenBalance > 0"
               class="ml-1 text-xs font-medium text-amber-600 dark:text-amber-300"
               :title="balanceFrozenLabel"
@@ -257,6 +263,17 @@
                     >
                       {{ balanceFrozenLabel }}
                     </span>
+                  </span>
+                </div>
+                <div
+                  class="flex items-baseline justify-between gap-3 px-2.5 pb-1 pt-1"
+                  :title="starsTitle"
+                >
+                  <span class="text-xs text-primary-900/60 dark:text-dark-400">★ 星辰余额</span>
+                  <span
+                    class="text-sm font-semibold tabular-nums text-amber-600 dark:text-amber-300"
+                  >
+                    {{ formattedStars }}
                   </span>
                 </div>
               </div>
@@ -403,6 +420,7 @@ import type { IconName } from '@/components/icons'
 import VersionBadge from '@/components/admin/system/VersionBadge.vue'
 import { sanitizeUrl } from '@/utils/url'
 import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
+import { formatStarsBalance } from '@/utils/formatters'
 import { usePageMeta } from '@/composables/usePageMeta'
 import { useScrollAtmosphere } from '@/composables/useScrollAtmosphere'
 import { useTheme, type ThemeMode, type ThemePalette } from '@/composables/useTheme'
@@ -563,6 +581,10 @@ const docUrl = computed(() => sanitizeUrl(appStore.docUrl))
 const avatarUrl = computed(() => user.value?.avatar_url?.trim() || '')
 const availableBalance = computed(() => Number(user.value?.balance || 0))
 const frozenBalance = computed(() => Number(user.value?.frozen_balance || 0))
+// formattedStars shows the Free-group stars balance beside the wallet balance;
+// one star equals one baseline dollar of model pricing.
+const formattedStars = computed(() => formatStarsBalance(user.value?.stars_balance))
+const starsTitle = 'Free 分组星辰余额（1 星辰 = 基准价 $1，每日签到领 500–3000 星辰）'
 // balanceFrozenText uses a Chinese label when translation lookup returns the key; the
 // complete label combines that text with the formatted frozen amount.
 const balanceFrozenText = computed(() =>
