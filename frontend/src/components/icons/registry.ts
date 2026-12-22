@@ -96,6 +96,7 @@ import ShieldCheckIcon from './artwork/shield-check'
 import ShieldXIcon from './artwork/shield-x'
 import SlidersHorizontalIcon from './artwork/sliders-horizontal'
 import SparklesIcon from './artwork/sparkles'
+import StarsIcon from './artwork/stars'
 import SquareIcon from './artwork/square'
 import SquareDashedIcon from './artwork/square-dashed'
 import SquarePenIcon from './artwork/square-pen'
@@ -208,6 +209,7 @@ export const icons = {
   bell: BellIcon,
   bolt: ZapIcon,
   sparkles: SparklesIcon,
+  stars: StarsIcon, // Helstare stars currency.
   cloud: CloudIcon,
   server: ServerIcon,
   sun: SunIcon,

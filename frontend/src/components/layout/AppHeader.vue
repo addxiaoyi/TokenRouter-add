@@ -178,10 +178,11 @@
               {{ formatHeaderMoney(availableBalance, false) }}
             </span>
             <span
-              class="ml-2 font-semibold tabular-nums text-amber-600 dark:text-amber-300"
+              class="ml-2 inline-flex items-center gap-1 align-middle font-semibold tabular-nums text-amber-600 dark:text-amber-300"
               :title="starsTitle"
             >
-              ★ {{ formattedStars }} 星辰
+              <Icon name="stars" class="h-[15px] w-[15px]" />
+              {{ formattedStars }} 星辰
             </span>
             <span
               v-if="frozenBalance > 0"
@@ -269,7 +270,12 @@
                   class="flex items-baseline justify-between gap-3 px-2.5 pb-1 pt-1"
                   :title="starsTitle"
                 >
-                  <span class="text-xs text-primary-900/60 dark:text-dark-400">★ 星辰余额</span>
+                  <span
+                    class="inline-flex items-center gap-1.5 text-xs text-primary-900/60 dark:text-dark-400"
+                  >
+                    <Icon name="stars" class="h-[15px] w-[15px]" />
+                    星辰余额
+                  </span>
                   <span
                     class="text-sm font-semibold tabular-nums text-amber-600 dark:text-amber-300"
                   >

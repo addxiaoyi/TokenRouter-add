@@ -332,10 +332,11 @@
             {{ formattedBalance }}
           </span>
           <span
-            class="mt-0.5 block truncate font-mono text-xs tabular-nums text-amber-600 dark:text-amber-300"
+            class="mt-0.5 flex items-center gap-1 font-mono text-xs tabular-nums text-amber-600 dark:text-amber-300"
             :title="starsTitle"
           >
-            ★ {{ formattedStars }} 星辰
+            <Icon name="stars" class="h-[15px] w-[15px]" />
+            <span class="truncate">{{ formattedStars }} 星辰</span>
           </span>
         </span>
       </button>
@@ -388,7 +389,7 @@
               </span>
             </router-link>
             <div class="menu-item text-xs" :title="starsTitle">
-              <span class="shrink-0 text-amber-500">★</span>
+              <Icon name="stars" size="sm" class="shrink-0" />
               <span class="flex-1">星辰余额</span>
               <span class="font-mono text-xs tabular-nums text-gray-500 dark:text-dark-400">
                 {{ formattedStars }}
