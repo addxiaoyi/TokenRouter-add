@@ -22,6 +22,22 @@ import (
 // while keeping the displayed observation window effectively current.
 const monitoringCacheTTL = 30 * time.Second
 
+// monitoringQueryTimeout bounds one shared aggregate computation by window
+// size. A seven-day window scans roughly seven times the rows of the default
+// day view, so a single fixed bound either starves the long window or lets a
+// stuck day query hold every waiter; scaling keeps both bounded while the
+// singleflight cache shares the wait across concurrent refreshes.
+func monitoringQueryTimeout(hours int) time.Duration {
+	switch {
+	case hours > 72:
+		return 60 * time.Second
+	case hours > 24:
+		return 45 * time.Second
+	default:
+		return 30 * time.Second
+	}
+}
+
 // user_monitoring.go assembles user-visible service health with current group grants.
 // Public active groups and explicitly granted exclusive groups are the only
 // inputs to aggregate queries. Administrator identity does not bypass user-view
@@ -35,8 +51,11 @@ const monitoringCacheTTL = 30 * time.Second
 // concurrent retries those scans saturated the database and timed each other
 // out. Authorization is still resolved on every request and the cache key
 // contains the authorized group or offer set, so revoked access changes the
-// key instead of serving a stale snapshot. A cached snapshot's window end can
-// lag real time by at most the cache TTL.
+// key instead of serving a stale snapshot. A fresh snapshot's window end lags
+// real time by at most the cache TTL; when a recomputation fails, the last
+// successful snapshot for the same authorized scope is served instead of an
+// error, so a transient database stall degrades to older observations rather
+// than a failed page update.
 
 // userMonitoring joins permission readers to the bounded Ops aggregate store.
 type userMonitoring struct {
@@ -50,8 +69,9 @@ type userMonitoring struct {
 
 // monitoringSnapshotCache coalesces concurrent aggregate reads per authorized
 // scope and reuses each successful snapshot until its TTL expires. Errors are
-// never cached, so a transient failure retries on the next request instead of
-// pinning an error state for the TTL.
+// never cached as snapshots; a failed recomputation falls back to the expired
+// snapshot for the same scope when one exists, and the next request retries
+// the computation instead of pinning an error state for the TTL.
 type monitoringSnapshotCache struct {
 	mu       sync.Mutex                      // guards entries and inflight
 	entries  map[string]monitoringCacheEntry // successful snapshots by scope key
@@ -110,6 +130,11 @@ func (c *monitoringSnapshotCache) do(ctx context.Context, key string, compute fu
 	c.mu.Lock()
 	if call.err == nil {
 		c.entries[key] = monitoringCacheEntry{value: call.value, expires: time.Now().Add(monitoringCacheTTL)}
+	} else if entry, ok := c.entries[key]; ok {
+		// Serve the last successful snapshot for this authorized scope rather
+		// than failing every waiter; the entry stays expired, so the next
+		// request retries the computation and replaces it on success.
+		call.value, call.err = entry.value, nil
 	}
 	delete(c.inflight, key)
 	c.mu.Unlock()
@@ -141,7 +166,7 @@ func (s userMonitoring) Read(ctx context.Context, userID int64, hours int) (ops.
 		snapshot.BucketMinutes = ops.UserMonitoringBucketMinutes(snapshot.Start, snapshot.End)
 		// Detach from the leader's request so its disconnect cannot fail the
 		// shared computation for every waiter; the timeout still bounds it.
-		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), monitoringQueryTimeout(hours))
 		defer cancel()
 		groups, err := s.metrics.ReadUserMonitoring(queryCtx, visible, snapshot.Start, snapshot.End)
 		snapshot.Groups = groups
@@ -196,7 +221,7 @@ func (s userMonitoring) ReadModels(ctx context.Context, userID int64, offers []o
 		snapshot.BucketMinutes = ops.UserMonitoringBucketMinutes(snapshot.Start, snapshot.End)
 		// Detach from the leader's request so its disconnect cannot fail the
 		// shared computation for every waiter; the timeout still bounds it.
-		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), monitoringQueryTimeout(24))
 		defer cancel()
 		models, err := s.modelMetrics.ReadUserModelMonitoring(queryCtx, authorized, snapshot.Start, snapshot.End)
 		snapshot.Models = models

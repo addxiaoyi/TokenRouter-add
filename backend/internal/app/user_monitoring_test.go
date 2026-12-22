@@ -94,3 +94,41 @@ func TestUserMonitoringRetainsUnavailableGroups(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []int64{1}, metrics.ids)
 }
+
+// TestMonitoringSnapshotCacheServesStaleOnError reproduces a recomputation
+// failing after a successful snapshot expired. Waiters receive the last
+// successful snapshot instead of an error, and the following request retries
+// the computation because the stale entry remains expired.
+func TestMonitoringSnapshotCacheServesStaleOnError(t *testing.T) {
+	cache := newMonitoringSnapshotCache()
+	value, err := cache.do(t.Context(), "groups:24:1", func() (any, error) {
+		return "fresh", nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "fresh", value)
+
+	// Expire the entry so the next read recomputes instead of reusing it.
+	cache.mu.Lock()
+	entry := cache.entries["groups:24:1"]
+	entry.expires = time.Now().Add(-time.Second)
+	cache.entries["groups:24:1"] = entry
+	cache.mu.Unlock()
+
+	value, err = cache.do(t.Context(), "groups:24:1", func() (any, error) {
+		return nil, context.DeadlineExceeded
+	})
+	require.NoError(t, err)
+	require.Equal(t, "fresh", value)
+
+	value, err = cache.do(t.Context(), "groups:24:1", func() (any, error) {
+		return "recovered", nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "recovered", value)
+
+	// A scope without any successful snapshot still surfaces the failure.
+	_, err = cache.do(t.Context(), "groups:24:2", func() (any, error) {
+		return nil, context.DeadlineExceeded
+	})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+}

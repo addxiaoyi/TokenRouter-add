@@ -78,7 +78,7 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
             AND probe_settings.collection='settings' AND probe_settings.key='settings'
     ), candidate_usage AS MATERIALIZED (
         SELECT u.group_id,u.api_key_id,u.request_id,u.created_at,u.model,u.duration_ms,
-            `+usageTTFTSQL("u")+` AS ttft,u.output_tokens,(CASE WHEN u.timings->>'upstream_stream'='true' AND u.timings->>'upstream_complete'='true' AND u.timings->>'usage_complete'='true' AND u.output_tokens>0 THEN (u.timings->'values'->>'upstream_last_output_ms')::bigint-(u.timings->'values'->>'upstream_first_output_ms')::bigint END) AS decode_ms,
+            `+usageTTFTSQL("u")+` AS ttft,u.output_tokens,(CASE WHEN u.tps_value>0 THEN u.output_tokens*1000.0/u.tps_value END) AS decode_ms,
             `+usageCacheRateSQL("u")+` AS cache_rate,
             u.input_tokens,u.cache_creation_tokens,u.cache_read_tokens
         FROM usage_logs u JOIN requested r
@@ -180,7 +180,7 @@ func (s *UserMonitoringStore) ReadUserModelMonitoring(ctx context.Context, offer
         SELECT *,date_bin($5 * interval '1 minute',created_at,
             TIMESTAMPTZ '2000-01-01 00:00:00+00') AS bucket FROM observations
     ) SELECT group_id,model,bucket,sum(success),sum(errors),avg(duration),avg(ttft),
-        (sum(output_tokens) FILTER (WHERE decode_ms>=100)*1000.0/nullif(sum(decode_ms) FILTER (WHERE decode_ms>=100),0)),
+        (sum(output_tokens) FILTER (WHERE decode_ms IS NOT NULL)*1000.0/nullif(sum(decode_ms) FILTER (WHERE decode_ms IS NOT NULL),0)),
         COALESCE(sum(input_tokens),0),COALESCE(sum(cache_creation_tokens),0),COALESCE(sum(cache_read_tokens),0),avg(cache_rate)
     FROM bucketed GROUP BY GROUPING SETS ((group_id,model),(group_id,model,bucket))
     ORDER BY group_id,model,bucket NULLS FIRST`, pq.Array(groupIDs), pq.Array(names), start, end, ops.UserMonitoringBucketMinutes(start, end))

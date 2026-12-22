@@ -316,21 +316,22 @@ func usageTPSExprSQL(alias string) string {
 }
 
 // usageWeightedTPSSQL aggregates decode speed token-weighted: total output
-// tokens over total decode milliseconds, deriving the interval from stored
-// timings so historical rows need no backfill. Averaging per-request TPS
-// lets many tiny replies dominate and understates observed speed.
+// tokens over total decode time. The decode interval is recovered from the
+// precomputed tps_value column (output_tokens*1000/tps_value) instead of
+// re-parsing the timings JSONB document per row, which forced heap fetches
+// of the kilobyte-scale document and pushed monitoring aggregates past their
+// timeout. tps_value is rounded to one decimal at write time, so the
+// recovered interval carries a sub-0.1 TPS error at group scale; rows without
+// a measured decode interval stay excluded rather than counting as zero
+// speed. Averaging per-request TPS instead would let many tiny replies
+// dominate and understate observed speed.
 func usageWeightedTPSSQL(alias string) string {
 	prefix := ""
 	if alias != "" {
 		prefix = alias + "."
 	}
-	decodeDuration := "((" + prefix + "timings->'values'->>'upstream_last_output_ms')::bigint-" +
-		"(" + prefix + "timings->'values'->>'upstream_first_output_ms')::bigint)"
-	eligible := prefix + "timings->>'upstream_stream'='true' AND " + prefix +
-		"timings->>'upstream_complete'='true' AND " + prefix + "timings->>'usage_complete'='true' AND " +
-		prefix + "output_tokens>0 AND " + decodeDuration + ">=100"
-	return "(sum(" + prefix + "output_tokens) FILTER (WHERE " + eligible + ")*1000.0" +
-		"/nullif(sum(" + decodeDuration + ") FILTER (WHERE " + eligible + "),0))"
+	return "(sum(" + prefix + "output_tokens) FILTER (WHERE " + prefix + "tps_value>0)*1000.0" +
+		"/nullif(sum(" + prefix + "output_tokens*1000.0/" + prefix + "tps_value) FILTER (WHERE " + prefix + "tps_value>0),0))"
 }
 
 // usageCacheRateSQL is one request's cache-read share of its input side.
