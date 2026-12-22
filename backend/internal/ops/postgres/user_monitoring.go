@@ -105,7 +105,7 @@ func (s *UserMonitoringStore) ReadUserMonitoring(ctx context.Context, groups []o
         SELECT DISTINCT e.request_id,e.group_id,e.api_key_id
         FROM ops_error_logs e
         WHERE e.group_id=ANY($1)
-            AND e.created_at>=$2-interval '1 day' AND e.created_at<$3+interval '1 day'
+            AND e.created_at>=$2::timestamptz-interval '1 day' AND e.created_at<$3::timestamptz+interval '1 day'
             AND `+userMonitoringFailureEligibilitySQL("e")+`
             AND NOT EXISTS (SELECT 1 FROM probe_keys probe WHERE probe.id=e.api_key_id)
     ), successful AS MATERIALIZED (
