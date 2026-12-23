@@ -164,6 +164,8 @@ func PublicInputKeys() []string {
 		"microsoft_oauth_redirect_url",
 		"feishu_oauth_redirect_url",
 		"alipay_oauth_redirect_url",
+		"alipay_oauth_app_cert_sn",
+		"alipay_oauth_root_cert_sn",
 		"sms_login_enabled",
 		"dingtalk_connect_enabled",
 		"wechat_connect_enabled",

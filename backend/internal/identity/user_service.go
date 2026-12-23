@@ -323,7 +323,7 @@ func (s *UserService) ProfileApplyExplicitProviderAvailability(ctx context.Conte
 		"gitlab_oauth_enabled", "gitlab_oauth_client_id", "gitlab_oauth_client_secret", "gitlab_oauth_redirect_url",
 		"microsoft_oauth_enabled", "microsoft_oauth_client_id", "microsoft_oauth_client_secret", "microsoft_oauth_redirect_url",
 		"feishu_oauth_enabled", "feishu_oauth_client_id", "feishu_oauth_client_secret", "feishu_oauth_redirect_url",
-		"alipay_oauth_enabled", "alipay_oauth_client_id", "alipay_oauth_client_secret", "alipay_oauth_redirect_url",
+		"alipay_oauth_enabled", "alipay_oauth_client_id", "alipay_oauth_client_secret", "alipay_oauth_redirect_url", "alipay_oauth_app_cert_sn", "alipay_oauth_root_cert_sn",
 	})
 	if err != nil {
 		// Failed availability reads leave existing relationship views intact;

@@ -64,6 +64,8 @@ export function buildIdentitySettingsPayload(
     | 'alipay_oauth_client_id'
     | 'alipay_oauth_client_secret'
     | 'alipay_oauth_redirect_url'
+    | 'alipay_oauth_app_cert_sn'
+    | 'alipay_oauth_root_cert_sn'
     | 'qq_connect_enabled'
     | 'qq_connect_client_id'
     | 'qq_connect_client_secret'
@@ -169,6 +171,8 @@ export function buildIdentitySettingsPayload(
   | 'alipay_oauth_client_id'
   | 'alipay_oauth_client_secret'
   | 'alipay_oauth_redirect_url'
+  | 'alipay_oauth_app_cert_sn'
+  | 'alipay_oauth_root_cert_sn'
   | 'qq_connect_enabled'
   | 'qq_connect_client_id'
   | 'qq_connect_client_secret'
@@ -281,6 +285,8 @@ export function buildIdentitySettingsPayload(
     alipay_oauth_client_id: form.alipay_oauth_client_id,
     alipay_oauth_client_secret: form.alipay_oauth_client_secret?.trim() || undefined,
     alipay_oauth_redirect_url: form.alipay_oauth_redirect_url,
+    alipay_oauth_app_cert_sn: form.alipay_oauth_app_cert_sn,
+    alipay_oauth_root_cert_sn: form.alipay_oauth_root_cert_sn,
     qq_connect_enabled: form.qq_connect_enabled,
 
     qq_connect_client_id: form.qq_connect_client_id,

@@ -365,6 +365,34 @@ func TestSocialAlipayResolveSignsGatewayCalls(t *testing.T) {
 	require.NotContains(t, err.Error(), "not-a-key")
 }
 
+// TestSocialAlipayCertificateModeParams ensures certificate-mode serial
+// numbers ride as signed gateway parameters under Alipay's parameter names.
+func TestSocialAlipayCertificateModeParams(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	var form url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.NoError(t, r.ParseForm())
+		form = r.Form
+		verifyAlipaySignature(t, r.Form, &key.PublicKey)
+		_, err := w.Write([]byte(`{}`))
+		require.NoError(t, err)
+	}))
+	t.Cleanup(server.Close)
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	require.NoError(t, err)
+	options := identity.SocialOAuthOptions{
+		Provider: identity.SocialAlipay, ClientID: "app-fixture",
+		ClientSecret: base64.StdEncoding.EncodeToString(der),
+		AppCertSN:    "app-sn-fixture", RootCertSN: "root-sn-fixture",
+	}
+	status, _, err := alipayGatewayCall(context.Background(), server.URL, options, "alipay.system.oauth.token", url.Values{"grant_type": {"authorization_code"}, "code": {"auth-code"}})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, status)
+	require.Equal(t, "app-sn-fixture", form.Get("app_cert_sn"))
+	require.Equal(t, "root-sn-fixture", form.Get("alipay_root_cert_sn"))
+}
+
 // verifyAlipaySignature recomputes the gateway signing text from decoded form
 // parameters and checks the RSA2 signature against the fixture public key.
 func verifyAlipaySignature(t *testing.T, form url.Values, publicKey *rsa.PublicKey) {

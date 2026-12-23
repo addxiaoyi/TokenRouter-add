@@ -346,6 +346,12 @@ func DiffSettings(before *composite.Snapshot, after *composite.Snapshot, beforeA
 	if before.AlipayOAuthRedirectURL != after.AlipayOAuthRedirectURL {
 		changed = append(changed, "alipay_oauth_redirect_url")
 	}
+	if before.AlipayOAuthAppCertSN != after.AlipayOAuthAppCertSN {
+		changed = append(changed, "alipay_oauth_app_cert_sn")
+	}
+	if before.AlipayOAuthRootCertSN != after.AlipayOAuthRootCertSN {
+		changed = append(changed, "alipay_oauth_root_cert_sn")
+	}
 	if before.QQConnectClientID != after.QQConnectClientID {
 		changed = append(changed, "qq_connect_client_id")
 	}

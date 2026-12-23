@@ -82,3 +82,37 @@ func TestSocialIdentityUnbindProtection(t *testing.T) {
 		require.Equal(t, provider, AuthNormalizeOAuthSignupSource(provider))
 	}
 }
+
+// TestAlipayCertificateModeSettings checks the SN pair round-trips through
+// stored values and the administrator view, half-configured pairs are
+// rejected on write and hidden publicly, and key mode stays valid.
+func TestAlipayCertificateModeSettings(t *testing.T) {
+	values := map[string]string{
+		"alipay_oauth_enabled": "true", "alipay_oauth_client_id": "app",
+		"alipay_oauth_client_secret": "private",
+		"alipay_oauth_app_cert_sn":   "app-sn", "alipay_oauth_root_cert_sn": "root-sn",
+	}
+	settings := SocialOAuthSettingsFromValues(values)
+	require.Equal(t, "app-sn", settings.AlipayOAuthAppCertSN)
+	require.Equal(t, "root-sn", settings.AlipayOAuthRootCertSN)
+	view := settings.PublicView()
+	require.Equal(t, "app-sn", view.AlipayOAuthAppCertSN)
+	require.Equal(t, "root-sn", view.AlipayOAuthRootCertSN)
+	require.True(t, SocialOAuthPublicEnabled(values, SocialAlipay))
+	updates := map[string]string{}
+	settings.appendUpdates(updates)
+	require.Equal(t, "app-sn", updates["alipay_oauth_app_cert_sn"])
+	require.Equal(t, "root-sn", updates["alipay_oauth_root_cert_sn"])
+	require.NoError(t, validateSocialOAuthUpdates(updates, values))
+
+	half := map[string]string{"alipay_oauth_app_cert_sn": "app-sn"}
+	require.Error(t, validateSocialOAuthUpdates(half, map[string]string{}))
+	halfValues := map[string]string{
+		"alipay_oauth_enabled": "true", "alipay_oauth_client_id": "app",
+		"alipay_oauth_client_secret": "private", "alipay_oauth_root_cert_sn": "root-sn",
+	}
+	require.False(t, SocialOAuthPublicEnabled(halfValues, SocialAlipay))
+	delete(values, "alipay_oauth_app_cert_sn")
+	delete(values, "alipay_oauth_root_cert_sn")
+	require.True(t, SocialOAuthPublicEnabled(values, SocialAlipay))
+}

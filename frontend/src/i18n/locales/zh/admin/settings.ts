@@ -449,6 +449,9 @@ export default {
         '在飞书开放平台创建企业自建应用，在「凭证与基础信息」复制 App ID 和 App Secret，并将下方地址填入「安全设置」的重定向 URL。',
       alipayHint:
         '在支付宝开放平台创建应用并开通支付宝登录（获取会员信息）。Client ID 填 App ID，密钥填应用 RSA 私钥（RSA2），并将下方地址填入授权回调地址。',
+      alipayAppCertSn: '应用证书 SN（app_cert_sn）',
+      alipayRootCertSn: '支付宝根证书 SN（alipay_root_cert_sn）',
+      alipayCertHint: '证书加签模式必填两项；密钥模式两项都留空。',
       alipaySecretLabel: 'RSA 私钥',
       alipaySecretNeeded: '请输入应用 RSA 私钥',
       alipaySecretHint:

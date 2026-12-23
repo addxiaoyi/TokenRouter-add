@@ -37,6 +37,31 @@
           </p>
         </div>
       </div>
+      <div v-if="provider === 'alipay'" class="grid gap-4 md:grid-cols-2">
+        <div>
+          <label for="alipay-app-cert-sn" class="input-label">{{
+            t('admin.settings.social.alipayAppCertSn')
+          }}</label>
+          <input
+            id="alipay-app-cert-sn"
+            v-model.trim="form.alipay_oauth_app_cert_sn"
+            class="input font-mono text-sm"
+            autocomplete="off"
+          />
+        </div>
+        <div>
+          <label for="alipay-root-cert-sn" class="input-label">{{
+            t('admin.settings.social.alipayRootCertSn')
+          }}</label>
+          <input
+            id="alipay-root-cert-sn"
+            v-model.trim="form.alipay_oauth_root_cert_sn"
+            class="input font-mono text-sm"
+            autocomplete="off"
+          />
+          <p class="input-hint">{{ t('admin.settings.social.alipayCertHint') }}</p>
+        </div>
+      </div>
       <div>
         <label :for="`${provider}-callback`" class="input-label">{{
           t('admin.settings.social.callback')

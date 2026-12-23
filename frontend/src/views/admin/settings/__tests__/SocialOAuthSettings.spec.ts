@@ -46,6 +46,10 @@ describe('SocialOAuthSettings', () => {
       expect(payload[`${provider}_oauth_enabled`]).toBe(true)
       expect(payload[`${provider}_oauth_client_id`]).toBe('client-id')
       expect(payload[`${provider}_oauth_client_secret`]).toBeUndefined()
+      if (provider === 'alipay') {
+        await wrapper.get('#alipay-app-cert-sn').setValue('app-sn')
+        await wrapper.get('#alipay-root-cert-sn').setValue('root-sn')
+      }
       await wrapper.get(`#${provider}-client-secret`).setValue('new-secret')
       await wrapper.get(`#${provider}-callback`).setValue('https://login.example/custom/callback')
       payload = buildIdentitySettingsPayload(form, 'open')
@@ -53,6 +57,10 @@ describe('SocialOAuthSettings', () => {
       expect(payload[`${provider}_oauth_redirect_url`]).toBe(
         'https://login.example/custom/callback',
       )
+      if (provider === 'alipay') {
+        expect(payload.alipay_oauth_app_cert_sn).toBe('app-sn')
+        expect(payload.alipay_oauth_root_cert_sn).toBe('root-sn')
+      }
       await wrapper.get('button.btn').trigger('click')
       expect(copyToClipboard).toHaveBeenCalledWith(
         'https://login.example/custom/callback',

@@ -426,6 +426,12 @@ func alipayGatewayCall(ctx context.Context, gatewayURL string, options identity.
 		"timestamp": {time.Now().In(time.FixedZone("CST", 8*60*60)).Format("2006-01-02 15:04:05")},
 		"version":   {"1.0"},
 	}
+	// Certificate mode identifies the signing certificate chain to the
+	// gateway; both serial numbers join the signed parameter set.
+	if strings.TrimSpace(options.AppCertSN) != "" && strings.TrimSpace(options.RootCertSN) != "" {
+		params.Set("app_cert_sn", strings.TrimSpace(options.AppCertSN))
+		params.Set("alipay_root_cert_sn", strings.TrimSpace(options.RootCertSN))
+	}
 	for key, values := range extra {
 		params[key] = values
 	}

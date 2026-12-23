@@ -480,6 +480,9 @@ export default {
         'Create a self-built app in the Feishu Open Platform, copy its App ID and App Secret from Credentials & Basic Info, and add the callback below under Security Settings as a redirect URL.',
       alipayHint:
         'Create an app in the Alipay Open Platform and enable Alipay login (member information authorization). Enter the App ID as Client ID and the app RSA private key (RSA2) as the secret, and add the callback below as the authorization callback URL.',
+      alipayAppCertSn: 'App Certificate SN (app_cert_sn)',
+      alipayRootCertSn: 'Alipay Root Certificate SN (alipay_root_cert_sn)',
+      alipayCertHint: 'Certificate mode requires both values; leave both blank for key mode.',
       alipaySecretLabel: 'RSA Private Key',
       alipaySecretNeeded: 'Enter the app RSA private key',
       alipaySecretHint:

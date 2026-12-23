@@ -45,6 +45,10 @@ type SocialOAuthOptions struct {
 	// Alipay it carries the RSA2 application private key in PEM or base64.
 	ClientSecret string
 	RedirectURL  string // optional explicit backend callback
+	// AppCertSN and RootCertSN carry Alipay certificate-mode serial numbers;
+	// both empty selects key mode and exactly one set fails closed.
+	AppCertSN  string // Alipay application certificate SN (app_cert_sn)
+	RootCertSN string // Alipay root certificate SN (alipay_root_cert_sn)
 }
 
 // SocialOAuthProfile contains identity and profile fields verified through the provider.
@@ -75,6 +79,7 @@ func SocialOAuthSettingKeys() []string {
 			keys = append(keys, provider+"_oauth_"+suffix)
 		}
 	}
+	keys = append(keys, "alipay_oauth_app_cert_sn", "alipay_oauth_root_cert_sn")
 	return keys
 }
 
@@ -90,7 +95,7 @@ func (s *OAuthSettings) GetSocialOAuthConfig(ctx context.Context, provider strin
 		return SocialOAuthOptions{}, apperror.ServiceUnavailable("CONFIG_NOT_READY", "login settings are unavailable")
 	}
 	prefix := provider + "_oauth_"
-	values, err := s.settingRepo.GetMultiple(ctx, []string{prefix + "enabled", prefix + "client_id", prefix + "client_secret", prefix + "redirect_url"})
+	values, err := s.settingRepo.GetMultiple(ctx, []string{prefix + "enabled", prefix + "client_id", prefix + "client_secret", prefix + "redirect_url", prefix + "app_cert_sn", prefix + "root_cert_sn"})
 	if err != nil {
 		return SocialOAuthOptions{}, fmt.Errorf("read %s login settings: %w", provider, err)
 	}
@@ -100,6 +105,10 @@ func (s *OAuthSettings) GetSocialOAuthConfig(ctx context.Context, provider strin
 	options := SocialOAuthOptions{
 		Provider: provider, ClientID: strings.TrimSpace(values[prefix+"client_id"]),
 		ClientSecret: strings.TrimSpace(values[prefix+"client_secret"]), RedirectURL: strings.TrimSpace(values[prefix+"redirect_url"]),
+		AppCertSN: strings.TrimSpace(values[prefix+"app_cert_sn"]), RootCertSN: strings.TrimSpace(values[prefix+"root_cert_sn"]),
+	}
+	if provider == SocialAlipay && (options.AppCertSN == "") != (options.RootCertSN == "") {
+		return SocialOAuthOptions{}, apperror.ServiceUnavailable("OAUTH_CONFIG_INVALID", "alipay app_cert_sn and root_cert_sn must be configured together for certificate mode")
 	}
 	if options.ClientID == "" || options.ClientSecret == "" {
 		return SocialOAuthOptions{}, apperror.ServiceUnavailable("OAUTH_CONFIG_INVALID", "login client ID and client secret are required")

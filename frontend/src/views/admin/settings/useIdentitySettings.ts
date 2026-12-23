@@ -101,6 +101,8 @@ export type IdentitySettingsForm = Pick<
   | 'alipay_oauth_client_secret'
   | 'alipay_oauth_client_secret_configured'
   | 'alipay_oauth_redirect_url'
+  | 'alipay_oauth_app_cert_sn'
+  | 'alipay_oauth_root_cert_sn'
   | 'qq_connect_client_id'
   | 'qq_connect_client_secret'
   | 'qq_connect_client_secret_configured'

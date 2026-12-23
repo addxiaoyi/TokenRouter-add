@@ -405,6 +405,8 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   alipay_oauth_client_id: string // Authorization client identifier.
   alipay_oauth_client_secret_configured: boolean // Saved credential presence.
   alipay_oauth_redirect_url: string // Optional explicit backend callback.
+  alipay_oauth_app_cert_sn: string // Alipay application certificate SN for certificate mode.
+  alipay_oauth_root_cert_sn: string // Alipay root certificate SN for certificate mode.
   qq_connect_enabled: boolean // QQ connect enabled.
   qq_connect_client_id: string // QQ connect client ID.
   qq_connect_client_secret_configured: boolean // QQ connect client secret configured.
@@ -737,6 +739,8 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   alipay_oauth_client_id?: string // Authorization client identifier.
   alipay_oauth_client_secret?: string // Blank retains saved credential.
   alipay_oauth_redirect_url?: string // Blank selects current public origin.
+  alipay_oauth_app_cert_sn?: string // Blank with root SN selects key mode.
+  alipay_oauth_root_cert_sn?: string // Blank with app SN selects key mode.
   qq_connect_enabled?: boolean // QQ connect enabled.
   qq_connect_client_id?: string // QQ connect client ID.
   qq_connect_client_secret?: string // QQ connect client secret.

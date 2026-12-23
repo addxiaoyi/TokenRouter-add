@@ -64,6 +64,10 @@ type SocialOAuthSettings struct {
 	// serialization uses SocialOAuthView instead.
 	AlipayOAuthClientSecret string `json:"alipay_oauth_client_secret"`
 	AlipayOAuthRedirectURL  string `json:"alipay_oauth_redirect_url"` // optional registered backend callback
+	// AlipayOAuthAppCertSN and AlipayOAuthRootCertSN select certificate signing
+	// mode; both empty keeps key mode, exactly one set is invalid.
+	AlipayOAuthAppCertSN  string `json:"alipay_oauth_app_cert_sn"`  // application certificate SN (app_cert_sn)
+	AlipayOAuthRootCertSN string `json:"alipay_oauth_root_cert_sn"` // Alipay root certificate SN (alipay_root_cert_sn)
 }
 
 // SocialOAuthView exposes editable provider configuration without returning client secrets.
@@ -96,6 +100,8 @@ type SocialOAuthView struct {
 	AlipayOAuthClientID                  string `json:"alipay_oauth_client_id"`                   // Alipay application ID (app_id)
 	AlipayOAuthClientSecretConfigured    bool   `json:"alipay_oauth_client_secret_configured"`    // saved credential presence
 	AlipayOAuthRedirectURL               string `json:"alipay_oauth_redirect_url"`                // optional registered backend callback
+	AlipayOAuthAppCertSN                 string `json:"alipay_oauth_app_cert_sn"`                 // application certificate SN (app_cert_sn)
+	AlipayOAuthRootCertSN                string `json:"alipay_oauth_root_cert_sn"`                // Alipay root certificate SN (alipay_root_cert_sn)
 }
 
 // SocialOAuthSettingsFromValues reads stored social credentials without startup fallbacks.
@@ -131,6 +137,8 @@ func SocialOAuthSettingsFromValues(values map[string]string) SocialOAuthSettings
 		AlipayOAuthClientID:        strings.TrimSpace(values["alipay_oauth_client_id"]),
 		AlipayOAuthClientSecret:    strings.TrimSpace(values["alipay_oauth_client_secret"]),
 		AlipayOAuthRedirectURL:     strings.TrimSpace(values["alipay_oauth_redirect_url"]),
+		AlipayOAuthAppCertSN:       strings.TrimSpace(values["alipay_oauth_app_cert_sn"]),
+		AlipayOAuthRootCertSN:      strings.TrimSpace(values["alipay_oauth_root_cert_sn"]),
 	}
 }
 
@@ -165,6 +173,8 @@ func (s SocialOAuthSettings) PublicView() SocialOAuthView {
 		AlipayOAuthClientID:                  s.AlipayOAuthClientID,
 		AlipayOAuthClientSecretConfigured:    s.AlipayOAuthClientSecret != "",
 		AlipayOAuthRedirectURL:               s.AlipayOAuthRedirectURL,
+		AlipayOAuthAppCertSN:                 s.AlipayOAuthAppCertSN,
+		AlipayOAuthRootCertSN:                s.AlipayOAuthRootCertSN,
 	}
 }
 
@@ -193,6 +203,8 @@ func (s SocialOAuthSettings) appendUpdates(updates map[string]string) {
 	updates["alipay_oauth_enabled"] = strconv.FormatBool(s.AlipayOAuthEnabled)
 	updates["alipay_oauth_client_id"] = strings.TrimSpace(s.AlipayOAuthClientID)
 	updates["alipay_oauth_redirect_url"] = strings.TrimSpace(s.AlipayOAuthRedirectURL)
+	updates["alipay_oauth_app_cert_sn"] = strings.TrimSpace(s.AlipayOAuthAppCertSN)
+	updates["alipay_oauth_root_cert_sn"] = strings.TrimSpace(s.AlipayOAuthRootCertSN)
 	if secret := strings.TrimSpace(s.TelegramOAuthClientSecret); secret != "" {
 		updates["telegram_oauth_client_secret"] = secret
 	}
@@ -227,9 +239,13 @@ func (s SocialOAuthSettings) appendUpdates(updates map[string]string) {
 func validateSocialOAuthUpdates(updates, current map[string]string) error {
 	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee, SocialGitLab, SocialMicrosoft, SocialFeishu, SocialAlipay} {
 		prefix := provider + "_oauth_"
-		effective := make(map[string]string, 4)
+		fields := []string{"enabled", "client_id", "client_secret", "redirect_url"}
+		if provider == SocialAlipay {
+			fields = append(fields, "app_cert_sn", "root_cert_sn")
+		}
+		effective := make(map[string]string, len(fields))
 		touched := false
-		for _, field := range []string{"enabled", "client_id", "client_secret", "redirect_url"} {
+		for _, field := range fields {
 			key := prefix + field
 			effective[field] = current[key]
 			if value, ok := updates[key]; ok {
@@ -246,6 +262,13 @@ func validateSocialOAuthUpdates(updates, current map[string]string) error {
 		if effective["enabled"] == "true" && (strings.TrimSpace(effective["client_id"]) == "" || strings.TrimSpace(effective["client_secret"]) == "") {
 			return apperror.BadRequest("OAUTH_CONFIG_INVALID", provider+" client ID and client secret are required when enabled")
 		}
+		if provider == SocialAlipay {
+			appSN := strings.TrimSpace(effective["app_cert_sn"])
+			rootSN := strings.TrimSpace(effective["root_cert_sn"])
+			if (appSN == "") != (rootSN == "") {
+				return apperror.BadRequest("OAUTH_CONFIG_INVALID", "alipay app_cert_sn and root_cert_sn must be configured together for certificate mode")
+			}
+		}
 	}
 	return nil
 }
@@ -256,6 +279,13 @@ func validateSocialOAuthUpdates(updates, current map[string]string) error {
 func SocialOAuthPublicEnabled(values map[string]string, provider string) bool {
 	prefix := provider + "_oauth_"
 	callback := strings.TrimSpace(values[prefix+"redirect_url"])
+	if provider == SocialAlipay {
+		appSN := strings.TrimSpace(values[prefix+"app_cert_sn"])
+		rootSN := strings.TrimSpace(values[prefix+"root_cert_sn"])
+		if (appSN == "") != (rootSN == "") {
+			return false
+		}
+	}
 	return values[prefix+"enabled"] == "true" &&
 		strings.TrimSpace(values[prefix+"client_id"]) != "" &&
 		strings.TrimSpace(values[prefix+"client_secret"]) != "" &&
