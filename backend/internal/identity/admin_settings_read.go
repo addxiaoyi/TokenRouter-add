@@ -47,6 +47,7 @@ type AdminReadSettings struct {
 	// readiness.
 	AliyunCaptchaAccessKeySecretConfigured bool // raw Aliyun secret presence
 	DingTalkConnectClientSecretConfigured  bool // effective DingTalk secret presence
+	GitHubAppPrivateKeyConfigured          bool // stored GitHub App private key presence
 	GitHubOAuthClientSecretConfigured      bool // effective GitHub secret presence
 	GoogleOAuthClientSecretConfigured      bool // effective Google secret presence
 	LinuxDoConnectClientSecretConfigured   bool // effective LinuxDo secret presence
@@ -394,6 +395,9 @@ func (s *OAuthSettings) ReadAdminSettings(settings map[string]string, defaultCon
 		result.OIDCConnectClientSecret = strings.TrimSpace(oidcBase.ClientSecret)
 	}
 	result.OIDCConnectClientSecretConfigured = result.OIDCConnectClientSecret != ""
+	result.GitHubAppID = strings.TrimSpace(settings[SettingKeyGitHubAppID])
+	result.GitHubAppPrivateKey = strings.TrimSpace(settings[SettingKeyGitHubAppPrivateKey])
+	result.GitHubAppPrivateKeyConfigured = result.GitHubAppPrivateKey != ""
 	gitHubEffective := s.EffectiveEmailOAuthConfig(settings, "github")
 	result.GitHubOAuthEnabled = gitHubEffective.Enabled
 	result.GitHubOAuthClientID = strings.TrimSpace(gitHubEffective.ClientID)

@@ -114,6 +114,7 @@ export function createSettingsHydration(
     form.wechat_connect_mp_app_secret = ''
     form.wechat_connect_mobile_app_secret = ''
     form.oidc_connect_client_secret = ''
+    form.github_app_private_key = ''
     form.github_oauth_client_secret = ''
     form.google_oauth_client_secret = ''
   }

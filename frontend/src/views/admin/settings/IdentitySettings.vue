@@ -320,6 +320,43 @@
           </div>
         </SettingsSubpanel>
       </Collapse>
+      <SettingsSubpanel>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div>
+            <label for="github-app-id" class="input-label">
+              {{ t('admin.settings.emailOAuth.githubAppId') }}
+            </label>
+            <input
+              id="github-app-id"
+              v-model="form.github_app_id"
+              type="text"
+              class="input font-mono text-sm"
+              placeholder="GitHub App ID"
+              autocomplete="off"
+            />
+            <p class="input-hint">{{ t('admin.settings.emailOAuth.githubAppIdHint') }}</p>
+          </div>
+          <div>
+            <label for="github-app-private-key" class="input-label">
+              {{ t('admin.settings.emailOAuth.githubAppPrivateKey') }}
+            </label>
+            <textarea
+              id="github-app-private-key"
+              v-model="form.github_app_private_key"
+              rows="4"
+              class="input font-mono text-sm"
+              autocomplete="off"
+              spellcheck="false"
+              :placeholder="
+                form.github_app_private_key_configured
+                  ? t('admin.settings.emailOAuth.githubAppPrivateKeyConfiguredPlaceholder')
+                  : t('admin.settings.emailOAuth.githubAppPrivateKeyPlaceholder')
+              "
+            />
+            <p class="input-hint">{{ t('admin.settings.emailOAuth.githubAppPrivateKeyHint') }}</p>
+          </div>
+        </div>
+      </SettingsSubpanel>
     </SettingsSection>
 
     <SettingsSection>

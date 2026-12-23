@@ -137,6 +137,8 @@ func buildSystemSettingsResponse(
 		OIDCConnectUserInfoEmailPath:                     settings.OIDCConnectUserInfoEmailPath,
 		OIDCConnectUserInfoIDPath:                        settings.OIDCConnectUserInfoIDPath,
 		OIDCConnectUserInfoUsernamePath:                  settings.OIDCConnectUserInfoUsernamePath,
+		GitHubAppID:                                      settings.GitHubAppID,
+		GitHubAppPrivateKeyConfigured:                    settings.GitHubAppPrivateKeyConfigured,
 		GitHubOAuthEnabled:                               settings.GitHubOAuthEnabled,
 		GitHubOAuthClientID:                              settings.GitHubOAuthClientID,
 		GitHubOAuthClientSecretConfigured:                settings.GitHubOAuthClientSecretConfigured,

@@ -121,6 +121,13 @@ type AdminSettings struct {
 	DingTalkConnectSyncDisplayNameAttrName string `json:"dingtalk_connect_sync_display_name_attr_name"`
 	// ordinary registration mailbox-proof switch
 	EmailVerifyEnabled bool `json:"email_verify_enabled"`
+	// GitHub App identifier used for App installation authentication
+	GitHubAppID string `json:"github_app_id"`
+	// GitHubAppPrivateKey is trimmed before preparation decides whether to
+	// save it. Blank trimmed text omits its key, retaining the stored private
+	// key; it is never returned in administrator responses, only its
+	// configured presence flag is.
+	GitHubAppPrivateKey string `json:"github_app_private_key"`
 	// GitHub authorization client identifier
 	GitHubOAuthClientID string `json:"github_oauth_client_id"`
 	// GitHubOAuthClientSecret is trimmed before preparation decides whether to
@@ -393,6 +400,8 @@ func PrepareAdminSettings(settings *AdminSettings) (map[string]string, error) {
 	if settings.WeChatConnectFrontendRedirectURL == "" {
 		settings.WeChatConnectFrontendRedirectURL = OAuthDefaultWeChatConnectFrontend
 	}
+	settings.GitHubAppID = strings.TrimSpace(settings.GitHubAppID)
+	settings.GitHubAppPrivateKey = strings.TrimSpace(settings.GitHubAppPrivateKey)
 	settings.GitHubOAuthClientID = strings.TrimSpace(settings.GitHubOAuthClientID)
 	settings.GitHubOAuthClientSecret = strings.TrimSpace(settings.GitHubOAuthClientSecret)
 	settings.GitHubOAuthRedirectURL = strings.TrimSpace(settings.GitHubOAuthRedirectURL)
@@ -514,6 +523,12 @@ func PrepareAdminSettings(settings *AdminSettings) (map[string]string, error) {
 	updates[SettingKeyOIDCConnectUserInfoUsernamePath] = settings.OIDCConnectUserInfoUsernamePath
 	if settings.OIDCConnectClientSecret != "" {
 		updates[SettingKeyOIDCConnectClientSecret] = settings.OIDCConnectClientSecret
+	}
+	updates[SettingKeyGitHubAppID] = settings.GitHubAppID
+	// Blank GitHub App private key input omits its key, retaining the stored
+	// private key while the App ID above still receives its prepared value.
+	if settings.GitHubAppPrivateKey != "" {
+		updates[SettingKeyGitHubAppPrivateKey] = settings.GitHubAppPrivateKey
 	}
 	updates[SettingKeyGitHubOAuthEnabled] = strconv.FormatBool(settings.GitHubOAuthEnabled)
 	updates[SettingKeyGitHubOAuthClientID] = settings.GitHubOAuthClientID

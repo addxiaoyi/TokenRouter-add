@@ -1483,6 +1483,13 @@ export default {
         '开启 GitHub 或 Google 邮箱授权登录后，系统会读取已验证邮箱，存在则直接登录，不存在则进入本地注册补全流程。',
       githubHint: 'GitHub OAuth App 需要 read:user user:email 权限，回调地址填写下方后端地址。',
       secretConfiguredPlaceholder: '密钥已配置，留空以保留当前值。',
+      githubAppId: 'GitHub App ID',
+      githubAppIdHint: '可选，用于 GitHub App 安装令牌认证。',
+      githubAppPrivateKey: 'GitHub App 私钥',
+      githubAppPrivateKeyPlaceholder: '-----BEGIN RSA PRIVATE KEY-----',
+      githubAppPrivateKeyConfiguredPlaceholder: '私钥已配置，留空以保留当前私钥。',
+      githubAppPrivateKeyHint:
+        '粘贴为 GitHub App 生成的 PEM 私钥。私钥仅保存在服务端，不会再次展示。',
       backendCallbackUrl: '后端回调地址',
       generateAndCopy: '生成并复制',
       frontendCallbackUrl: '前端回跳地址',

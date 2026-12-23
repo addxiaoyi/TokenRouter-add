@@ -1065,6 +1065,8 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
+	req.GitHubAppID = strings.TrimSpace(req.GitHubAppID)
+	req.GitHubAppPrivateKey = strings.TrimSpace(req.GitHubAppPrivateKey)
 	req.GitHubOAuthClientID = strings.TrimSpace(req.GitHubOAuthClientID)
 	req.GitHubOAuthClientSecret = strings.TrimSpace(req.GitHubOAuthClientSecret)
 	req.GitHubOAuthRedirectURL = strings.TrimSpace(req.GitHubOAuthRedirectURL)
@@ -1433,6 +1435,8 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 		OIDCConnectUserInfoEmailPath:           req.OIDCConnectUserInfoEmailPath,
 		OIDCConnectUserInfoIDPath:              req.OIDCConnectUserInfoIDPath,
 		OIDCConnectUserInfoUsernamePath:        req.OIDCConnectUserInfoUsernamePath,
+		GitHubAppID:                            req.GitHubAppID,
+		GitHubAppPrivateKey:                    req.GitHubAppPrivateKey,
 		GitHubOAuthEnabled:                     req.GitHubOAuthEnabled,
 		GitHubOAuthClientID:                    req.GitHubOAuthClientID,
 		GitHubOAuthClientSecret:                req.GitHubOAuthClientSecret,

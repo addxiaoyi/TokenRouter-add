@@ -124,6 +124,8 @@ export function buildIdentitySettingsPayload(
     | 'oidc_connect_userinfo_email_path'
     | 'oidc_connect_userinfo_id_path'
     | 'oidc_connect_userinfo_username_path'
+    | 'github_app_id'
+    | 'github_app_private_key'
     | 'github_oauth_enabled'
     | 'github_oauth_client_id'
     | 'github_oauth_client_secret'
@@ -233,6 +235,8 @@ export function buildIdentitySettingsPayload(
   | 'oidc_connect_userinfo_email_path'
   | 'oidc_connect_userinfo_id_path'
   | 'oidc_connect_userinfo_username_path'
+  | 'github_app_id'
+  | 'github_app_private_key'
   | 'github_oauth_enabled'
   | 'github_oauth_client_id'
   | 'github_oauth_client_secret'
@@ -414,6 +418,10 @@ export function buildIdentitySettingsPayload(
     oidc_connect_userinfo_id_path: form.oidc_connect_userinfo_id_path,
 
     oidc_connect_userinfo_username_path: form.oidc_connect_userinfo_username_path,
+
+    github_app_id: form.github_app_id,
+
+    github_app_private_key: form.github_app_private_key || undefined,
 
     github_oauth_enabled: form.github_oauth_enabled,
 

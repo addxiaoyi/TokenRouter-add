@@ -161,6 +161,8 @@ type SystemSettings struct {
 	OIDCConnectUserInfoIDPath         string `json:"oidc_connect_userinfo_id_path"`         // preferred userinfo subject field path
 	OIDCConnectUserInfoUsernamePath   string `json:"oidc_connect_userinfo_username_path"`   // preferred userinfo username field path
 
+	GitHubAppID                       string `json:"github_app_id"`                         // GitHub App identifier
+	GitHubAppPrivateKeyConfigured     bool   `json:"github_app_private_key_configured"`     // GitHub App private key presence display flag
 	GitHubOAuthEnabled                bool   `json:"github_oauth_enabled"`                  // GitHub login availability switch
 	GitHubOAuthClientID               string `json:"github_oauth_client_id"`                // GitHub registered OAuth client identifier
 	GitHubOAuthClientSecretConfigured bool   `json:"github_oauth_client_secret_configured"` // GitHub token secret presence display flag

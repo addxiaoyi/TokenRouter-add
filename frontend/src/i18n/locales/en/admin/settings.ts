@@ -1584,6 +1584,14 @@ export default {
       githubHint:
         'GitHub OAuth App needs read:user user:email scopes. Use the backend callback URL below.',
       secretConfiguredPlaceholder: 'Secret configured. Leave empty to keep the current value.',
+      githubAppId: 'GitHub App ID',
+      githubAppIdHint: 'Optional. Used for GitHub App installation authentication.',
+      githubAppPrivateKey: 'GitHub App Private Key',
+      githubAppPrivateKeyPlaceholder: '-----BEGIN RSA PRIVATE KEY-----',
+      githubAppPrivateKeyConfiguredPlaceholder:
+        'Private key configured. Leave empty to keep the current key.',
+      githubAppPrivateKeyHint:
+        'Paste the PEM private key generated for the GitHub App. It is stored server-side and never shown again.',
       backendCallbackUrl: 'Backend Callback URL',
       generateAndCopy: 'Generate and copy',
       frontendCallbackUrl: 'Frontend Callback URL',

@@ -178,6 +178,8 @@ type UpdateSettingsRequest struct {
 	OIDCConnectUserInfoIDPath       string `json:"oidc_connect_userinfo_id_path"`       // preferred userinfo subject field path
 	OIDCConnectUserInfoUsernamePath string `json:"oidc_connect_userinfo_username_path"` // preferred userinfo username field path
 
+	GitHubAppID                    string `json:"github_app_id"`                      // GitHub App identifier
+	GitHubAppPrivateKey            string `json:"github_app_private_key"`             // GitHub App private key; blank preserves the stored key
 	GitHubOAuthEnabled             bool   `json:"github_oauth_enabled"`               // GitHub login availability switch
 	GitHubOAuthClientID            string `json:"github_oauth_client_id"`             // GitHub registered OAuth client identifier
 	GitHubOAuthClientSecret        string `json:"github_oauth_client_secret"`         // GitHub internal token exchange secret

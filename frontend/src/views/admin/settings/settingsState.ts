@@ -72,6 +72,7 @@ export type SettingsForm = Omit<
   wechat_connect_mp_enabled: boolean // Official-account login capability
   wechat_connect_mobile_enabled: boolean // Mobile login capability
   oidc_connect_client_secret: string // OIDC client secret
+  github_app_private_key: string // GitHub App private key input; blank preserves the stored key
   github_oauth_client_secret: string // GitHub client secret
   google_oauth_client_secret: string // Google client secret
   force_email_on_third_party_signup: boolean // Third-party signup email requirement
@@ -363,6 +364,9 @@ export function createSettingsForm() {
     oidc_connect_userinfo_email_path: '',
     oidc_connect_userinfo_id_path: '',
     oidc_connect_userinfo_username_path: '',
+    github_app_id: '',
+    github_app_private_key: '',
+    github_app_private_key_configured: false,
     github_oauth_enabled: false,
     github_oauth_client_id: '',
     github_oauth_client_secret: '',

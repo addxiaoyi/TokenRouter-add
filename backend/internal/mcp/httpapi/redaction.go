@@ -105,7 +105,7 @@ func buildMCPMetadataFields() map[string]mcpMetadataKind {
 			wechat_connect_app_secret_configured wechat_connect_open_app_secret_configured
 			wechat_connect_mp_app_secret_configured wechat_connect_mobile_app_secret_configured
 			oidc_connect_client_secret_configured oidc_connect_validate_id_token
-			github_oauth_client_secret_configured google_oauth_client_secret_configured
+			github_app_private_key_configured github_oauth_client_secret_configured google_oauth_client_secret_configured
 			show_total_tokens usage_ranking_show_total_tokens display_openai_token_stats
 			ignore_count_tokens_errors ignore_invalid_api_key_errors apikey_signature_enabled`,
 		metadataString: `api_key_name api_key_prefix api_key_masked api_keys_mode

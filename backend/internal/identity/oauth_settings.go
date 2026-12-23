@@ -46,6 +46,8 @@ const (
 	SettingKeyDingTalkConnectSyncDeptAttrKey        = "dingtalk_connect_sync_dept_attr_key"
 	SettingKeyDingTalkConnectSyncDisplayName        = "dingtalk_connect_sync_display_name"
 	SettingKeyDingTalkConnectSyncDisplayNameAttrKey = "dingtalk_connect_sync_display_name_attr_key"
+	SettingKeyGitHubAppID                           = "github_app_id"
+	SettingKeyGitHubAppPrivateKey                   = "github_app_private_key"
 	SettingKeyGitHubOAuthClientID                   = "github_oauth_client_id"
 	SettingKeyGitHubOAuthClientSecret               = "github_oauth_client_secret"
 	SettingKeyGitHubOAuthEnabled                    = "github_oauth_enabled"

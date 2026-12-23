@@ -468,6 +468,8 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   oidc_connect_userinfo_email_path: string // Oidc connect userinfo email path.
   oidc_connect_userinfo_id_path: string // Oidc connect userinfo ID path.
   oidc_connect_userinfo_username_path: string // Oidc connect userinfo username path.
+  github_app_id: string // Github App ID.
+  github_app_private_key_configured: boolean // Github App private key configured.
   github_oauth_enabled: boolean // Github OAuth enabled.
   github_oauth_client_id: string // Github OAuth client ID.
   github_oauth_client_secret_configured: boolean // Github OAuth client secret configured.
@@ -802,6 +804,8 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   oidc_connect_userinfo_email_path?: string // Oidc connect userinfo email path.
   oidc_connect_userinfo_id_path?: string // Oidc connect userinfo ID path.
   oidc_connect_userinfo_username_path?: string // Oidc connect userinfo username path.
+  github_app_id?: string // Github App ID.
+  github_app_private_key?: string // Github App private key; blank preserves the stored key.
   github_oauth_enabled?: boolean // Github OAuth enabled.
   github_oauth_client_id?: string // Github OAuth client ID.
   github_oauth_client_secret?: string // Github OAuth client secret.

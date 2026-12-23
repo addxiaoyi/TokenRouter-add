@@ -43,6 +43,8 @@ func (s *Snapshot) IdentityAdminSettings() identity.AdminSettings {
 		DingTalkConnectSyncDisplayNameAttrKey:  s.DingTalkConnectSyncDisplayNameAttrKey,
 		DingTalkConnectSyncDisplayNameAttrName: s.DingTalkConnectSyncDisplayNameAttrName,
 		EmailVerifyEnabled:                     s.EmailVerifyEnabled,
+		GitHubAppID:                            s.GitHubAppID,
+		GitHubAppPrivateKey:                    s.GitHubAppPrivateKey,
 		GitHubOAuthClientID:                    s.GitHubOAuthClientID,
 		GitHubOAuthClientSecret:                s.GitHubOAuthClientSecret,
 		GitHubOAuthEnabled:                     s.GitHubOAuthEnabled,
@@ -156,6 +158,8 @@ func (s *Snapshot) ApplyIdentityAdminSettings(value identity.AdminSettings) {
 	s.DingTalkConnectSyncDisplayNameAttrKey = value.DingTalkConnectSyncDisplayNameAttrKey
 	s.DingTalkConnectSyncDisplayNameAttrName = value.DingTalkConnectSyncDisplayNameAttrName
 	s.EmailVerifyEnabled = value.EmailVerifyEnabled
+	s.GitHubAppID = value.GitHubAppID
+	s.GitHubAppPrivateKey = value.GitHubAppPrivateKey
 	s.GitHubOAuthClientID = value.GitHubOAuthClientID
 	s.GitHubOAuthClientSecret = value.GitHubOAuthClientSecret
 	s.GitHubOAuthEnabled = value.GitHubOAuthEnabled
@@ -270,6 +274,9 @@ func (s *Snapshot) ApplyIdentityAdminReadSettings(value *identity.AdminReadSetti
 	s.DingTalkConnectSyncDisplayNameAttrKey = value.DingTalkConnectSyncDisplayNameAttrKey
 	s.DingTalkConnectSyncDisplayNameAttrName = value.DingTalkConnectSyncDisplayNameAttrName
 	s.EmailVerifyEnabled = value.EmailVerifyEnabled
+	s.GitHubAppID = value.GitHubAppID
+	s.GitHubAppPrivateKey = value.GitHubAppPrivateKey
+	s.GitHubAppPrivateKeyConfigured = value.GitHubAppPrivateKeyConfigured
 	s.GitHubOAuthClientID = value.GitHubOAuthClientID
 	s.GitHubOAuthClientSecret = value.GitHubOAuthClientSecret
 	s.GitHubOAuthClientSecretConfigured = value.GitHubOAuthClientSecretConfigured

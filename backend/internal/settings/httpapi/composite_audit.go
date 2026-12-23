@@ -523,6 +523,12 @@ func DiffSettings(before *composite.Snapshot, after *composite.Snapshot, beforeA
 	if before.OIDCConnectUserInfoUsernamePath != after.OIDCConnectUserInfoUsernamePath {
 		changed = append(changed, "oidc_connect_userinfo_username_path")
 	}
+	if before.GitHubAppID != after.GitHubAppID {
+		changed = append(changed, "github_app_id")
+	}
+	if req.GitHubAppPrivateKey != "" {
+		changed = append(changed, "github_app_private_key")
+	}
 	if before.GitHubOAuthEnabled != after.GitHubOAuthEnabled {
 		changed = append(changed, "github_oauth_enabled")
 	}

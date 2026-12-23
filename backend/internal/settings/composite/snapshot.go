@@ -184,6 +184,9 @@ type Snapshot struct {
 	OIDCConnectUserInfoIDPath         string // preferred userinfo subject field path
 	OIDCConnectUserInfoUsernamePath   string // preferred userinfo username field path
 
+	GitHubAppID                       string // GitHub App identifier
+	GitHubAppPrivateKey               string // GitHub App private key (internal only, never returned)
+	GitHubAppPrivateKeyConfigured     bool   // GitHub App private key presence display flag
 	GitHubOAuthEnabled                bool   // GitHub login availability switch
 	GitHubOAuthClientID               string // GitHub registered OAuth client identifier
 	GitHubOAuthClientSecret           string // GitHub internal token exchange secret

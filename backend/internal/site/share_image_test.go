@@ -109,3 +109,13 @@ func TestShareMetadataLocalization(t *testing.T) {
 	require.NotContains(t, PublicInputKeys(), SettingKeySiteShareImage)
 	require.NotContains(t, PublicValueKeys(), SettingKeySiteShareImage)
 }
+
+// TestGitHubAppPrivateKeyExcludedFromPublicSource keeps the GitHub App
+// private key out of both the public settings storage batch and the exposed
+// display allowlist; it is an administrator-only credential with no public
+// authentication decision depending on it.
+func TestGitHubAppPrivateKeyExcludedFromPublicSource(t *testing.T) {
+	require.NotContains(t, PublicInputKeys(), "github_app_private_key")
+	require.NotContains(t, PublicValueKeys(), "github_app_private_key")
+	require.NotContains(t, PublicValueKeys(), "github_app_id")
+}
