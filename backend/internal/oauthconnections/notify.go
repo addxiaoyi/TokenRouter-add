@@ -21,6 +21,13 @@ type Notifier interface {
 	Send(ctx context.Context, destinationID, text string) error
 }
 
+// DMNotifier additionally delivers to a bound user subject directly,
+// creating the private channel first where the provider requires one.
+type DMNotifier interface {
+	Notifier
+	SendDM(ctx context.Context, userID, text string) error
+}
+
 // --------------------------------------------------------------- Feishu
 
 // FeishuNotifier sends via the Feishu IM API with a tenant/user token.
@@ -38,19 +45,30 @@ func NewFeishuNotifier(token string, opts ...ClientOption) (*FeishuNotifier, err
 
 // Send posts a text message to a chat (receive_id_type=chat_id).
 func (n *FeishuNotifier) Send(ctx context.Context, chatID, text string) error {
-	if !validOpaqueID(chatID) {
-		return errors.New("oauthconnections: invalid feishu chat id")
+	return n.send(ctx, "chat_id", chatID, text)
+}
+
+// SendDM posts directly to a user's open_id; Feishu opens the private
+// chat implicitly, so no chat creation step exists.
+func (n *FeishuNotifier) SendDM(ctx context.Context, openID, text string) error {
+	return n.send(ctx, "open_id", openID, text)
+}
+
+// send posts one text message addressed by the given receive_id_type.
+func (n *FeishuNotifier) send(ctx context.Context, receiveIDType, receiveID, text string) error {
+	if !validOpaqueID(receiveID) {
+		return errors.New("oauthconnections: invalid feishu receive id")
 	}
 	if err := boundedText(text, 10000, "notification text"); err != nil {
 		return err
 	}
 	content, _ := json.Marshal(map[string]string{"text": text})
 	body := map[string]any{
-		"receive_id": chatID,
+		"receive_id": receiveID,
 		"msg_type":   "text",
 		"content":    string(content),
 	}
-	q := url.Values{"receive_id_type": {"chat_id"}}
+	q := url.Values{"receive_id_type": {receiveIDType}}
 	return n.client.call(ctx, "POST", "im/v1/messages", q, body, nil)
 }
 
@@ -81,6 +99,30 @@ func validSnowflake(s string) bool {
 		}
 	}
 	return true
+}
+
+// SendDM opens (or reuses) the DM channel with the bound user, then
+// posts there. A user subject is not a channel id, so sending to it
+// directly always failed before this step existed.
+func (n *DiscordNotifier) SendDM(ctx context.Context, userID, text string) error {
+	if !validSnowflake(userID) {
+		return errors.New("oauthconnections: invalid discord user id")
+	}
+	raw, err := joinURL(n.base, "users/@me/channels")
+	if err != nil {
+		return err
+	}
+	var channel struct {
+		ID string `json:"id"`
+	}
+	if err := n.core.doJSON(ctx, "POST", raw, "Bot "+n.token, nil,
+		map[string]any{"recipient_id": userID}, &channel); err != nil {
+		return err
+	}
+	if !validSnowflake(channel.ID) {
+		return &ProviderError{Provider: "discord", Status: 0}
+	}
+	return n.Send(ctx, channel.ID, text)
 }
 
 // Send posts a message to a channel. Mentions are disabled so

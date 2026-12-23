@@ -336,8 +336,17 @@ func TestFeishuListAndNotify(t *testing.T) {
 		Content   string `json:"content"`
 	}
 	if err := json.Unmarshal(last.body, &body); err != nil || body.ReceiveID != "oc_chat1" ||
-		!strings.Contains(body.Content, "hi") {
-		t.Fatalf("notify body: %s", last.body)
+		!strings.Contains(body.Content, "hi") || last.query != "receive_id_type=chat_id" {
+		t.Fatalf("notify body: %s query %s", last.body, last.query)
+	}
+	// DM addresses the bound open_id directly.
+	if err := n.SendDM(context.Background(), "ou_user1", "hi"); err != nil {
+		t.Fatalf("send dm: %v", err)
+	}
+	last = (*got)[len(*got)-1]
+	if last.query != "receive_id_type=open_id" ||
+		!strings.Contains(string(last.body), `"receive_id":"ou_user1"`) {
+		t.Fatalf("dm body: %s query %s", last.body, last.query)
 	}
 
 	// Feishu code != 0 on HTTP 200 is an error without the msg echo.
@@ -356,6 +365,7 @@ func TestFeishuListAndNotify(t *testing.T) {
 func TestDiscordAndTelegramNotify(t *testing.T) {
 	srv, got := recorder(t, map[string]func(w http.ResponseWriter, r *http.Request){
 		"POST /channels/123456789/messages": jsonReply(`{"id":"1"}`),
+		"POST /users/@me/channels":          jsonReply(`{"id":"123456789"}`),
 	})
 	d, _ := NewDiscordNotifier(testToken)
 	if d.base != "https://discord.com/api/v10" {
@@ -371,6 +381,17 @@ func TestDiscordAndTelegramNotify(t *testing.T) {
 	}
 	if err := d.Send(context.Background(), "not-a-channel", "hi"); err == nil {
 		t.Fatal("invalid channel must fail")
+	}
+	// DM opens the channel with the bound user first, then posts there.
+	before := len(*got)
+	if err := d.SendDM(context.Background(), "987654321", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if len(*got) != before+2 ||
+		(*got)[before].path != "/users/@me/channels" ||
+		!strings.Contains(string((*got)[before].body), `"recipient_id":"987654321"`) ||
+		(*got)[before+1].path != "/channels/123456789/messages" {
+		t.Fatalf("dm requests: %+v", (*got)[before:])
 	}
 
 	botToken := "123456789:" + strings.Repeat("a", 35)

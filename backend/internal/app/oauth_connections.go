@@ -479,9 +479,9 @@ func (s *oauthConnectionService) testNotification(c *gin.Context) {
 // attempt is audited either way once a destination is known.
 //
 // Destination semantics follow the oauthconnections senders: Telegram
-// accepts the bound user id as chat id once the user has started the bot,
-// while Discord and Feishu address channels/chats, so a bound user subject
-// only delivers where the provider accepts it as a destination.
+// accepts the bound user id as chat id once the user has started the bot;
+// Discord first opens the DM channel with the bound user, and Feishu
+// addresses the bound open_id directly.
 func (s *oauthConnectionService) SendConnectionNotification(ctx context.Context, userID int64, provider, text string) error {
 	if !slices.Contains([]string{"discord", "telegram", "feishu"}, provider) {
 		return fmt.Errorf("oauth connections: notifications are not supported for provider %q", provider)
@@ -504,7 +504,11 @@ func (s *oauthConnectionService) SendConnectionNotification(ctx context.Context,
 	if err != nil {
 		return err
 	}
-	if err := notifier.Send(ctx, strings.TrimSpace(subject), text); err != nil {
+	send := notifier.Send
+	if dm, ok := notifier.(oauthconnections.DMNotifier); ok {
+		send = dm.SendDM
+	}
+	if err := send(ctx, strings.TrimSpace(subject), text); err != nil {
 		_ = s.store.Audit(ctx, nil, userID, provider, "notification_failed", "")
 		return fmt.Errorf("oauth connections: send %s notification: %w", provider, err)
 	}
