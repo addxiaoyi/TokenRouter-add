@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"time"
 )
 
 // oidc_oauth.go builds OIDC compatibility identifiers and pending account
@@ -80,6 +81,16 @@ type OIDCTokenResponse struct {
 	RefreshToken string `json:"refresh_token,omitempty"` // optional upstream renewal credential
 	Scope        string `json:"scope,omitempty"`         // granted upstream authorization scopes
 	IDToken      string `json:"id_token,omitempty"`      // upstream signed identity token
+}
+
+// GrantAt converts the token response into a storable grant anchored at now,
+// returning nil for a nil response or missing access token. The ID token is
+// an identity proof, not an API credential, so it never enters the grant.
+func (t *OIDCTokenResponse) GrantAt(now time.Time) *OAuthGrant {
+	if t == nil {
+		return nil
+	}
+	return OAuthGrantFromTokenFields(t.AccessToken, t.RefreshToken, t.TokenType, t.Scope, t.ExpiresIn, now)
 }
 
 // OIDCTokenExchangeError retains failed exchange status, provider messages

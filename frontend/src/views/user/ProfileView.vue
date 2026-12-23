@@ -27,6 +27,8 @@
           <!-- The TOTP card decides visibility from the feature status returned by its own endpoint. -->
           <ProfileTotpCard />
           <ProfilePasskeyCard v-if="passkeyEnabled" :enabled="passkeyEnabled" />
+          <!-- The connection center loads its own catalog and granted connections. -->
+          <ProfileOAuthConnectionsCard :user="user" />
 
           <ProfileBalanceNotifyCard
             v-if="user && balanceLowNotifyEnabled"
@@ -50,6 +52,7 @@ import ProfileInfoCard from '@/components/user/profile/ProfileInfoCard.vue'
 import ProfilePasswordForm from '@/components/user/profile/ProfilePasswordForm.vue'
 import ProfileTotpCard from '@/components/user/profile/ProfileTotpCard.vue'
 import ProfilePasskeyCard from '@/components/user/profile/ProfilePasskeyCard.vue'
+import ProfileOAuthConnectionsCard from '@/components/user/profile/ProfileOAuthConnectionsCard.vue'
 import { isWeChatWebOAuthEnabled } from '@/api/auth'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'

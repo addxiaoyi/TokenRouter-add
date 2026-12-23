@@ -37,9 +37,11 @@ import (
 //
 // Verified provider fields become optional profile suggestions, and an email
 // suggestion survives only with the provider's explicit verification flag.
-// Tokens, private keys, signatures, and provider response bodies stay outside
-// returned errors and local profile metadata so credential failures do not
-// disclose upstream access credentials to browser clients or application logs.
+// ResolveWithGrant also surfaces the exchanged token grant for consented
+// capability storage, while Resolve discards it. Tokens, private keys,
+// signatures, and provider response bodies stay outside returned errors and
+// local profile metadata so credential failures do not disclose upstream
+// access credentials to browser clients or application logs.
 
 var (
 	// Account IDs and avatar hashes are provider-defined path components; accepting
@@ -52,6 +54,15 @@ var (
 type SocialClient struct{}
 
 // Resolve exchanges a code and returns only an authenticated stable account identity.
+// It delegates to ResolveWithGrant and discards the token grant, preserving
+// the login-only boundary for callers without capability consent.
+func (c SocialClient) Resolve(ctx context.Context, options identity.SocialOAuthOptions, code, verifier, nonce string) (*identity.SocialOAuthProfile, error) {
+	profile, _, err := c.ResolveWithGrant(ctx, options, code, verifier, nonce)
+	return profile, err
+}
+
+// ResolveWithGrant exchanges a code and returns an authenticated stable
+// account identity plus the provider token grant from the same exchange.
 // The callback and verifier come from the browser ceremony. Telegram validates
 // signature, issuer, audience, expiration, and nonce before exposing profile claims;
 // the userinfo providers require a successful Bearer-authenticated response
@@ -61,11 +72,12 @@ type SocialClient struct{}
 // Email is retained only with an explicit verification flag from Discord or
 // GitLab. The local continuation still requires account proof before binding
 // an existing user, so an email match does not turn this provider response
-// into account ownership.
-func (SocialClient) Resolve(ctx context.Context, options identity.SocialOAuthOptions, code, verifier, nonce string) (*identity.SocialOAuthProfile, error) {
+// into account ownership. The grant is a credential for consented capability
+// storage only; it never enters profile claims or error text.
+func (SocialClient) ResolveWithGrant(ctx context.Context, options identity.SocialOAuthOptions, code, verifier, nonce string) (*identity.SocialOAuthProfile, *identity.OAuthGrant, error) {
 	cfg, err := options.ProtocolOptions()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !cfg.UsePKCE {
 		// Providers without documented PKCE support receive no verifier, matching
@@ -80,28 +92,41 @@ func (SocialClient) Resolve(ctx context.Context, options identity.SocialOAuthOpt
 	}
 	token, err := OidcExchangeCode(ctx, cfg, code, options.RedirectURL, verifier)
 	if err != nil {
-		return nil, fmt.Errorf("%s authorization code exchange failed", options.Provider)
+		return nil, nil, fmt.Errorf("%s authorization code exchange failed", options.Provider)
 	}
+	grant := token.GrantAt(time.Now())
 	if options.Provider == identity.SocialTelegram {
-		return socialTelegramProfile(ctx, cfg, token.IDToken, nonce)
+		profile, err := socialTelegramProfile(ctx, cfg, token.IDToken, nonce)
+		if err != nil {
+			return nil, nil, err
+		}
+		return profile, grant, nil
 	}
 	if token.AccessToken == "" || strings.ContainsAny(token.AccessToken, " \t\r\n") || !strings.EqualFold(token.TokenType, "Bearer") {
-		return nil, fmt.Errorf("%s did not return a usable access token", options.Provider)
+		return nil, nil, fmt.Errorf("%s did not return a usable access token", options.Provider)
 	}
 	status, body, err := doIdentityOAuthRequest(ctx, http.MethodGet, cfg.UserInfoURL, "Bearer "+token.AccessToken, nil, nil)
 	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("%s account lookup failed", options.Provider)
+		return nil, nil, fmt.Errorf("%s account lookup failed", options.Provider)
 	}
+	var profile *identity.SocialOAuthProfile
 	switch options.Provider {
 	case identity.SocialGitee:
-		return socialGiteeProfile(body)
+		profile, err = socialGiteeProfile(body)
 	case identity.SocialGitLab:
-		return socialGitLabProfile(body)
+		profile, err = socialGitLabProfile(body)
 	case identity.SocialMicrosoft:
-		return socialMicrosoftProfile(body)
+		profile, err = socialMicrosoftProfile(body)
 	default:
-		return socialDiscordProfile(body)
+		profile, err = socialDiscordProfile(body)
 	}
+	if err != nil {
+		return nil, nil, err
+	}
+	// Grant scopes stay as reported: an empty list means the provider omitted
+	// them, and capability save falls back to the consented scopes instead of
+	// guessing from the login request.
+	return profile, grant, nil
 }
 
 // socialTelegramProfile verifies a signed Telegram token before exposing account hints.
@@ -262,7 +287,7 @@ func socialMicrosoftProfile(body []byte) (*identity.SocialOAuthProfile, error) {
 // callback accompany the client credentials in the JSON body because Feishu
 // does not accept the form-encoded grant the shared OIDC exchange sends.
 // Failures return a generic error without the provider response body.
-func resolveFeishu(ctx context.Context, cfg identity.OIDCOAuthOptions, options identity.SocialOAuthOptions, code, verifier string) (*identity.SocialOAuthProfile, error) {
+func resolveFeishu(ctx context.Context, cfg identity.OIDCOAuthOptions, options identity.SocialOAuthOptions, code, verifier string) (*identity.SocialOAuthProfile, *identity.OAuthGrant, error) {
 	payload := map[string]string{
 		"grant_type":    "authorization_code",
 		"client_id":     options.ClientID,
@@ -273,46 +298,54 @@ func resolveFeishu(ctx context.Context, cfg identity.OIDCOAuthOptions, options i
 	}
 	status, body, err := doIdentityOAuthJSONRequest(ctx, cfg.TokenURL, payload)
 	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("feishu authorization code exchange failed")
+		return nil, nil, fmt.Errorf("feishu authorization code exchange failed")
 	}
-	accessToken, err := socialFeishuAccessToken(body)
+	grant, err := socialFeishuGrant(body)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	status, body, err = doIdentityOAuthRequest(ctx, http.MethodGet, cfg.UserInfoURL, "Bearer "+accessToken, nil, nil)
+	status, body, err = doIdentityOAuthRequest(ctx, http.MethodGet, cfg.UserInfoURL, "Bearer "+grant.AccessToken, nil, nil)
 	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("feishu account lookup failed")
+		return nil, nil, fmt.Errorf("feishu account lookup failed")
 	}
-	return socialFeishuProfile(body)
+	profile, err := socialFeishuProfile(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	return profile, grant, nil
 }
 
-// socialFeishuAccessToken extracts the bearer token from a Feishu token reply.
-// The reply may carry the token at the top level or inside a data object, and
+// socialFeishuGrant extracts the token grant from a Feishu token reply.
+// The reply may carry tokens at the top level or inside a data object, and
 // a nonzero code field marks a provider error even on an HTTP success. The
-// token must be whitespace-free so it can form one Authorization header.
-func socialFeishuAccessToken(body []byte) (string, error) {
+// access token must be whitespace-free so it can form one Authorization
+// header; refresh token, lifetime, and scope surface for capability storage.
+func socialFeishuGrant(body []byte) (*identity.OAuthGrant, error) {
+	type tokenFields struct {
+		AccessToken  string `json:"access_token"`  // bearer token
+		RefreshToken string `json:"refresh_token"` // optional renewal token
+		TokenType    string `json:"token_type"`    // token type
+		ExpiresIn    int64  `json:"expires_in"`    // access lifetime in seconds
+		Scope        string `json:"scope"`         // granted scope text
+	}
 	var reply struct {
-		Code        *int   `json:"code"`         // provider result code, zero on success
-		AccessToken string `json:"access_token"` // top-level bearer token
-		TokenType   string `json:"token_type"`   // top-level token type
-		Data        *struct {
-			AccessToken string `json:"access_token"` // wrapped bearer token
-			TokenType   string `json:"token_type"`   // wrapped token type
-		} `json:"data"`
+		Code *int `json:"code"` // provider result code, zero on success
+		tokenFields
+		Data *tokenFields `json:"data"` // wrapped token fields
 	}
 	if err := json.Unmarshal(body, &reply); err != nil || (reply.Code != nil && *reply.Code != 0) {
-		return "", fmt.Errorf("feishu authorization code exchange failed")
+		return nil, fmt.Errorf("feishu authorization code exchange failed")
 	}
-	accessToken, tokenType := reply.AccessToken, reply.TokenType
-	if accessToken == "" && reply.Data != nil {
-		accessToken, tokenType = reply.Data.AccessToken, reply.Data.TokenType
+	fields := reply.tokenFields
+	if strings.TrimSpace(fields.AccessToken) == "" && reply.Data != nil {
+		fields = *reply.Data
 	}
-	accessToken = strings.TrimSpace(accessToken)
-	if accessToken == "" || strings.ContainsAny(accessToken, " \t\r\n") ||
-		(tokenType != "" && !strings.EqualFold(strings.TrimSpace(tokenType), "Bearer")) {
-		return "", fmt.Errorf("feishu did not return a usable access token")
+	grant := identity.OAuthGrantFromTokenFields(fields.AccessToken, fields.RefreshToken, fields.TokenType, fields.Scope, fields.ExpiresIn, time.Now())
+	if !grant.Usable() ||
+		(fields.TokenType != "" && !strings.EqualFold(strings.TrimSpace(fields.TokenType), "Bearer")) {
+		return nil, fmt.Errorf("feishu did not return a usable access token")
 	}
-	return accessToken, nil
+	return grant, nil
 }
 
 // socialFeishuProfile interprets the wrapped Feishu user resource without inferring ownership.
@@ -381,34 +414,36 @@ func doIdentityOAuthJSONRequest(ctx context.Context, targetURL string, payload m
 // application ID and the configured secret is its RSA private key. When the
 // token reply names a user_id, the profile reply must name the same account
 // before any identity is exposed to pending login or binding.
-func resolveAlipay(ctx context.Context, cfg identity.OIDCOAuthOptions, options identity.SocialOAuthOptions, code string) (*identity.SocialOAuthProfile, error) {
+func resolveAlipay(ctx context.Context, cfg identity.OIDCOAuthOptions, options identity.SocialOAuthOptions, code string) (*identity.SocialOAuthProfile, *identity.OAuthGrant, error) {
 	status, body, err := alipayGatewayCall(ctx, cfg.TokenURL, options, "alipay.system.oauth.token", url.Values{
 		"grant_type": {"authorization_code"},
 		"code":       {code},
 	})
 	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("alipay authorization code exchange failed")
+		return nil, nil, fmt.Errorf("alipay authorization code exchange failed")
 	}
-	accessToken, tokenUserID, err := socialAlipayAccessToken(body)
+	grant, tokenUserID, err := socialAlipayGrant(body)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	status, body, err = alipayGatewayCall(ctx, cfg.UserInfoURL, options, "alipay.user.info.share", url.Values{
-		"auth_token": {accessToken},
+		"auth_token": {grant.AccessToken},
 	})
 	if err != nil || status != http.StatusOK {
-		return nil, fmt.Errorf("alipay account lookup failed")
+		return nil, nil, fmt.Errorf("alipay account lookup failed")
 	}
 	profile, err := socialAlipayProfile(body)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if tokenUserID != "" && tokenUserID != profile.Subject {
 		// A profile for a different account than the token grant must not
 		// become a login or binding identity for this ceremony.
-		return nil, fmt.Errorf("alipay returned an invalid account identity")
+		return nil, nil, fmt.Errorf("alipay returned an invalid account identity")
 	}
-	return profile, nil
+	// The gateway token reply names no scope, so grant scopes stay empty and
+	// capability save records the consented scopes.
+	return profile, grant, nil
 }
 
 // alipayGatewayCall signs and posts one Alipay open-platform gateway method.
@@ -507,25 +542,29 @@ func parseAlipayPrivateKey(text string) (*rsa.PrivateKey, error) {
 	return key, nil
 }
 
-// socialAlipayAccessToken extracts the access token and granted user_id from
-// a gateway token reply. An error_response object or a missing token fails
+// socialAlipayGrant extracts the token grant and granted user_id from a
+// gateway token reply. An error_response object or a missing token fails
 // the exchange, and the token must be whitespace-free for its next request.
-func socialAlipayAccessToken(body []byte) (string, string, error) {
+// Refresh token and access lifetime surface for capability storage; the
+// gateway reports no scope or token type here.
+func socialAlipayGrant(body []byte) (*identity.OAuthGrant, string, error) {
 	var reply struct {
 		Response *struct {
-			AccessToken string          `json:"access_token"` // granted user access token
-			UserID      json.RawMessage `json:"user_id"`      // granted Alipay account ID
+			AccessToken  string          `json:"access_token"`  // granted user access token
+			RefreshToken string          `json:"refresh_token"` // optional renewal token
+			ExpiresIn    int64           `json:"expires_in"`    // access lifetime in seconds
+			UserID       json.RawMessage `json:"user_id"`       // granted Alipay account ID
 		} `json:"alipay_system_oauth_token_response"`
 		ErrorResponse json.RawMessage `json:"error_response"` // gateway error object
 	}
 	if err := json.Unmarshal(body, &reply); err != nil || len(reply.ErrorResponse) > 0 || reply.Response == nil {
-		return "", "", fmt.Errorf("alipay authorization code exchange failed")
+		return nil, "", fmt.Errorf("alipay authorization code exchange failed")
 	}
-	accessToken := strings.TrimSpace(reply.Response.AccessToken)
-	if accessToken == "" || strings.ContainsAny(accessToken, " \t\r\n") {
-		return "", "", fmt.Errorf("alipay did not return a usable access token")
+	grant := identity.OAuthGrantFromTokenFields(reply.Response.AccessToken, reply.Response.RefreshToken, "", "", reply.Response.ExpiresIn, time.Now())
+	if !grant.Usable() {
+		return nil, "", fmt.Errorf("alipay did not return a usable access token")
 	}
-	return accessToken, socialAlipayUserID(reply.Response.UserID), nil
+	return grant, socialAlipayUserID(reply.Response.UserID), nil
 }
 
 // socialAlipayProfile interprets the Alipay user-info reply without inferring ownership.

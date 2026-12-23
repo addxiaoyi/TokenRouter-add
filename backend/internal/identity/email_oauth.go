@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"time"
 )
 
 // email_oauth.go defines GitHub and Google credential exchange and
@@ -47,6 +48,21 @@ type EmailOAuthTokenResponse struct {
 	// with Bearer authentication regardless of this returned token-type text.
 	TokenType string `json:"token_type"`
 	Scope     string `json:"scope,omitempty"` // reported granted scope text
+	// RefreshToken and ExpiresIn surface the renewal credential and access
+	// lifetime for consented capability storage. Providers omit the refresh
+	// token unless offline access was requested and consented.
+	RefreshToken string `json:"refresh_token,omitempty"` // optional renewal credential
+	ExpiresIn    int64  `json:"expires_in,omitempty"`    // access lifetime in seconds
+}
+
+// GrantAt converts the token response into a storable grant anchored at now,
+// returning nil for a nil response or missing access token. Capability
+// connect calls it only after consent and bind-target checks pass.
+func (t *EmailOAuthTokenResponse) GrantAt(now time.Time) *OAuthGrant {
+	if t == nil {
+		return nil
+	}
+	return OAuthGrantFromTokenFields(t.AccessToken, t.RefreshToken, t.TokenType, t.Scope, t.ExpiresIn, now)
 }
 
 // EmailOAuthClient exchanges authorization codes and retrieves accepted

@@ -67,6 +67,21 @@ type LinuxDoTokenExchangeError struct {
 	Body string
 }
 
+// LinuxDoUserInfo carries the extracted LinuxDo profile plus trust claims.
+// TrustLevel is nil when userinfo omits it or reports a value outside the
+// Discourse trust range, so absence never reads as trust level zero. Claims
+// holds the metadata entries the callback merges into upstream identity
+// claims, currently trust_level when present.
+type LinuxDoUserInfo struct {
+	Email       string         // provider or subject-derived synthetic email
+	Username    string         // suggested local username
+	Subject     string         // stable LinuxDo account subject
+	DisplayName string         // suggested display name
+	AvatarURL   string         // suggested avatar URL
+	TrustLevel  *int           // Discourse trust level when reported
+	Claims      map[string]any // upstream claims merged into identity metadata
+}
+
 // LinuxDoOAuthClient exchanges authorization codes and extracts upstream
 // identity and profile values.
 type LinuxDoOAuthClient interface {
@@ -80,6 +95,16 @@ type LinuxDoOAuthClient interface {
 	// caller associates those hints with local identity state and handles
 	// provider failures.
 	FetchUserInfo(context.Context, LinuxDoOAuthOptions, *LinuxDoTokenResponse) (string, string, string, string, string, error)
+}
+
+// LinuxDoClaimsClient additionally returns trust claims from the same
+// userinfo read. The callback prefers it when implemented and falls back to
+// FetchUserInfo, keeping older clients compatible.
+type LinuxDoClaimsClient interface {
+	LinuxDoOAuthClient
+	// FetchUserInfoClaims returns the profile values FetchUserInfo returns,
+	// plus the parsed trust level and its metadata claims.
+	FetchUserInfoClaims(context.Context, LinuxDoOAuthOptions, *LinuxDoTokenResponse) (*LinuxDoUserInfo, error)
 }
 
 // Error renders the token-exchange status and nonblank trimmed provider

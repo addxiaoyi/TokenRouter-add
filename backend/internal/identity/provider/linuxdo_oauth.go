@@ -59,6 +59,12 @@ func (LinuxDoClient) FetchUserInfo(ctx context.Context, o LinuxDoOptions, t *Lin
 	return LinuxDoFetchUserInfo(ctx, o, t)
 }
 
+// FetchUserInfoClaims delegates profile retrieval and also returns the parsed
+// trust level with its metadata claims from the same userinfo response.
+func (LinuxDoClient) FetchUserInfoClaims(ctx context.Context, o LinuxDoOptions, t *LinuxDoTokenResponse) (*identity.LinuxDoUserInfo, error) {
+	return LinuxDoFetchUserInfoClaims(ctx, o, t)
+}
+
 // LinuxDoExchangeCode submits a code grant with a thirty-second request budget.
 // The caller supplies the callback and optional PKCE verifier; empty authentication
 // method uses client_secret_post, while basic and none select the other supported
@@ -123,44 +129,77 @@ func LinuxDoExchangeCode(
 }
 
 // LinuxDoFetchUserInfo retrieves a profile using a nonnil bearer token and a
-// thirty-second request budget. BuildBearerAuthorization rejects unsupported token
-// types and embedded whitespace, then LinuxDoParseUserInfo supplies the validated
-// subject and display candidates from a successful response.
+// thirty-second request budget. It delegates to LinuxDoFetchUserInfoClaims
+// and discards trust claims for callers on the original signature.
 func LinuxDoFetchUserInfo(
 	ctx context.Context,
 	cfg LinuxDoOptions,
 	token *LinuxDoTokenResponse,
 ) (email string, username string, subject string, displayName string, avatarURL string, err error) {
+	info, err := LinuxDoFetchUserInfoClaims(ctx, cfg, token)
+	if err != nil {
+		return "", "", "", "", "", err
+	}
+	return info.Email, info.Username, info.Subject, info.DisplayName, info.AvatarURL, nil
+}
+
+// LinuxDoFetchUserInfoClaims retrieves a profile using a nonnil bearer token
+// and a thirty-second request budget. BuildBearerAuthorization rejects
+// unsupported token types and embedded whitespace, then
+// LinuxDoParseUserInfoClaims supplies the validated subject, display
+// candidates, and trust claims from a successful response.
+func LinuxDoFetchUserInfoClaims(
+	ctx context.Context,
+	cfg LinuxDoOptions,
+	token *LinuxDoTokenResponse,
+) (*identity.LinuxDoUserInfo, error) {
 	authorization, err := BuildBearerAuthorization(token.TokenType, token.AccessToken)
 	if err != nil {
-		return "", "", "", "", "", fmt.Errorf("invalid token for userinfo request: %w", err)
+		return nil, fmt.Errorf("invalid token for userinfo request: %w", err)
 	}
 
 	statusCode, bodyBytes, err := doIdentityOAuthRequest(ctx, http.MethodGet, cfg.UserInfoURL, authorization, nil, nil)
 	if err != nil {
-		return "", "", "", "", "", fmt.Errorf("request userinfo: %w", err)
+		return nil, fmt.Errorf("request userinfo: %w", err)
 	}
 	if statusCode < http.StatusOK || statusCode >= http.StatusMultipleChoices {
-		return "", "", "", "", "", fmt.Errorf("userinfo status=%d", statusCode)
+		return nil, fmt.Errorf("userinfo status=%d", statusCode)
 	}
 
-	return LinuxDoParseUserInfo(string(bodyBytes), cfg)
+	return LinuxDoParseUserInfoClaims(string(bodyBytes), cfg)
 }
 
-// LinuxDoParseUserInfo returns a stable subject with email and suggested profile
-// fields from provider JSON. Configured paths take precedence over ordered common
-// field names, so deployment-specific response shapes can select their values
-// before the defaults are tried. A missing or unsafe subject fails the profile.
+// LinuxDoParseUserInfo returns a stable subject with email and suggested
+// profile fields from provider JSON. It delegates to
+// LinuxDoParseUserInfoClaims and discards trust claims for callers on the
+// original signature.
+func LinuxDoParseUserInfo(body string, cfg LinuxDoOptions) (email string, username string, subject string, displayName string, avatarURL string, err error) {
+	info, err := LinuxDoParseUserInfoClaims(body, cfg)
+	if err != nil {
+		return "", "", "", "", "", err
+	}
+	return info.Email, info.Username, info.Subject, info.DisplayName, info.AvatarURL, nil
+}
+
+// LinuxDoParseUserInfoClaims returns a stable subject with email, suggested
+// profile fields, and trust claims from provider JSON. Configured paths take
+// precedence over ordered common field names, so deployment-specific
+// response shapes can select their values before the defaults are tried. A
+// missing or unsafe subject fails the profile.
 //
 // The checked subject is also used to build a synthetic email when userinfo omits
 // email, keeping the login identity usable by the local user record. Missing
 // username becomes linuxdo_ plus subject, and missing display name uses that
 // username. These display replacements remain separate from subject identity.
-func LinuxDoParseUserInfo(body string, cfg LinuxDoOptions) (email string, username string, subject string, displayName string, avatarURL string, err error) {
+// A reported Discourse trust_level within range becomes a metadata claim;
+// absence or an out-of-range value leaves the claim unset rather than
+// recording a guessed level.
+func LinuxDoParseUserInfoClaims(body string, cfg LinuxDoOptions) (*identity.LinuxDoUserInfo, error) {
 	doc, ok := decodeOAuthJSONObject(body)
 	if !ok {
-		return "", "", "", "", "", errors.New("userinfo missing id field")
+		return nil, errors.New("userinfo missing id field")
 	}
+	var email, username, subject, displayName, avatarURL string
 	// Resolve configurable fields before common shapes so this login uses the
 	// administrator-selected email, username, and subject when those values are present.
 	email = identity.OAuthFirstNonEmpty(
@@ -208,10 +247,10 @@ func LinuxDoParseUserInfo(body string, cfg LinuxDoOptions) (email string, userna
 
 	subject = strings.TrimSpace(subject)
 	if subject == "" {
-		return "", "", "", "", "", errors.New("userinfo missing id field")
+		return nil, errors.New("userinfo missing id field")
 	}
 	if !identity.OAuthIsSafeLinuxDoSubject(subject) {
-		return "", "", "", "", "", errors.New("userinfo returned invalid id field")
+		return nil, errors.New("userinfo returned invalid id field")
 	}
 
 	email = strings.TrimSpace(email)
@@ -235,7 +274,52 @@ func LinuxDoParseUserInfo(body string, cfg LinuxDoOptions) (email string, userna
 	}
 	avatarURL = strings.TrimSpace(avatarURL)
 
-	return email, username, subject, displayName, avatarURL, nil
+	info := &identity.LinuxDoUserInfo{
+		Email: email, Username: username, Subject: subject,
+		DisplayName: displayName, AvatarURL: avatarURL,
+	}
+	if trustLevel, ok := linuxDoTrustLevel(doc); ok {
+		info.TrustLevel = &trustLevel
+		info.Claims = map[string]any{"trust_level": trustLevel}
+	}
+	return info, nil
+}
+
+// linuxDoTrustLevel reads the Discourse trust_level from common userinfo
+// shapes. Only integral values in the Discourse range zero through four are
+// accepted; strings carrying the same integer are tolerated because some
+// Discourse Connect payloads serialize numbers as text. Anything else
+// reports absence so callers never persist a guessed level.
+func linuxDoTrustLevel(doc map[string]any) (int, bool) {
+	for _, path := range []string{"trust_level", "user.trust_level", "data.trust_level", "attributes.trust_level"} {
+		value, exists := lookupOAuthJSONValue(doc, path)
+		if !exists || value == nil {
+			continue
+		}
+		level, ok := coerceOAuthJSONInt(value)
+		if !ok || level < 0 || level > 4 {
+			return 0, false
+		}
+		return int(level), true
+	}
+	return 0, false
+}
+
+// coerceOAuthJSONInt converts a JSON number or integer string to int64,
+// rejecting fractional or non-numeric values instead of truncating them.
+func coerceOAuthJSONInt(value any) (int64, bool) {
+	switch typed := value.(type) {
+	case json.Number:
+		if parsed, err := typed.Int64(); err == nil {
+			return parsed, true
+		}
+		return 0, false
+	case string:
+		parsed, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
+		return parsed, err == nil
+	default:
+		return 0, false
+	}
 }
 
 // ParseOAuthProviderError extracts a provider error code and description from

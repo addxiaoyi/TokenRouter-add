@@ -23,6 +23,11 @@ func RegisterUserRoutes(authenticated *gin.RouterGroup, endpoint *UserHandler, t
 		user.POST("/account-bindings/email/send-code", endpoint.SendEmailBindingCode)
 		user.POST("/account-bindings/email", endpoint.BindEmailIdentity)
 		user.DELETE("/account-bindings/:provider", endpoint.UnbindIdentity)
+		// The panel client calls these provider-bindings; register the same
+		// handlers under that name so both spellings reach one implementation.
+		user.POST("/provider-bindings/email/send-code", endpoint.SendEmailBindingCode)
+		user.POST("/provider-bindings/email", endpoint.BindEmailIdentity)
+		user.DELETE("/provider-bindings/:provider", endpoint.UnbindIdentity)
 		user.POST("/auth-identities/bind/start", endpoint.StartIdentityBinding)
 
 		// Notification email management.

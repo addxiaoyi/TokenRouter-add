@@ -71,6 +71,17 @@ type SocialOAuthClient interface {
 	Resolve(context.Context, SocialOAuthOptions, string, string, string) (*SocialOAuthProfile, error)
 }
 
+// SocialOAuthGrantClient additionally surfaces the provider token grant from
+// the same exchange. Capability connect uses it when the client implements
+// it; the grant may be nil when the provider issued no usable access token,
+// and callers must keep it out of profile claims, logs, and redirects.
+type SocialOAuthGrantClient interface {
+	SocialOAuthClient
+	// ResolveWithGrant behaves like Resolve and also returns the exchanged
+	// token grant for consented capability storage.
+	ResolveWithGrant(context.Context, SocialOAuthOptions, string, string, string) (*SocialOAuthProfile, *OAuthGrant, error)
+}
+
 // SocialOAuthSettingKeys returns the supported providers' public and secret setting names.
 func SocialOAuthSettingKeys() []string {
 	var keys []string

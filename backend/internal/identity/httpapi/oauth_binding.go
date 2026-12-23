@@ -40,12 +40,18 @@ const (
 type OAuthBindHandler struct {
 	*SessionHandler                             // shared session authentication handlers
 	Signer          identity.OAuthBindingSigner // target user cookie signer
+	// CapabilityResolver and ConnectionVault enable capability connect on
+	// bind starts. Both are optional: leaving either nil rejects capability
+	// requests closed while ordinary binding keeps working. The application
+	// layer sets them after construction from its catalog and vault.
+	CapabilityResolver identity.OAuthCapabilityResolver // capability catalog and flags
+	ConnectionVault    identity.OAuthConnectionVault    // consented grant storage
 }
 
 // NewOAuthBindHandler retains shared session handlers and the binding-cookie
 // signer.
 func NewOAuthBindHandler(session *SessionHandler, signer identity.OAuthBindingSigner) *OAuthBindHandler {
-	return &OAuthBindHandler{session, signer}
+	return &OAuthBindHandler{SessionHandler: session, Signer: signer}
 }
 
 // PrepareOAuthBindAccessTokenCookie stores the Bearer credential for an

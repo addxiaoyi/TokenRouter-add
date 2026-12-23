@@ -118,3 +118,37 @@ func TestParseLinuxDoTokenResponseForm(t *testing.T) {
 	require.Equal(t, "bearer", token.TokenType)
 	require.Equal(t, int64(60), token.ExpiresIn)
 }
+
+// TestLinuxDoParseUserInfoClaimsTrustLevel checks trust_level parsing across
+// userinfo shapes. In-range integers become metadata claims, while absent,
+// fractional, or out-of-range values leave the claim unset instead of
+// recording a guessed level.
+func TestLinuxDoParseUserInfoClaimsTrustLevel(t *testing.T) {
+	cfg := LinuxDoOptions{UserInfoURL: "https://connect.linux.do/api/user"}
+	for name, body := range map[string]string{
+		"top level": `{"id":123,"username":"alice","trust_level":3}`,
+		"nested":    `{"id":123,"username":"alice","user":{"trust_level":2}}`,
+		"string":    `{"id":123,"username":"alice","trust_level":"4"}`,
+		"zero":      `{"id":123,"username":"alice","trust_level":0}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			info, err := LinuxDoParseUserInfoClaims(body, cfg)
+			require.NoError(t, err)
+			require.NotNil(t, info.TrustLevel)
+			require.Equal(t, *info.TrustLevel, info.Claims["trust_level"])
+		})
+	}
+	for name, body := range map[string]string{
+		"absent":       `{"id":123,"username":"alice"}`,
+		"out of range": `{"id":123,"username":"alice","trust_level":9}`,
+		"fractional":   `{"id":123,"username":"alice","trust_level":2.5}`,
+		"negative":     `{"id":123,"username":"alice","trust_level":-1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			info, err := LinuxDoParseUserInfoClaims(body, cfg)
+			require.NoError(t, err)
+			require.Nil(t, info.TrustLevel)
+			require.Empty(t, info.Claims)
+		})
+	}
+}

@@ -1545,3 +1545,55 @@ func TestUpdateProfileLanguagePreference(t *testing.T) {
 		})
 	}
 }
+
+// TestProfileSummaryExposesLinuxDoTrustLevel checks the recorded trust level
+// reaches the profile summary for LinuxDo only. JSON-decoded float metadata
+// is accepted, while absent or invalid values omit the field.
+func TestProfileSummaryExposesLinuxDoTrustLevel(t *testing.T) {
+	service := &identity.UserService{}
+	user := &identity.User{ID: 7, Email: "user@example.com"}
+	records := []identity.UserAuthIdentityRecord{{
+		ProviderType: "linuxdo", ProviderKey: "linuxdo", ProviderSubject: "123",
+		Metadata: map[string]any{"trust_level": float64(3)},
+	}}
+	summary := service.ProfileBuildProviderIdentitySummary("linuxdo", user, records)
+	require.NotNil(t, summary.TrustLevel)
+	require.Equal(t, 3, *summary.TrustLevel)
+
+	records[0].Metadata = map[string]any{"trust_level": "2"}
+	summary = service.ProfileBuildProviderIdentitySummary("linuxdo", user, records)
+	require.NotNil(t, summary.TrustLevel)
+	require.Equal(t, 2, *summary.TrustLevel)
+
+	records[0].Metadata = map[string]any{"trust_level": float64(9)}
+	summary = service.ProfileBuildProviderIdentitySummary("linuxdo", user, records)
+	require.Nil(t, summary.TrustLevel)
+
+	records[0].ProviderType = "discord"
+	records[0].Metadata = map[string]any{"trust_level": 3}
+	summary = service.ProfileBuildProviderIdentitySummary("discord", user, records)
+	require.Nil(t, summary.TrustLevel)
+}
+
+// TestPrepareIdentityBindingStartThreadsCapability checks capability keys
+// ride the bind-start URL for social and email providers, and malformed keys
+// are rejected before navigation.
+func TestPrepareIdentityBindingStartThreadsCapability(t *testing.T) {
+	service := &identity.UserService{}
+	for provider, capability := range map[string]string{
+		"github": "git.read", "google": "calendar.read",
+		"gitlab": "git.write", "feishu": "docs.read", "alipay": "pay.periodic",
+	} {
+		result, err := service.PrepareIdentityBindingStart(context.Background(), identity.StartUserIdentityBindingRequest{
+			Provider: provider, RedirectTo: "/settings/profile", Capability: capability,
+		})
+		require.NoError(t, err, provider)
+		require.Contains(t, result.AuthorizeURL, "/api/v1/auth/oauth/"+provider+"/bind/start?", provider)
+		require.Contains(t, result.AuthorizeURL, "capability="+capability, provider)
+		require.Contains(t, result.AuthorizeURL, "intent=bind_current_user", provider)
+	}
+	_, err := service.PrepareIdentityBindingStart(context.Background(), identity.StartUserIdentityBindingRequest{
+		Provider: "github", Capability: "Git Read",
+	})
+	require.ErrorIs(t, err, identity.ErrOAuthCapabilityInvalid)
+}

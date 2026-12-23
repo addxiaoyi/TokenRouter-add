@@ -249,7 +249,7 @@ func TestSocialFeishuResolveExchangesJSONCode(t *testing.T) {
 				"grant_type": "authorization_code", "client_id": "client", "client_secret": "secret",
 				"code": "code", "redirect_uri": "https://shop.example/callback", "code_verifier": "verifier",
 			}, payload)
-			_, err = w.Write([]byte(`{"code":0,"access_token":"access","token_type":"Bearer","expires_in":7200}`))
+			_, err = w.Write([]byte(`{"code":0,"access_token":"access","refresh_token":"refresh","token_type":"Bearer","expires_in":7200,"scope":"docx:document:readonly"}`))
 			require.NoError(t, err)
 		case "/user_info":
 			require.Equal(t, "Bearer access", r.Header.Get("Authorization"))
@@ -270,9 +270,14 @@ func TestSocialFeishuResolveExchangesJSONCode(t *testing.T) {
 	require.True(t, cfg.UsePKCE)
 	cfg.TokenURL = server.URL + "/token"
 	cfg.UserInfoURL = server.URL + "/user_info"
-	profile, err := resolveFeishu(context.Background(), cfg, options, "code", "verifier")
+	profile, grant, err := resolveFeishu(context.Background(), cfg, options, "code", "verifier")
 	require.NoError(t, err)
 	require.Equal(t, "ou_123456789", profile.Subject)
+	require.NotNil(t, grant)
+	require.Equal(t, "access", grant.AccessToken)
+	require.Equal(t, "refresh", grant.RefreshToken)
+	require.Equal(t, []string{"docx:document:readonly"}, grant.Scopes)
+	require.False(t, grant.ExpiresAt.IsZero())
 	require.Equal(t, "Display", profile.DisplayName)
 	require.Equal(t, "https://example.com/avatar.png", profile.AvatarURL)
 	require.Empty(t, profile.Email)
@@ -280,11 +285,11 @@ func TestSocialFeishuResolveExchangesJSONCode(t *testing.T) {
 		_, err := socialFeishuProfile([]byte(body))
 		require.Error(t, err)
 	}
-	_, err = socialFeishuAccessToken([]byte(`{"code":20002,"error":"invalid_grant"}`))
+	_, err = socialFeishuGrant([]byte(`{"code":20002,"error":"invalid_grant"}`))
 	require.Error(t, err)
-	token, err := socialFeishuAccessToken([]byte(`{"code":0,"data":{"access_token":"wrapped","token_type":"bearer"}}`))
+	wrapped, err := socialFeishuGrant([]byte(`{"code":0,"data":{"access_token":"wrapped","token_type":"bearer"}}`))
 	require.NoError(t, err)
-	require.Equal(t, "wrapped", token)
+	require.Equal(t, "wrapped", wrapped.AccessToken)
 }
 
 // TestSocialAlipayResolveSignsGatewayCalls runs both Alipay gateway methods
@@ -310,7 +315,7 @@ func TestSocialAlipayResolveSignsGatewayCalls(t *testing.T) {
 		case "alipay.system.oauth.token":
 			require.Equal(t, "authorization_code", r.Form.Get("grant_type"))
 			require.Equal(t, "auth-code", r.Form.Get("code"))
-			_, err := w.Write([]byte(`{"alipay_system_oauth_token_response":{"access_token":"access","user_id":"2088000000000001","expires_in":3600},"sign":"ignored"}`))
+			_, err := w.Write([]byte(`{"alipay_system_oauth_token_response":{"access_token":"access","refresh_token":"refresh","user_id":"2088000000000001","expires_in":3600},"sign":"ignored"}`))
 			require.NoError(t, err)
 		case "alipay.user.info.share":
 			require.Equal(t, "access", r.Form.Get("auth_token"))
@@ -341,9 +346,13 @@ func TestSocialAlipayResolveSignsGatewayCalls(t *testing.T) {
 			require.False(t, cfg.UsePKCE)
 			cfg.TokenURL = server.URL
 			cfg.UserInfoURL = server.URL
-			profile, err := resolveAlipay(context.Background(), cfg, options, "auth-code")
+			profile, grant, err := resolveAlipay(context.Background(), cfg, options, "auth-code")
 			require.NoError(t, err)
 			require.Equal(t, "2088000000000001", profile.Subject)
+			require.NotNil(t, grant)
+			require.Equal(t, "access", grant.AccessToken)
+			require.Equal(t, "refresh", grant.RefreshToken)
+			require.False(t, grant.ExpiresAt.IsZero())
 			require.Equal(t, "Display", profile.DisplayName)
 			require.Equal(t, "https://example.com/avatar.png", profile.AvatarURL)
 			require.Empty(t, profile.Email)

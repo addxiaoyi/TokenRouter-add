@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -16,12 +17,15 @@ import (
 	response "github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
-// email_oauth.go handles GitHub and Google browser authorization and pending
-// email registration completion.
+// email_oauth.go handles GitHub and Google browser authorization, pending
+// email registration completion, and current-account binding.
 // GitHub and Google email OAuth share browser state, provider selection, and
 // verified-email account resolution. Start stores the state and selected
 // provider in short-lived cookies, then callback checks both before exchanging
-// authorization and fetching the provider profile.
+// authorization and fetching the provider profile. Bind starts additionally
+// record the authenticated target and optional capability consent; their
+// callbacks enter the shared pending binding flow instead of login, saving
+// the exchanged grant to the injected vault when consent is present.
 //
 // An identity needing password or invitation completion receives a
 // browser-bound pending registration draft. Existing-account success instead
@@ -41,6 +45,8 @@ const (
 	EmailOAuthRedirectCookie    = "email_oauth_redirect" // local return path cookie
 	EmailOAuthProviderCookie    = "email_oauth_provider" // selected login provider cookie
 	EmailOAuthAffCookie         = "email_oauth_aff"      // signup affiliate cookie name
+	EmailOAuthIntentCookie      = "email_oauth_intent"   // login or bind intent cookie
+	EmailOAuthTargetCookie      = "email_oauth_target"   // signed bind target cookie
 	EmailOAuthCookieMaxAgeSec   = 10 * 60                // seconds
 	EmailOAuthDefaultRedirect   = "/dashboard"           // default local login destination
 	EmailOAuthDefaultFrontendCB = "/auth/oauth/callback" // default pending browser callback
@@ -52,6 +58,11 @@ type EmailOAuthHandler struct {
 	*PendingHandler                                                                   // shared browser pending authentication
 	client          identity.EmailOAuthClient                                         // provider authorization and profile client
 	loadConfig      func(context.Context, string) (identity.EmailOAuthOptions, error) // current provider configuration callback
+	// Binding enables current-account bind starts and capability connect.
+	// It is optional: nil rejects bind starts closed while login keeps
+	// working. The application layer sets the shared bind handler after
+	// construction.
+	Binding *OAuthBindHandler
 }
 
 // CompleteEmailOAuthRequest supplies local password and signup codes for
@@ -66,7 +77,7 @@ type CompleteEmailOAuthRequest struct {
 // current configuration callback. Configure these dependencies before exposing
 // authorization or verified-email completion routes for GitHub and Google.
 func NewEmailOAuthHandler(p *PendingHandler, client identity.EmailOAuthClient, load func(context.Context, string) (identity.EmailOAuthOptions, error)) *EmailOAuthHandler {
-	return &EmailOAuthHandler{p, client, load}
+	return &EmailOAuthHandler{PendingHandler: p, client: client, loadConfig: load}
 }
 
 // GitHubOAuthStart delegates the shared handler for GitHub verified-email
@@ -108,6 +119,15 @@ func (h *EmailOAuthHandler) CompleteGoogleOAuthRegistration(c *gin.Context) {
 // response. Successful POST writes the authorize URL envelope, while accepted
 // navigation starts redirect.
 func (h *EmailOAuthHandler) EmailOAuthStart(c *gin.Context, provider string) {
+	intent := NormalizeOAuthIntent(c.Query("intent"))
+	capability := strings.TrimSpace(c.Query("capability"))
+	if capability != "" && intent != OauthIntentBindCurrentUser {
+		// Capability consent belongs to a known account; reject before
+		// CAPTCHA so an anonymous login start cannot collect it or burn a
+		// CAPTCHA proof on a request that can never connect.
+		response.ErrorFrom(c, infraerrors.BadRequest("OAUTH_CAPABILITY_INVALID", "capability connect requires account binding"))
+		return
+	}
 	if !h.RequireActionCaptchaForOAuthLoginStart(c) {
 		return
 	}
@@ -115,6 +135,45 @@ func (h *EmailOAuthHandler) EmailOAuthStart(c *gin.Context, provider string) {
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
+	}
+	var capabilityScopes []string
+	if intent == OauthIntentBindCurrentUser {
+		if h.Binding == nil {
+			response.ErrorFrom(c, infraerrors.ServiceUnavailable("OAUTH_BIND_UNAVAILABLE", "account binding is unavailable"))
+			return
+		}
+		targetUserID, err := h.Binding.ResolveOAuthBindTargetUserID(c)
+		if err != nil || targetUserID == nil || *targetUserID <= 0 {
+			response.ErrorFrom(c, infraerrors.Unauthorized("UNAUTHORIZED", "authentication required"))
+			return
+		}
+		target, err := h.Binding.Signer.Sign(*targetUserID)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		if capability != "" {
+			capabilityScopes, err = h.Binding.BeginOAuthCapability(c, provider, capability, EmailOAuthCookiePath, *targetUserID)
+			if err != nil {
+				response.ErrorFrom(c, err)
+				return
+			}
+		}
+		browser, err := GenerateOAuthPendingBrowserSession()
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		secure := IsRequestHTTPS(c)
+		EmailOAuthSetCookie(c, EmailOAuthIntentCookie, EncodeCookieValue(intent), secure)
+		EmailOAuthSetCookie(c, EmailOAuthTargetCookie, EncodeCookieValue(target), secure)
+		SetOAuthPendingBrowserCookie(c, browser, secure)
+		ClearOAuthPendingSessionCookie(c, secure)
+	} else {
+		secure := IsRequestHTTPS(c)
+		EmailOAuthClearCookie(c, EmailOAuthIntentCookie, secure)
+		EmailOAuthClearCookie(c, EmailOAuthTargetCookie, secure)
+		ClearOAuthCapabilityCookie(c, provider, EmailOAuthCookiePath)
 	}
 	state, err := oauthpkce.Verifier()
 	if err != nil {
@@ -143,10 +202,22 @@ func (h *EmailOAuthHandler) EmailOAuthStart(c *gin.Context, provider string) {
 		EmailOAuthClearCookie(c, EmailOAuthAffCookie, secureCookie)
 	}
 
+	cfg.Scopes = MergeOAuthAuthorizeScopes(cfg.Scopes, capabilityScopes)
 	authURL, err := BuildEmailOAuthAuthorizeURL(cfg, state)
 	if err != nil {
 		response.ErrorFrom(c, infraerrors.InternalServer("OAUTH_BUILD_URL_FAILED", "failed to build oauth authorization url").WithCause(err))
 		return
+	}
+	if capability != "" && provider == "google" {
+		// Google issues a refresh token only for offline access with a fresh
+		// consent screen; capability storage needs both.
+		if parsed, parseErr := url.Parse(authURL); parseErr == nil {
+			query := parsed.Query()
+			query.Set("access_type", "offline")
+			query.Set("prompt", "consent")
+			parsed.RawQuery = query.Encode()
+			authURL = parsed.String()
+		}
 	}
 	RespondOAuthStart(c, authURL)
 }
@@ -191,6 +262,9 @@ func (h *EmailOAuthHandler) EmailOAuthCallback(c *gin.Context, provider string) 
 		EmailOAuthClearCookie(c, EmailOAuthRedirectCookie, secureCookie)
 		EmailOAuthClearCookie(c, EmailOAuthProviderCookie, secureCookie)
 		EmailOAuthClearCookie(c, EmailOAuthAffCookie, secureCookie)
+		EmailOAuthClearCookie(c, EmailOAuthIntentCookie, secureCookie)
+		EmailOAuthClearCookie(c, EmailOAuthTargetCookie, secureCookie)
+		ClearOAuthCapabilityCookie(c, provider, EmailOAuthCookiePath)
 		ClearOAuthPromoCodeCookie(c, secureCookie)
 	}()
 	expectedState, err := ReadCookieDecoded(c, EmailOAuthStateCookieName)
@@ -225,7 +299,63 @@ func (h *EmailOAuthHandler) EmailOAuthCallback(c *gin.Context, provider string) 
 		RedirectOAuthError(c, frontendCallback, "userinfo_failed", "failed to fetch verified email", OAuthSingleLine(err.Error()))
 		return
 	}
+	intent, _ := ReadCookieDecoded(c, EmailOAuthIntentCookie)
+	if NormalizeOAuthIntent(intent) == OauthIntentBindCurrentUser {
+		h.emailOAuthBindCallback(c, provider, frontendCallback, redirectTo, profile, tokenResp)
+		return
+	}
 	h.EmailOAuthCallbackWithProfile(c, provider, cfg, frontendCallback, redirectTo, profile)
+}
+
+// emailOAuthBindCallback continues a verified GitHub or Google profile into
+// current-account binding. The signed target cookie names the account; a
+// present capability consent saves the exchanged grant to the vault before
+// the pending binding session is created, so a storage failure fails the
+// ceremony instead of silently connecting nothing.
+func (h *EmailOAuthHandler) emailOAuthBindCallback(c *gin.Context, provider, frontendCallback, redirectTo string, profile *identity.EmailOAuthProfile, tokenResp *identity.EmailOAuthTokenResponse) {
+	if h.Binding == nil || profile == nil || strings.TrimSpace(profile.Subject) == "" {
+		RedirectOAuthError(c, frontendCallback, "invalid_state", "the binding target could not be verified", "")
+		return
+	}
+	userID, err := h.Binding.ReadOAuthBindUserIDFromCookie(c, EmailOAuthTargetCookie)
+	if err != nil {
+		RedirectOAuthError(c, frontendCallback, "invalid_state", "the binding target could not be verified", "")
+		return
+	}
+	browser, _ := ReadOAuthPendingBrowserCookie(c)
+	if strings.TrimSpace(browser) == "" {
+		RedirectOAuthError(c, frontendCallback, "invalid_state", "login proof is missing or expired", "")
+		return
+	}
+	if _, err := h.Binding.CompleteOAuthCapability(c, provider, EmailOAuthCookiePath, userID, profile.Subject, tokenResp.GrantAt(time.Now())); err != nil {
+		RedirectOAuthError(c, frontendCallback, "capability_connect_failed", "the capability could not be connected", "")
+		return
+	}
+	claims := map[string]any{
+		"email": profile.Email, "email_verified": profile.EmailVerified,
+		"username": profile.Username, "subject": profile.Subject,
+		"suggested_display_name": profile.DisplayName, "suggested_avatar_url": profile.AvatarURL,
+	}
+	for key, value := range profile.Metadata {
+		if _, exists := claims[key]; !exists {
+			claims[key] = value
+		}
+	}
+	draft := identity.OAuthPendingDraft{
+		Intent:                 OauthIntentBindCurrentUser,
+		Identity:               identity.PendingAuthIdentityKey{ProviderType: provider, ProviderKey: provider, ProviderSubject: strings.TrimSpace(profile.Subject)},
+		TargetUserID:           &userID,
+		ResolvedEmail:          profile.Email,
+		RedirectTo:             redirectTo,
+		BrowserSessionKey:      browser,
+		UpstreamIdentityClaims: claims,
+		CompletionResponse:     map[string]any{"redirect": redirectTo, "provider": provider},
+	}
+	if err := h.CreateOAuthPendingSession(c, draft); err != nil {
+		RedirectOAuthError(c, frontendCallback, "session_error", "could not continue account authentication", "")
+		return
+	}
+	RedirectToFrontendCallback(c, frontendCallback)
 }
 
 // EmailOAuthCallbackWithProfile resolves a validated provider profile into

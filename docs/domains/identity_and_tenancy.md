@@ -178,8 +178,8 @@ pending 流程安全要求：
 | LinuxDo | LinuxDo subject；profile 邮箱和用户名仅作已验证资料输入 | 支持 start/callback、pending exchange、建号或绑定已有登录、当前用户 bind |
 | WeChat | 优先使用稳定 union/open identity，兼容历史 provider key 和 openid 渠道 | 登录和当前用户绑定走 pending 流程；支付 OAuth 与登录身份无关 |
 | OIDC | `provider_key` 为 issuer，`provider_subject` 为该 issuer 下 subject | 支持建号、接纳、绑定已有登录和当前用户 bind；不同 issuer 下同名 subject 为不同人 |
-| GitHub | GitHub user ID；注册须拿到已验证邮箱 | 支持登录和注册完成；个人资料页无自助绑定和解绑 |
-| Google | Google `sub`；注册须拿到已验证邮箱 | OAuth 跳转与 One Tap 共用唯一性、pending 注册和首次绑定权益；个人资料页无自助绑定和解绑 |
+| GitHub | GitHub user ID；注册须拿到已验证邮箱 | 支持登录、注册完成、当前用户 bind 与连接中心能力授权（`git.read`/`git.write` 增量 scope）；连接可在个人资料页撤销 |
+| Google | Google `sub`；注册须拿到已验证邮箱 | OAuth 跳转与 One Tap 共用唯一性、pending 注册和首次绑定权益；支持当前用户 bind 与连接中心能力授权（`calendar.read`/`drive.read` 增量 scope），连接可在个人资料页撤销 |
 | Telegram | 固定 Telegram issuer 下的数字 `sub`；校验 RS256 ID Token、受众、有效期和 nonce | 授权码与 S256 PKCE；新身份进入显式账号选择，已绑定身份登录仍遵守本地 TOTP；支持当前用户绑定与解绑 |
 | Discord | `/users/@me` 返回的稳定用户 ID；邮箱仅在 `verified=true` 时作为填写建议 | 授权码与 S256 PKCE，校验回调 `iss`；不按邮箱自动合并账号，支持登录、绑定与解绑 |
 | Gitee | `/api/v5/user` 返回的稳定用户 ID；公开邮箱无验证标记，不作为填写建议 | 授权码（`user_info` scope，client_secret 放请求体，Gitee 未文档化 PKCE 故不使用）；不按邮箱自动合并账号，支持登录、绑定与解绑 |
@@ -208,6 +208,13 @@ Email 绑定与换绑规则：
 - 尚未绑定实际邮箱的用户可随时首次绑定；验证并绑定相同邮箱不算换绑。
 - 更换已有实际邮箱需开启 `user_email_change_enabled` 并验证当前密码（修改 profile 邮箱字段不属于绑定）。发验证码和提交换绑两阶段均检查该开关，配置缺失或读取失败时拒绝。
 - 邮箱查重同时比对精确地址和规范化收件箱 alias：Gmail 与 googlemail 忽略本地部分点号并统一域名，所有域名按既定策略折叠 `+` 后缀和域名根部的点。注册和已验证 OAuth 登录拒绝 Google/Microsoft `+` alias 与 Apple 隐藏转发地址，即使邮箱后缀在白名单中也会拒绝；登录后绑定允许当前账户可验证、未被其他账户占用的规范化 alias，事务内归属复查阻止竞争绑定。
+
+连接中心（能力授权）规则：
+
+- 登录 scope 保持最小；`git.read`/`git.write`、`calendar.read`、`drive.read`/`files.read`、`docs.read` 等能力在当前用户 bind 时按目录增量请求 scope 并显式同意，grant 加密存入连接保险库并审计，个人资料页可查看已授权能力并整连接撤销。微软能力额外请求 `offline_access` 以取得 refresh token。
+- 功能开关默认开启、各能力默认开启，管理员以显式 `false` 设置关闭（`oauth_connections_enabled`、`oauth_capability_<provider>:<key>_enabled` 或下划线写法）；支付宝周期扣款（`pay.periodic`）默认关闭，且须平台产品审批与用户签署平台协议后才可启用，开关单独 不足以开启。
+- 工作区 connected 工具（git 搜索/读/提交/PR、日历/文件/文档读）每次调用复查开关与已同意能力并经保险库加载 grant（审计）；写工具须逐次显式确认，未确认只返回预览不执行。
+- 连接通知偏好（announcements/balance/security）按用户保存、默认关闭；向已绑定 Discord/Telegram/飞书账号发送须配置对应 bot token 或飞书应用凭据，缺失时明确报错。
 
 事务与解绑约束：
 

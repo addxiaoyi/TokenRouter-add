@@ -23,11 +23,14 @@ import (
 // storage still own the final one-time account decision.
 //
 // Current-user binding resolves an authenticated target before issuing provider
-// navigation. Callback authentication uses state and, where the provider
-// supports it, PKCE, with Telegram nonce validation and Discord issuer
-// checking, before resolving the stable subject. Alipay names its application
-// and returned code differently (app_id and auth_code) and takes no PKCE
-// challenge, so its start and callback parameters are special-cased here.
+// navigation. A capability parameter on bind start adds incremental scopes
+// and a signed consent cookie; the callback saves the exchanged grant to the
+// injected vault once the bind target is verified. Callback authentication
+// uses state and, where the provider supports it, PKCE, with Telegram nonce
+// validation and Discord issuer checking, before resolving the stable
+// subject. Alipay names its application and returned code differently
+// (app_id and auth_code) and takes no PKCE challenge, so its start and
+// callback parameters are special-cased here.
 // New subjects enter explicit account choice instead of matching users by email.
 // The shared continuation enforces registration policy, account proof, TOTP,
 // transactional uniqueness, and protection against unlinking the final login method.
@@ -71,6 +74,13 @@ func NewSocialHandler(
 // to the selected provider's backend path for the existing ten-minute lifetime.
 func (h *SocialHandler) SocialOAuthStart(c *gin.Context) {
 	provider := c.GetString(socialProviderContext)
+	if strings.TrimSpace(c.Query("capability")) != "" && NormalizeOAuthIntent(c.Query("intent")) != OauthIntentBindCurrentUser {
+		// Capability consent belongs to a known account; reject before
+		// CAPTCHA so an anonymous login start cannot collect it or burn a
+		// CAPTCHA proof on a request that can never connect.
+		httpx.ErrorFrom(c, apperror.BadRequest("OAUTH_CAPABILITY_INVALID", "capability connect requires account binding"))
+		return
+	}
 	if !h.RequireActionCaptchaForOAuthLoginStart(c) {
 		return
 	}
@@ -99,12 +109,30 @@ func (h *SocialHandler) SocialOAuthStart(c *gin.Context) {
 		return
 	}
 	intent := NormalizeOAuthIntent(c.Query("intent"))
+	capability := strings.TrimSpace(c.Query("capability"))
 	target := ""
+	var capabilityScopes []string
 	if intent == OauthIntentBindCurrentUser {
-		target, err = h.binding.BuildOAuthBindUserCookieFromContext(c)
+		if h.binding == nil {
+			httpx.ErrorFrom(c, apperror.Unauthorized("UNAUTHORIZED", "authentication required"))
+			return
+		}
+		targetUserID, err := h.binding.ResolveOAuthBindTargetUserID(c)
+		if err != nil || targetUserID == nil || *targetUserID <= 0 {
+			httpx.ErrorFrom(c, apperror.Unauthorized("UNAUTHORIZED", "authentication required"))
+			return
+		}
+		target, err = h.binding.Signer.Sign(*targetUserID)
 		if err != nil {
 			httpx.ErrorFrom(c, err)
 			return
+		}
+		if capability != "" {
+			capabilityScopes, err = h.binding.BeginOAuthCapability(c, provider, capability, "/api/v1/auth/oauth/"+provider, *targetUserID)
+			if err != nil {
+				httpx.ErrorFrom(c, err)
+				return
+			}
 		}
 	}
 	state, err := oauthpkce.Verifier()
@@ -149,21 +177,28 @@ func (h *SocialHandler) SocialOAuthStart(c *gin.Context) {
 		httpx.InternalError(c, "Authorization endpoint is invalid")
 		return
 	}
+	authorizeScopes := MergeOAuthAuthorizeScopes(protocol.Scopes, capabilityScopes)
 	query := url.Values{
 		"response_type": {"code"}, "client_id": {options.ClientID},
 		"redirect_uri": {callback}, "state": {state},
 	}
-	if protocol.Scopes != "" {
-		// Feishu requests no scope; sending an empty scope parameter could
-		// be read as an explicit empty grant request by its authorize page.
-		query.Set("scope", protocol.Scopes)
+	if authorizeScopes != "" {
+		// Feishu requests no login scope; sending an empty scope parameter
+		// could be read as an explicit empty grant request by its authorize
+		// page. Capability scopes are the only scope Feishu receives.
+		query.Set("scope", authorizeScopes)
+	}
+	if capability != "" && provider == identity.SocialMicrosoft {
+		// Incremental consent must be shown even when a login grant exists,
+		// otherwise Microsoft may silently return the narrower token.
+		query.Set("prompt", "consent")
 	}
 	if provider == identity.SocialAlipay {
 		// Alipay's public authorization page takes app_id and the auth_user
 		// scope instead of the OAuth response_type and client_id pair, and
 		// it has no PKCE challenge to carry.
 		query = url.Values{
-			"app_id": {options.ClientID}, "scope": {protocol.Scopes},
+			"app_id": {options.ClientID}, "scope": {authorizeScopes},
 			"redirect_uri": {callback}, "state": {state},
 		}
 	} else if protocol.UsePKCE {
@@ -196,6 +231,7 @@ func (h *SocialHandler) SocialOAuthCallback(c *gin.Context) {
 		for _, key := range []string{"state", "verifier", "nonce", "intent", "target", "redirect", "callback"} {
 			setSocialCookie(c, provider, key, "", -1)
 		}
+		ClearOAuthCapabilityCookie(c, provider, "/api/v1/auth/oauth/"+provider)
 		ClearOAuthPromoCodeCookie(c, IsRequestHTTPS(c))
 	}()
 	fail := func(code, message string) { RedirectOAuthError(c, frontend, code, message, "") }
@@ -234,7 +270,7 @@ func (h *SocialHandler) SocialOAuthCallback(c *gin.Context) {
 		return
 	}
 	options.RedirectURL = callback
-	profile, err := h.client.Resolve(c.Request.Context(), options, code, verifier, nonce)
+	profile, grant, err := resolveSocialProfile(c.Request.Context(), h.client, options, code, verifier, nonce)
 	if err != nil || profile == nil || strings.TrimSpace(profile.Subject) == "" {
 		fail("identity_verification_failed", "the provider account could not be verified")
 		return
@@ -260,6 +296,13 @@ func (h *SocialHandler) SocialOAuthCallback(c *gin.Context) {
 			fail("invalid_state", "the binding target could not be verified")
 			return
 		}
+		if _, err := h.binding.CompleteOAuthCapability(c, provider, "/api/v1/auth/oauth/"+provider, userID, profile.Subject, grant); err != nil {
+			// Consent was present but the grant could not be stored; fail
+			// the ceremony so the user retries instead of believing the
+			// capability connected.
+			fail("capability_connect_failed", "the capability could not be connected")
+			return
+		}
 		draft.Intent = OauthIntentBindCurrentUser
 		draft.TargetUserID = &userID
 		draft.CompletionResponse = map[string]any{"redirect": redirect}
@@ -281,6 +324,18 @@ func (h *SocialHandler) SocialOAuthCallback(c *gin.Context) {
 		return
 	}
 	RedirectToFrontendCallback(c, frontend)
+}
+
+// resolveSocialProfile exchanges the code through the grant client when the
+// injected client implements it, surfacing the token grant for capability
+// storage. Clients on the original interface return no grant, so a consent
+// cookie with such a client fails closed at save time.
+func resolveSocialProfile(ctx context.Context, client identity.SocialOAuthClient, options identity.SocialOAuthOptions, code, verifier, nonce string) (*identity.SocialOAuthProfile, *identity.OAuthGrant, error) {
+	if grantClient, ok := client.(identity.SocialOAuthGrantClient); ok {
+		return grantClient.ResolveWithGrant(ctx, options, code, verifier, nonce)
+	}
+	profile, err := client.Resolve(ctx, options, code, verifier, nonce)
+	return profile, nil, err
 }
 
 // socialCookieName isolates each provider's ceremony fields within the browser cookie jar.

@@ -115,6 +115,7 @@ type UserProfileSourceContext struct {
 type StartIdentityBindingRequest struct {
 	Provider   string `json:"provider" binding:"required"` // requested identity binding provider
 	RedirectTo string `json:"redirect_to"`                 // requested local binding return path
+	Capability string `json:"capability,omitempty"`        // optional capability to connect while binding
 }
 
 // BindEmailIdentityRequest supplies verified email proof and password input
@@ -312,6 +313,7 @@ func (h *UserHandler) StartIdentityBinding(c *gin.Context) {
 	result, err := h.userService.PrepareIdentityBindingStart(c.Request.Context(), identity.StartUserIdentityBindingRequest{
 		Provider:   req.Provider,
 		RedirectTo: req.RedirectTo,
+		Capability: req.Capability,
 	})
 	if err != nil {
 		response.ErrorFrom(c, err)

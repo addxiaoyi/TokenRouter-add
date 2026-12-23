@@ -362,6 +362,10 @@ type UserIdentitySummary struct {
 	// still absent.
 	BoundCount  int    `json:"bound_count"`
 	DisplayName string `json:"display_name,omitempty"` // selected relationship display hint
+	// TrustLevel exposes the LinuxDo Discourse trust level recorded in
+	// identity metadata at login or binding. It stays nil for other
+	// providers and for LinuxDo identities bound before trust capture.
+	TrustLevel  *int   `json:"trust_level,omitempty"`
 	AvatarURL   string `json:"-"`                      // selected provider avatar hint
 	SubjectHint string `json:"subject_hint,omitempty"` // masked provider subject hint
 	ProviderKey string `json:"provider_key,omitempty"` // selected primary provider namespace
@@ -406,6 +410,10 @@ type UserIdentitySummarySet struct {
 type StartUserIdentityBindingRequest struct {
 	Provider   string // requested supported provider label
 	RedirectTo string // requested local return path
+	// Capability optionally names a capability to connect during binding.
+	// The bind-start handler resolves it against the catalog and flags;
+	// this layer only validates its key form and threads it into the URL.
+	Capability string
 }
 
 // StartUserIdentityBindingResult supplies the frontend action used to start

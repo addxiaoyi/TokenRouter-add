@@ -49,6 +49,7 @@ var identityAssemblyProviders = wire.NewSet(
 	identityprovider.NewTencentCaptchaVerifier,
 	identityprovider.NewAliyunCaptchaVerifier,
 	provideIdentityHTTP,
+	provideOAuthConnections,
 	provideIdentityAuthGraph,
 	provideIdentityProfiles,
 	identitypostgres.NewUserStore,

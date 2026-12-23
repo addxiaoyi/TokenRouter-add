@@ -393,14 +393,20 @@ func ProfileDisableIdentityBindAction(summary *UserIdentitySummary) {
 // PrepareIdentityBindingStart returns the protected binding-start URL and
 // browser redirect instructions. It normalizes the requested provider and
 // destination, rejects unsupported values, and constructs a GET action; current
-// login state is checked by the HTTP entry point.
+// login state is checked by the HTTP entry point. A capability key is
+// form-validated here and resolved against the catalog by the bind-start
+// handler, which fails closed when capability connect is unavailable.
 func (s *UserService) PrepareIdentityBindingStart(_ context.Context, req StartUserIdentityBindingRequest) (*StartUserIdentityBindingResult, error) {
 	provider := ProfileNormalizeUserIdentityProvider(req.Provider)
 	if provider == "" {
 		return nil, ErrIdentityProviderInvalid
 	}
+	capability := strings.TrimSpace(req.Capability)
+	if capability != "" && !ValidOAuthCapabilityKey(capability) {
+		return nil, ErrOAuthCapabilityInvalid
+	}
 
-	authorizeURL, err := ProfileBuildUserIdentityBindAuthorizeURL(provider, req.RedirectTo)
+	authorizeURL, err := ProfileBuildUserIdentityBindAuthorizeURL(provider, req.RedirectTo, capability)
 	if err != nil {
 		return nil, err
 	}
@@ -877,6 +883,11 @@ func (s *UserService) ProfileBuildProviderIdentitySummary(provider string, user 
 	summary.Bound = true
 	summary.BoundCount = len(filtered)
 	summary.DisplayName = ProfileUserAuthIdentityDisplayName(primary)
+	if provider == "linuxdo" {
+		// Only LinuxDo metadata carries a Discourse trust level; other
+		// providers leave the field absent instead of reporting zero.
+		summary.TrustLevel = ProfileIdentityTrustLevel(primary.Metadata)
+	}
 	summary.AvatarURL = strings.TrimSpace(ProfileFirstStringIdentityValue(primary.Metadata, "avatar_url", "suggested_avatar_url", "headimgurl"))
 	summary.SubjectHint = ProfileMaskOpaqueIdentity(primary.ProviderSubject)
 	summary.ProviderKey = strings.TrimSpace(primary.ProviderKey)
@@ -900,9 +911,9 @@ func (s *UserService) ProfileBuildProviderIdentitySummary(provider string, user 
 // candidate exclusion compares that text exactly.
 //
 // Email usability depends on signup source or accepted email-identity metadata.
-// GitHub and Google are not enumerated as alternatives here. The supplied user and
-// records need the same account ownership, and a later separate unbind write can
-// still fail after this snapshot-based eligibility decision.
+// The supplied user and records need the same account ownership, and a later
+// separate unbind write can still fail after this snapshot-based eligibility
+// decision.
 func (s *UserService) ProfileCanUnbindProvider(provider string, user *User, records []UserAuthIdentityRecord) bool {
 	if provider == "" || provider == "email" || len(ProfileFilterUserAuthIdentities(records, provider)) == 0 {
 		return false
@@ -912,7 +923,7 @@ func (s *UserService) ProfileCanUnbindProvider(provider string, user *User, reco
 		return true
 	}
 
-	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk", "qq", "phone", "telegram", "discord", "gitee", "gitlab", "microsoft", "feishu", "alipay"} {
+	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk", "qq", "phone", "telegram", "discord", "gitee", "gitlab", "microsoft", "feishu", "alipay", "github", "google"} {
 		if candidate == provider {
 			continue
 		}
@@ -988,8 +999,9 @@ func (s *UserService) ProfileListUserAuthIdentities(ctx context.Context, userID 
 // ProfileBuildUserIdentityBindAuthorizeURL returns a protected local start path
 // with the selected redirect and bind_current_user intent. It accepts supported
 // third-party providers, normalizes the frontend path, and rejects email or
-// unknown provider choices before URL construction.
-func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (string, error) {
+// unknown provider choices before URL construction. An optional capability
+// key rides the query for the bind-start handler to resolve.
+func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string, capability ...string) (string, error) {
 	provider = ProfileNormalizeUserIdentityProvider(provider)
 	if provider == "" || provider == "email" {
 		return "", ErrIdentityProviderInvalid
@@ -1014,6 +1026,8 @@ func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (stri
 		path = "/api/v1/auth/oauth/qq/bind/start"
 	case SocialTelegram, SocialDiscord, SocialGitee, SocialGitLab, SocialMicrosoft, SocialFeishu, SocialAlipay:
 		path = "/api/v1/auth/oauth/" + provider + "/bind/start"
+	case "github", "google":
+		path = "/api/v1/auth/oauth/" + provider + "/bind/start"
 	default:
 		return "", ErrIdentityProviderInvalid
 	}
@@ -1021,16 +1035,23 @@ func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (stri
 	query := url.Values{}
 	query.Set("redirect", redirectTo)
 	query.Set("intent", "bind_current_user")
+	if len(capability) > 0 && strings.TrimSpace(capability[0]) != "" {
+		query.Set("capability", strings.TrimSpace(capability[0]))
+	}
 	return path + "?" + query.Encode(), nil
 }
 
 // ProfileNormalizeUserIdentityProvider returns a recognized profile provider
 // label after trimming and lowercasing. Email, LinuxDo, OIDC, WeChat,
 // DingTalk, QQ, phone, Telegram, Discord, Gitee, GitLab, Microsoft, Feishu,
-// and Alipay are accepted; other labels become empty so
+// Alipay, GitHub, and Google are accepted; other labels become empty so
 // operation-specific callers can reject unsupported choices.
 func ProfileNormalizeUserIdentityProvider(provider string) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "github":
+		return "github"
+	case "google":
+		return "google"
 	case "linuxdo":
 		return "linuxdo"
 	case "oidc":
@@ -1168,6 +1189,43 @@ func ProfileUserAuthIdentityDisplayName(record UserAuthIdentityRecord) string {
 		return subject
 	}
 	return strings.TrimSpace(record.ProviderType)
+}
+
+// ProfileIdentityTrustLevel reads the recorded LinuxDo trust level from
+// identity metadata. JSON round-trips may present it as float64, while
+// freshly written claims carry int; integer strings are tolerated. Absent,
+// fractional, or out-of-range values return nil so the summary omits the
+// field instead of reporting a guessed level.
+func ProfileIdentityTrustLevel(metadata map[string]any) *int {
+	raw, ok := metadata["trust_level"]
+	if !ok || raw == nil {
+		return nil
+	}
+	var level int64
+	switch value := raw.(type) {
+	case int:
+		level = int64(value)
+	case int64:
+		level = value
+	case float64:
+		if value != float64(int64(value)) {
+			return nil
+		}
+		level = int64(value)
+	case string:
+		parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err != nil {
+			return nil
+		}
+		level = parsed
+	default:
+		return nil
+	}
+	if level < 0 || level > 4 {
+		return nil
+	}
+	result := int(level)
+	return &result
 }
 
 // ProfileFirstStringIdentityValue returns the first nonblank trimmed value at

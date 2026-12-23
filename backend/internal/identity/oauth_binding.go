@@ -9,13 +9,15 @@ import (
 	"strings"
 )
 
-// oauth_binding.go signs and verifies local account identifiers carried
-// through OAuth binding redirects.
+// oauth_binding.go signs and verifies local account identifiers and consent
+// payloads carried through OAuth binding redirects.
 // OAuth binding cookies carry a decimal local user ID and a signature so the
 // callback can recover its target after a browser redirect. The ID remains
 // readable, while HMAC-SHA256 detects changes to the exact decimal payload using
 // the configured secret. Signing accepts positive IDs and a nonblank secret;
 // verification checks the signature before parsing and validating the ID.
+// Capability consent cookies reuse the signer with a domain-separated payload
+// form, so the two cookie kinds cannot be substituted for each other.
 //
 // The cookie format contains no expiry or provider information. HTTP handlers
 // set its lifetime and use the recovered ID to load the target user, while the
@@ -47,6 +49,52 @@ func (s OAuthBindingSigner) Sign(id int64) (string, error) {
 // malformed values or signature mismatches return an error.
 func (s OAuthBindingSigner) Verify(value string) (int64, error) {
 	return ParseOAuthBindUserCookieValue(value, s.secret)
+}
+
+// SignPayload encodes an arbitrary payload into a signed cookie value. The
+// payload is base64url text and the HMAC covers a domain-separated form, so
+// a signed user-ID cookie can never verify as a payload cookie or the
+// reverse. A nonblank payload and configured secret are required.
+func (s OAuthBindingSigner) SignPayload(payload string) (string, error) {
+	secret := strings.TrimSpace(s.secret)
+	if payload == "" || secret == "" {
+		return "", errors.New("invalid oauth signed payload input")
+	}
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(payload))
+	return encoded + "." + oauthPayloadSignature(encoded, secret), nil
+}
+
+// VerifyPayload authenticates a signed payload cookie and returns its exact
+// payload text. Malformed values and signature mismatches return an error
+// before any payload decoding is trusted.
+func (s OAuthBindingSigner) VerifyPayload(value string) (string, error) {
+	secret := strings.TrimSpace(s.secret)
+	if secret == "" {
+		return "", errors.New("missing oauth bind cookie secret")
+	}
+	encoded, signature, ok := strings.Cut(strings.TrimSpace(value), ".")
+	if !ok || encoded == "" || signature == "" {
+		return "", errors.New("invalid oauth signed payload")
+	}
+	if !hmac.Equal([]byte(signature), []byte(oauthPayloadSignature(encoded, secret))) {
+		return "", errors.New("invalid oauth signed payload signature")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil || len(payload) == 0 {
+		return "", errors.New("invalid oauth signed payload")
+	}
+	return string(payload), nil
+}
+
+// oauthPayloadSignature returns the domain-separated HMAC for one encoded
+// payload. The prefix keeps payload cookies distinct from user-ID cookies
+// that share the same signing secret.
+func oauthPayloadSignature(encoded, secret string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	// HMAC accepts the complete input and reports no write error, so signature
+	// construction can disregard the write result for this in-memory hash.
+	_, _ = mac.Write([]byte("oauth-payload:" + encoded))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // BuildOAuthBindUserCookieValue returns the decimal user ID followed by a dot

@@ -87,6 +87,25 @@ func NewLinuxDoHandler(p *PendingHandler, b *OAuthBindHandler, client identity.L
 	return &LinuxDoHandler{p, b, client, load}
 }
 
+// fetchLinuxDoUserInfo reads the LinuxDo profile through the claims client
+// when the injected client implements it, returning trust claims beside the
+// profile values. Clients on the original interface return no claims, so
+// their callbacks keep working without trust metadata.
+func fetchLinuxDoUserInfo(ctx context.Context, client identity.LinuxDoOAuthClient, cfg identity.LinuxDoOAuthOptions, token *identity.LinuxDoTokenResponse) (string, string, string, string, string, map[string]any, error) {
+	if claimsClient, ok := client.(identity.LinuxDoClaimsClient); ok {
+		info, err := claimsClient.FetchUserInfoClaims(ctx, cfg, token)
+		if err != nil || info == nil {
+			if err == nil {
+				err = identity.ErrInvalidToken
+			}
+			return "", "", "", "", "", nil, err
+		}
+		return info.Email, info.Username, info.Subject, info.DisplayName, info.AvatarURL, info.Claims, nil
+	}
+	email, username, subject, displayName, avatarURL, err := client.FetchUserInfo(ctx, cfg, token)
+	return email, username, subject, displayName, avatarURL, nil, err
+}
+
 // LinuxDoOAuthStart checks applicable action CAPTCHA and records browser state
 // before returning the authorize URL. It normalizes intent, captures signup
 // context, and signs the current-account target when binding is selected.
@@ -288,7 +307,7 @@ func (h *LinuxDoHandler) LinuxDoOAuthCallback(c *gin.Context) {
 		return
 	}
 
-	email, username, subject, displayName, avatarURL, err := h.client.FetchUserInfo(c.Request.Context(), cfg, tokenResp)
+	email, username, subject, displayName, avatarURL, trustClaims, err := fetchLinuxDoUserInfo(c.Request.Context(), h.client, cfg, tokenResp)
 	if err != nil {
 		logging.LegacyPrintf("handler.linuxdo_oauth", "[LinuxDo OAuth] userinfo fetch failed: %v", err)
 		RedirectOAuthError(c, frontendCallback, "userinfo_failed", "failed to fetch user info", "")
@@ -315,6 +334,11 @@ func (h *LinuxDoHandler) LinuxDoOAuthCallback(c *gin.Context) {
 	}
 	if compatEmail != "" && !strings.EqualFold(strings.TrimSpace(compatEmail), strings.TrimSpace(email)) {
 		upstreamClaims["compat_email"] = compatEmail
+	}
+	// Trust claims ride the upstream claims into identity metadata, so the
+	// profile summary can expose the level observed at login or binding.
+	for key, value := range trustClaims {
+		upstreamClaims[key] = value
 	}
 	if intent == OauthIntentBindCurrentUser {
 		targetUserID, err := h.binding.ReadOAuthBindUserIDFromCookie(c, LinuxDoOAuthBindUserCookieName)

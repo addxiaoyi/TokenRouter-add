@@ -225,6 +225,7 @@ func provideUserRouteMount(
 	eTeam *teamhttp.UserHandler,
 	eTotp *identityhttp.TotpHandler,
 	eUser *identityhttp.UserHandler,
+	eConnections *oauthConnectionService,
 ) userRouteMount {
 	return func(v1 *gin.RouterGroup, security httpRouteSecurity) {
 		authenticated := v1.Group("")
@@ -236,6 +237,8 @@ func provideUserRouteMount(
 		authenticated.Use(security.Audit)
 		identityhttp.RegisterUserRoutes(authenticated, eUser, eTotp, ePasskey)
 		mcphttp.RegisterExternalRoutes(authenticated, security.Panel.Heavy())
+		eConnections.registerOAuthConnectionRoutes(authenticated)
+		mcphttp.RegisterConnectedRoutes(authenticated, security.Panel.Heavy(), eConnections)
 		promotionhttp.RegisterUserRoutes(authenticated, eUserPromotion)
 		apikeyhttp.RegisterUserRoutes(authenticated, eAPIKey)
 		routinghttp.RegisterUserMarketplaceRoutes(authenticated, eModelMarketplace)

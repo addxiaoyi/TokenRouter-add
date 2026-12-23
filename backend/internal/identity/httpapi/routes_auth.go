@@ -196,6 +196,15 @@ func RegisterAuthenticationRoutes(v1 *gin.RouterGroup, endpoints AuthEndpoints, 
 		)
 		auth.GET("/oauth/github/start", endpoints.GitHubOAuthStart)
 		auth.POST("/oauth/github/start", guards.Limit("oauth-github-start", 20, time.Minute), endpoints.GitHubOAuthStart)
+		auth.GET("/oauth/github/bind/start", guards.Limit("oauth-github-bind", 20, time.Minute), func(c *gin.Context) {
+			// The GitHub bind-start route selects current-user intent before
+			// provider dispatch, so its start handler authenticates the
+			// binding target and skips anonymous-login CAPTCHA.
+			query := c.Request.URL.Query()
+			query.Set("intent", OauthIntentBindCurrentUser)
+			c.Request.URL.RawQuery = query.Encode()
+			endpoints.GitHubOAuthStart(c)
+		})
 		auth.GET("/oauth/github/callback", endpoints.GitHubOAuthCallback)
 		auth.POST("/oauth/github/complete-registration",
 			guards.Limit("oauth-github-complete", 10, time.Minute),
@@ -203,6 +212,15 @@ func RegisterAuthenticationRoutes(v1 *gin.RouterGroup, endpoints AuthEndpoints, 
 		)
 		auth.GET("/oauth/google/start", endpoints.GoogleOAuthStart)
 		auth.POST("/oauth/google/start", guards.Limit("oauth-google-start", 20, time.Minute), endpoints.GoogleOAuthStart)
+		auth.GET("/oauth/google/bind/start", guards.Limit("oauth-google-bind", 20, time.Minute), func(c *gin.Context) {
+			// The Google bind-start route selects current-user intent before
+			// provider dispatch, so its start handler authenticates the
+			// binding target and skips anonymous-login CAPTCHA.
+			query := c.Request.URL.Query()
+			query.Set("intent", OauthIntentBindCurrentUser)
+			c.Request.URL.RawQuery = query.Encode()
+			endpoints.GoogleOAuthStart(c)
+		})
 		auth.GET("/oauth/google/callback", endpoints.GoogleOAuthCallback)
 		auth.POST("/oauth/google/one-tap", guards.Limit("oauth-google-one-tap", 20, time.Minute), endpoints.GoogleOneTap)
 		auth.POST("/oauth/google/complete-registration",

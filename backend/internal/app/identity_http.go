@@ -188,6 +188,7 @@ func provideIdentityHTTP(
 	attributes *identity.UserAttributeService,
 	tasks *lifecycle.Tasks,
 	payments *payment.Runtime,
+	connections *oauthConnectionService,
 ) *identityHTTP {
 	runtime := identityHTTPSettings{identityAuthSettings: settings, BackendMode: backend, public: public}
 	flow := &identity.PendingFlow{Store: identitypostgres.NewPendingRepository(g.Client, time.Now), Database: &identitypostgres.PendingFlowDatabase{Client: g.Client, Auth: g.Core, Profiles: users}, Auth: g.Core, Profiles: users}
@@ -207,11 +208,20 @@ func provideIdentityHTTP(
 		PreviewPromotion: identityPromotionPreview(promo),
 	})
 	bind := identityhttp.NewOAuthBindHandler(session, identity.NewOAuthBindingSigner(strings.TrimSpace(cfg.Auth.JWT.Secret)))
+	// Capability connect rides the shared bind handler: the connection
+	// service resolves catalog scopes and flags at bind start and stores
+	// the consented grant encrypted at callback.
+	bind.CapabilityResolver = connections
+	bind.ConnectionVault = connections
 	clients := &identityadapter.DingTalkClients{}
 	syncer := &identity.DingTalkSyncRuntime{LoadConfig: runtime.DingTalk, Client: func(v identity.DingTalkOAuthOptions) identity.DingTalkOAuthClient {
 		return clients.ForConfig(identityadapter.DingTalkClientConfig{ClientID: v.ClientID, ClientSecret: v.ClientSecret, TokenURL: v.TokenURL, UserInfoURL: v.UserInfoURL})
 	}, Profiles: &identity.DingTalkProfileSync{Users: users, Attributes: attributes, Observe: identityProfileObserve}, Run: tasks.Go, Observe: identityProfileObserve}
 	pending = identityhttp.NewPendingHandler(session, flow, identityhttp.PendingHTTPOptions{ForceEmailOnSignup: runtime.ForceEmail, AfterLogin: func(ctx context.Context, p *identity.PendingAuthSession, id int64) { syncer.Pending(ctx, p, id, false) }, AfterRegistration: func(ctx context.Context, p *identity.PendingAuthSession, id int64) { syncer.Pending(ctx, p, id, true) }})
+	email := identityhttp.NewEmailOAuthHandler(pending, identityadapter.EmailOAuthClientAdapter{}, runtime.Email)
+	// GitHub/Google bind starts (including capability connect) go through
+	// the same bind handler as the social providers.
+	email.Binding = bind
 	wechat := identityhttp.NewWeChatHandler(pending, bind, identityadapter.WeChatClient{TokenURL: identityadapter.DefaultWeChatTokenURL, UserInfoURL: identityadapter.DefaultWeChatUserInfoURL}, identityhttp.WeChatHTTPOptions{LoadConfig: runtime.WeChat, FrontendCallback: runtime.WeChatFrontend})
 	auth := &identityhttp.AuthenticationHandler{
 		Session: session, Pending: pending, Bind: bind,
@@ -219,7 +229,7 @@ func provideIdentityHTTP(
 		QQ:      identityhttp.NewQQHandler(pending, bind, identityadapter.QQClient{}, runtime.QQ),
 		Social:  identityhttp.NewSocialHandler(pending, bind, identityadapter.SocialClient{}, settings.oauth.GetSocialOAuthConfig),
 		OIDC:    identityhttp.NewOIDCHandler(pending, bind, identityadapter.OIDCClient{}, runtime.OIDC),
-		Email:   identityhttp.NewEmailOAuthHandler(pending, identityadapter.EmailOAuthClientAdapter{}, runtime.Email),
+		Email:   email,
 		Google:  identityhttp.NewGoogleOneTapHandler(pending, identityadapter.GoogleAPIIDTokenVerifier{}, identityhttp.GoogleOneTapHTTPOptions{LoadConfig: runtime.GoogleOneTap, RegistrationEnabled: settings.IsRegistrationEnabled}),
 		WeChat:  wechat, DingTalk: identityhttp.NewDingTalkHandler(pending, bind, syncer, identityhttp.DingTalkHTTPOptions{LoadConfig: runtime.DingTalk, RegistrationEnabled: settings.IsRegistrationEnabled}),
 		SMS: identityhttp.NewSMSHandler(pending, runtime.GetSMSLoginSettings),

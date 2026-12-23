@@ -35,6 +35,13 @@ export { teamAPI } from './team'
 export { marketplaceAPI } from './marketplace'
 export * from './creative'
 export { passkeyAPI, type PasskeyCredentialSummary } from './passkey'
+export { oauthConnectionsAPI } from './oauthConnections'
+export type {
+  OAuthCapabilityCatalogEntry,
+  OAuthConnection,
+  OAuthConnectionsState,
+  OAuthNotificationPreference,
+} from './oauthConnections.types'
 export { default as announcementsAPI } from './announcements'
 
 // Admin APIs
