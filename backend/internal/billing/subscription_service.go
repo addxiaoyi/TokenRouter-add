@@ -1234,7 +1234,8 @@ func (s *SubscriptionService) GetActiveSubscription(ctx context.Context, userID,
 // GetUsableSubscription returns the first quota-usable grant with its
 // maintenance flag after repository-active selection. Only the first positive
 // optional group ID activates repository-backed coverage filtering. Candidates
-// are stably ordered by expiry then start, preserving exact-time input ties.
+// with unrestricted plans (the general quota bucket) come before group-
+// restricted plans, then expiry and start order applies within each class.
 //
 // ValidateAndCheckLimits can locally clear stale usage before selection, so a
 // returned maintenance flag requires stored maintenance and reread before
@@ -1254,15 +1255,15 @@ func (s *SubscriptionService) GetUsableSubscription(ctx context.Context, userID 
 			return nil, false, err
 		}
 	}
-	// Order candidate grants by plan specificity, then expiry and start,
-	// preserving input order for exact ties. A plan restricted to fewer
-	// groups (for example an exclusive-bucket plan covering one group) is
-	// spent before a general plan covering every group, so dedicated quota
-	// is consumed in its own group instead of general quota.
+	// Unrestricted plans carry the general quota bucket, so automatic funding
+	// draws them before group-restricted companion buckets even when the
+	// restricted grant was issued first. Expiry and start then order grants
+	// within each class, preserving input order for exact timestamp ties.
 	sort.SliceStable(subs, func(i, j int) bool {
-		ci, cj := planGroupCount(subs[i]), planGroupCount(subs[j])
-		if ci != cj {
-			return ci < cj
+		iRestricted := subs[i].Plan == nil || len(subs[i].Plan.GroupIDs) > 0
+		jRestricted := subs[j].Plan == nil || len(subs[j].Plan.GroupIDs) > 0
+		if iRestricted != jRestricted {
+			return !iRestricted
 		}
 		if subs[i].ExpiresAt.Equal(subs[j].ExpiresAt) {
 			return subs[i].StartsAt.Before(subs[j].StartsAt)
@@ -1289,16 +1290,6 @@ func (s *SubscriptionService) GetUsableSubscription(ctx context.Context, userID 
 		return nil, false, validateErr
 	}
 	return nil, false, ErrSubscriptionNotFound
-}
-
-// planGroupCount returns how many groups a grant's plan is restricted to.
-// An unrestricted plan (empty group list, covering every group) or a missing
-// plan sorts last, after every restricted plan.
-func planGroupCount(sub UserSubscription) int {
-	if sub.Plan == nil || len(sub.Plan.GroupIDs) == 0 {
-		return int(^uint(0) >> 1)
-	}
-	return len(sub.Plan.GroupIDs)
 }
 
 // filterSubscriptionsByGroup delegates positive-group filtering to the

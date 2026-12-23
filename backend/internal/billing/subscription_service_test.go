@@ -1325,35 +1325,31 @@ func TestGetUsableSubscription_SkipsExhaustedSubscription(t *testing.T) {
 	require.False(t, needsMaintenance)
 }
 
-// TestGetUsableSubscription_PrefersRestrictedPlan supplies an unrestricted
-// general grant expiring earlier than a grant restricted to one group.
-// Selection must return the restricted grant so dedicated quota is spent
-// before general quota in that group.
-func TestGetUsableSubscription_PrefersRestrictedPlan(t *testing.T) {
+// TestGetUsableSubscription_PrefersUnrestrictedGeneralBucket supplies a
+// group-restricted companion grant issued before an unrestricted general
+// grant with the same expiry. Automatic selection must return the general
+// bucket first so restricted quota is only drawn after it is exhausted.
+func TestGetUsableSubscription_PrefersUnrestrictedGeneralBucket(t *testing.T) {
 	repo := billingtestkit.NewSubscriptionRepository()
 	now := time.Now()
 	windowStart := now.Add(-time.Hour)
 	repo.Seed(&billing.UserSubscription{
-		ID:               1,
-		UserID:           1,
-		PlanID:           1,
+		ID: 1, UserID: 1, PlanID: 1,
+		Plan:             &billing.SubscriptionPlan{ID: 1, GroupIDs: []int64{166}},
 		StartsAt:         now.Add(-2 * time.Hour),
-		ExpiresAt:        now.Add(time.Hour),
+		ExpiresAt:        now.Add(24 * time.Hour),
 		Status:           billing.SubscriptionStatusActive,
 		DailyWindowStart: &windowStart,
 		DailyLimitUSD:    billingEligibilityLimitPtr(10),
-		Plan:             &billing.SubscriptionPlan{ID: 1},
 	})
 	repo.Seed(&billing.UserSubscription{
-		ID:               2,
-		UserID:           1,
-		PlanID:           2,
-		StartsAt:         now.Add(-2 * time.Hour),
-		ExpiresAt:        now.Add(2 * time.Hour),
+		ID: 2, UserID: 1, PlanID: 2,
+		Plan:             &billing.SubscriptionPlan{ID: 2},
+		StartsAt:         now.Add(-time.Hour),
+		ExpiresAt:        now.Add(24 * time.Hour),
 		Status:           billing.SubscriptionStatusActive,
 		DailyWindowStart: &windowStart,
 		DailyLimitUSD:    billingEligibilityLimitPtr(10),
-		Plan:             &billing.SubscriptionPlan{ID: 2, GroupIDs: []int64{166}},
 	})
 	svc := billing.NewSubscriptionService(subscriptionSelectionGroupFixture{}, repo, nil)
 

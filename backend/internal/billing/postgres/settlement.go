@@ -272,8 +272,9 @@ func (r *SettlementStore) ResolvePreferredSubscriptionForGroup(ctx context.Conte
 	return r.resolveUsableSubscriptionForGroup(ctx, userID, groupID, &subscriptionID)
 }
 
-// resolveUsableSubscriptionForGroup reads eligible grant rows in expiry, start
-// and ID order using one Go observation time. Rows must belong to the positive
+// resolveUsableSubscriptionForGroup reads eligible grant rows with
+// unrestricted plans (the general quota bucket) first, then expiry, start
+// and ID order, using one Go observation time. Rows must belong to the positive
 // user, be undeleted and unheld, have stored active or pending status, contain
 // that time and cover the positive group through an unrestricted or matching plan. An
 // optional preferred ID narrows the same query.
@@ -340,7 +341,11 @@ func (r *SettlementStore) resolveUsableSubscriptionForGroup(ctx context.Context,
 						AND spg.group_id = $4
 				)
 			)
-		ORDER BY CASE WHEN (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = us.plan_id) = 0 THEN 2147483647 ELSE (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = us.plan_id) END ASC, us.expires_at ASC, us.starts_at ASC, us.id ASC
+		ORDER BY
+			CASE WHEN EXISTS (
+				SELECT 1 FROM subscription_plan_groups spg WHERE spg.plan_id = us.plan_id
+			) THEN 1 ELSE 0 END ASC,
+			us.expires_at ASC, us.starts_at ASC, us.id ASC
 	`,
 		userID,
 		billing.SubscriptionStatusActive,
@@ -1292,8 +1297,9 @@ func usageBillingNullableFloat64Ptr(v sql.NullFloat64) *float64 {
 	return &v.Float64
 }
 
-// allocateUsageBillingSubscriptions locks eligible payer subscriptions in
-// expiry, start and ID order and applies billing's ordered allocation plan.
+// allocateUsageBillingSubscriptions locks eligible payer subscriptions with
+// unrestricted plans (the general quota bucket) first, then expiry, start
+// and ID order, and applies billing's ordered allocation plan.
 // The caller locks the payer first and supplies a normalized command. Balance
 // mode or a nonpositive basis skips this query; an optional preferred ID
 // narrows the eligible rows.
@@ -1383,8 +1389,15 @@ func allocateUsageBillingSubscriptions(ctx context.Context, tx *sql.Tx, cmd *bil
 			)
 `
 	}
+	// Automatic allocation draws the unrestricted general bucket before
+	// group-restricted companion buckets, matching admission selection.
 	query += `
-		ORDER BY CASE WHEN (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = user_subscriptions.plan_id) = 0 THEN 2147483647 ELSE (SELECT COUNT(*) FROM subscription_plan_groups spg WHERE spg.plan_id = user_subscriptions.plan_id) END ASC, expires_at ASC, starts_at ASC, id ASC
+		ORDER BY
+			CASE WHEN EXISTS (
+				SELECT 1 FROM subscription_plan_groups spg
+				WHERE spg.plan_id = user_subscriptions.plan_id
+			) THEN 1 ELSE 0 END ASC,
+			expires_at ASC, starts_at ASC, id ASC
 		FOR UPDATE
 	`
 	rows, err := tx.QueryContext(ctx, query, args...)
