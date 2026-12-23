@@ -23,18 +23,22 @@ import (
 // authProviderTypes restricts identity schemas to the supported email and third-party
 // authentication providers accepted by validateAuthProviderType during Ent field validation.
 var authProviderTypes = map[string]struct{}{
-	"email":    {},
-	"github":   {},
-	"google":   {},
-	"linuxdo":  {},
-	"oidc":     {},
-	"wechat":   {},
-	"dingtalk": {},
-	"qq":       {},
-	"phone":    {},
-	"telegram": {},
-	"discord":  {},
-	"gitee":    {},
+	"email":     {},
+	"github":    {},
+	"google":    {},
+	"linuxdo":   {},
+	"oidc":      {},
+	"wechat":    {},
+	"dingtalk":  {},
+	"qq":        {},
+	"phone":     {},
+	"telegram":  {},
+	"discord":   {},
+	"gitee":     {},
+	"gitlab":    {},
+	"microsoft": {},
+	"feishu":    {},
+	"alipay":    {},
 }
 
 // AuthIdentity stores the canonical login identity for an account.

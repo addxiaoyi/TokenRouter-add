@@ -344,6 +344,15 @@ export default {
       signIn: 'Continue with {provider}',
       callbackTitle: 'Social sign-in',
       providerMismatch: 'The login provider does not match. Start authorization again.',
+      providers: {
+        telegram: 'Telegram',
+        discord: 'Discord',
+        gitee: 'Gitee',
+        gitlab: 'GitLab',
+        microsoft: 'Microsoft',
+        feishu: 'Feishu',
+        alipay: 'Alipay',
+      },
     },
     qq: {
       signIn: 'Continue with QQ',

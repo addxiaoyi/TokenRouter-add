@@ -978,7 +978,8 @@ func AdminNormalizeAdminBindChannelInput(input *AdminBindAuthIdentityChannelInpu
 
 // AdminNormalizeAdminAuthIdentityProviderType returns a supported
 // administrative provider label after trimming/lowercasing. Email, LinuxDo,
-// OIDC, WeChat, QQ, DingTalk, Telegram, Discord, and Gitee are accepted; other labels return empty text and
+// OIDC, WeChat, QQ, DingTalk, Telegram, Discord, Gitee, GitLab, Microsoft,
+// Feishu, and Alipay are accepted; other labels return empty text and
 // are rejected by binding input validation.
 func AdminNormalizeAdminAuthIdentityProviderType(input string) string {
 	switch strings.ToLower(strings.TrimSpace(input)) {
@@ -998,6 +999,14 @@ func AdminNormalizeAdminAuthIdentityProviderType(input string) string {
 		return SocialDiscord
 	case SocialGitee:
 		return SocialGitee
+	case SocialGitLab:
+		return SocialGitLab
+	case SocialMicrosoft:
+		return SocialMicrosoft
+	case SocialFeishu:
+		return SocialFeishu
+	case SocialAlipay:
+		return SocialAlipay
 	case "dingtalk":
 		return "dingtalk"
 	default:

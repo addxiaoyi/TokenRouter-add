@@ -144,6 +144,10 @@ export interface PublicSettings {
   telegram_oauth_enabled?: boolean // Configured Telegram login availability.
   discord_oauth_enabled?: boolean // Configured Discord login availability.
   gitee_oauth_enabled?: boolean // Configured Gitee login availability.
+  gitlab_oauth_enabled?: boolean // Configured GitLab login availability.
+  microsoft_oauth_enabled?: boolean // Configured Microsoft login availability.
+  feishu_oauth_enabled?: boolean // Configured Feishu login availability.
+  alipay_oauth_enabled?: boolean // Configured Alipay login availability.
   sms_login_enabled?: boolean // SMS code login availability.
   dingtalk_oauth_enabled?: boolean // DingTalk authentication availability.
   wechat_oauth_enabled: boolean // WeChat authentication availability.

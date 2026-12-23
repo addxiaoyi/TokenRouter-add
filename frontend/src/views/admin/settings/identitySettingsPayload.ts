@@ -48,6 +48,22 @@ export function buildIdentitySettingsPayload(
     | 'gitee_oauth_client_secret'
     | 'discord_oauth_redirect_url'
     | 'gitee_oauth_redirect_url'
+    | 'gitlab_oauth_enabled'
+    | 'gitlab_oauth_client_id'
+    | 'gitlab_oauth_client_secret'
+    | 'gitlab_oauth_redirect_url'
+    | 'microsoft_oauth_enabled'
+    | 'microsoft_oauth_client_id'
+    | 'microsoft_oauth_client_secret'
+    | 'microsoft_oauth_redirect_url'
+    | 'feishu_oauth_enabled'
+    | 'feishu_oauth_client_id'
+    | 'feishu_oauth_client_secret'
+    | 'feishu_oauth_redirect_url'
+    | 'alipay_oauth_enabled'
+    | 'alipay_oauth_client_id'
+    | 'alipay_oauth_client_secret'
+    | 'alipay_oauth_redirect_url'
     | 'qq_connect_enabled'
     | 'qq_connect_client_id'
     | 'qq_connect_client_secret'
@@ -137,6 +153,22 @@ export function buildIdentitySettingsPayload(
   | 'gitee_oauth_client_secret'
   | 'discord_oauth_redirect_url'
   | 'gitee_oauth_redirect_url'
+  | 'gitlab_oauth_enabled'
+  | 'gitlab_oauth_client_id'
+  | 'gitlab_oauth_client_secret'
+  | 'gitlab_oauth_redirect_url'
+  | 'microsoft_oauth_enabled'
+  | 'microsoft_oauth_client_id'
+  | 'microsoft_oauth_client_secret'
+  | 'microsoft_oauth_redirect_url'
+  | 'feishu_oauth_enabled'
+  | 'feishu_oauth_client_id'
+  | 'feishu_oauth_client_secret'
+  | 'feishu_oauth_redirect_url'
+  | 'alipay_oauth_enabled'
+  | 'alipay_oauth_client_id'
+  | 'alipay_oauth_client_secret'
+  | 'alipay_oauth_redirect_url'
   | 'qq_connect_enabled'
   | 'qq_connect_client_id'
   | 'qq_connect_client_secret'
@@ -233,6 +265,22 @@ export function buildIdentitySettingsPayload(
     gitee_oauth_client_secret: form.gitee_oauth_client_secret?.trim() || undefined,
     discord_oauth_redirect_url: form.discord_oauth_redirect_url,
     gitee_oauth_redirect_url: form.gitee_oauth_redirect_url,
+    gitlab_oauth_enabled: form.gitlab_oauth_enabled,
+    gitlab_oauth_client_id: form.gitlab_oauth_client_id,
+    gitlab_oauth_client_secret: form.gitlab_oauth_client_secret?.trim() || undefined,
+    gitlab_oauth_redirect_url: form.gitlab_oauth_redirect_url,
+    microsoft_oauth_enabled: form.microsoft_oauth_enabled,
+    microsoft_oauth_client_id: form.microsoft_oauth_client_id,
+    microsoft_oauth_client_secret: form.microsoft_oauth_client_secret?.trim() || undefined,
+    microsoft_oauth_redirect_url: form.microsoft_oauth_redirect_url,
+    feishu_oauth_enabled: form.feishu_oauth_enabled,
+    feishu_oauth_client_id: form.feishu_oauth_client_id,
+    feishu_oauth_client_secret: form.feishu_oauth_client_secret?.trim() || undefined,
+    feishu_oauth_redirect_url: form.feishu_oauth_redirect_url,
+    alipay_oauth_enabled: form.alipay_oauth_enabled,
+    alipay_oauth_client_id: form.alipay_oauth_client_id,
+    alipay_oauth_client_secret: form.alipay_oauth_client_secret?.trim() || undefined,
+    alipay_oauth_redirect_url: form.alipay_oauth_redirect_url,
     qq_connect_enabled: form.qq_connect_enabled,
 
     qq_connect_client_id: form.qq_connect_client_id,

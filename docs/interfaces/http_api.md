@@ -54,7 +54,7 @@ RequestLogger
 | `/api/v1/auth/*` | 大多公开；账户管理子流程按路由要求 JWT 或短期状态 | `identity`：注册、登录、刷新、找回密码、OAuth、Passkey 登录和身份补全 |
 | `/api/v1/helaxis/device`、`/api/v1/helaxis/device/status` | POST；Redis fail-close 限流 | `helaxis`：创建桌面配对并轮询授权结果，网关凭据仅由设备轮询客户端领取 |
 | `/api/v1/helaxis/device/authorization` | GET/POST；用户 JWT、用户模式、面板限流，批准时审计 | `helaxis`：校验当前个人分组与聊天模型，并保存浏览器选择 |
-| `/api/v1/auth/oauth/{telegram,discord,gitee}/*` | start 经验证码和限流；bind/start 需当前用户证明；callback 校验浏览器 state 与平台身份 | `identity`：GET/POST start、GET bind/start、GET callback，后续使用共享 `/auth/oauth/pending/*`；浏览器回调不携带访问令牌 |
+| `/api/v1/auth/oauth/{telegram,discord,gitee,gitlab,microsoft,feishu,alipay}/*` | start 经验证码和限流；bind/start 需当前用户证明；callback 校验浏览器 state 与平台身份 | `identity`：GET/POST start、GET bind/start、GET callback，后续使用共享 `/auth/oauth/pending/*`；浏览器回调不携带访问令牌 |
 | `/api/v1/user/*`、`/keys`、`/team`、`/groups`、`/subscriptions`、`/redeem` 等 | 用户 JWT | `identity`、`team`、`apikey`、`billing`、`usage`：用户面板资源、团队、Key、用量和权益 |
 | `/api/v1/marketplace/models`、`/api/v1/marketplace/stats` | 无 | `routing`：公开模型分组和首页汇总；模型目录可筛选单个分组报价 |
 | `/api/v1/marketplace/models/available` | 用户 JWT | `routing`：公开分组与当前用户获授权的专属分组，返回私有、不缓存响应；模型详情沿用此授权边界 |

@@ -286,7 +286,7 @@ setup 使用与主服务一致的配置文件查找规则（含 `CONFIG_FILE` �
 
 ### 注册、邮箱和登录
 
-Telegram、Discord 和 Gitee 使用数据库运行时设置 `telegram_oauth_*`、`discord_oauth_*`、`gitee_oauth_*`，在身份认证页保存后生效。每组包含 `enabled`、`client_id`、`client_secret`、`redirect_url`；默认关闭，密钥留空保留已保存值，回调留空采用当前公网 API 来源。启用时校验有效凭据，外部回调要求 HTTPS（回环开发地址可用 HTTP），公开接口只返回可用性开关，管理接口仅返回密钥是否已配置。平台登记步骤见[登录配置指南](../guides/social_login.md)。
+Telegram、Discord、Gitee、GitLab、Microsoft、Feishu 和 Alipay 使用数据库运行时设置 `telegram_oauth_*`、`discord_oauth_*`、`gitee_oauth_*`、`gitlab_oauth_*`、`microsoft_oauth_*`、`feishu_oauth_*`、`alipay_oauth_*`，在身份认证页保存后生效。每组包含 `enabled`、`client_id`、`client_secret`、`redirect_url`；默认关闭，密钥留空保留已保存值，回调留空采用当前公网 API 来源。启用时校验有效凭据，外部回调要求 HTTPS（回环开发地址可用 HTTP），公开接口只返回可用性开关，管理接口仅返回密钥是否已配置。Alipay 的 `client_id` 填开放平台应用 ID（app_id），`client_secret` 填应用 RSA 私钥（PEM 或无头 base64，PKCS#8/PKCS#1 均可），后端以 RSA2 签名调用网关。平台登记步骤见[登录配置指南](../guides/social_login.md)。
 
 | 设置键 | 默认值与故障语义 | 行为与暴露范围 |
 | --- | --- | --- |

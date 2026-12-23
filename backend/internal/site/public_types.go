@@ -102,6 +102,10 @@ type (
 		TelegramOAuthEnabled     bool // Telegram login availability
 		DiscordOAuthEnabled      bool // Discord login availability
 		GiteeOAuthEnabled        bool // Gitee login availability
+		GitLabOAuthEnabled       bool // GitLab login availability
+		MicrosoftOAuthEnabled    bool // Microsoft login availability
+		FeishuOAuthEnabled       bool // Feishu login availability
+		AlipayOAuthEnabled       bool // Alipay login availability
 		SMSLoginEnabled          bool // SMS code login availability
 		DingTalkOAuthEnabled     bool // DingTalk login availability
 		WeChatOAuthEnabled       bool // WeChat login availability

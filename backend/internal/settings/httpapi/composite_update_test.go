@@ -430,10 +430,16 @@ func TestSocialSettingsOmissionAndResponseMasking(t *testing.T) {
 	require.NotContains(t, fields, "discord_oauth_enabled")
 	require.NoError(t, mergeNormalizedSettingsFields(fields, map[string]any{"telegram_oauth_enabled": false}, map[string]json.RawMessage{"telegram_oauth_enabled": json.RawMessage("false")}))
 	require.Equal(t, json.RawMessage("false"), fields["telegram_oauth_enabled"])
-	snapshot := &composite.Snapshot{SocialOAuthSettings: identity.SocialOAuthSettings{TelegramOAuthClientSecret: "secret-fixture", DiscordOAuthClientSecret: "second-secret"}}
+	snapshot := &composite.Snapshot{SocialOAuthSettings: identity.SocialOAuthSettings{TelegramOAuthClientSecret: "secret-fixture", DiscordOAuthClientSecret: "second-secret", GitLabOAuthClientSecret: "gitlab-secret", MicrosoftOAuthClientSecret: "microsoft-secret", FeishuOAuthClientSecret: "feishu-secret", AlipayOAuthClientSecret: "alipay-private-key"}}
 	encoded, err := json.Marshal(buildSystemSettingsResponse(snapshot, &payment.PaymentConfig{}, nil, false))
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), "secret-fixture")
 	require.NotContains(t, string(encoded), "second-secret")
 	require.Contains(t, string(encoded), `"telegram_oauth_client_secret_configured":true`)
+	for _, secret := range []string{"gitlab-secret", "microsoft-secret", "feishu-secret", "alipay-private-key"} {
+		require.NotContains(t, string(encoded), secret)
+	}
+	for _, slug := range []string{"gitlab", "microsoft", "feishu", "alipay"} {
+		require.Contains(t, string(encoded), `"`+slug+`_oauth_client_secret_configured":true`)
+	}
 }

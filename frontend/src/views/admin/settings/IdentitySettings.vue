@@ -2,6 +2,10 @@
   <SocialOAuthSettings provider="telegram" :form="form" />
   <SocialOAuthSettings provider="discord" :form="form" />
   <SocialOAuthSettings provider="gitee" :form="form" />
+  <SocialOAuthSettings provider="gitlab" :form="form" />
+  <SocialOAuthSettings provider="microsoft" :form="form" />
+  <SocialOAuthSettings provider="feishu" :form="form" />
+  <SocialOAuthSettings provider="alipay" :form="form" />
   <SettingsCard
     :title="t('admin.settings.linuxdo.title')"
     :description="t('admin.settings.linuxdo.description')"

@@ -22,6 +22,12 @@
 
 ## 未发布与近期升级
 
+### 迁移 330：GitLab、Microsoft、Feishu 与 Alipay 身份
+
+1. `330_social_login_providers_more.sql` 将 `gitlab`、`microsoft`、`feishu`、`alipay` 加入用户来源、外部身份、渠道、pending 会话与首次绑定权益表的提供方约束。升级采用单实例停旧起新流程；四个渠道默认关闭，配置前不显示登录入口。
+2. 按[登录配置指南](../guides/social_login.md)在各平台登记回调并在身份认证页填写凭据（Alipay 的 client_secret 填应用 RSA 私钥），验收绑定归属、防重放、TOTP 与最后登录方式保护。
+3. 产生这些身份后，旧二进制的提供方校验可能无法处理这些记录。回退前先停用新入口，确认用户保留可用的其他登录方式；不要删除迁移记录或直接缩回约束。
+
 ### 迁移 328：Gitee 身份
 
 1. `328_gitee_login_provider.sql` 将 `gitee` 加入用户来源、外部身份、渠道、pending 会话与首次绑定权益表的提供方约束。升级采用单实例停旧起新流程；Gitee 渠道默认关闭，配置前不显示登录入口。

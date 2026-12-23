@@ -78,7 +78,7 @@ func socialStartFixture(captcha bool) *SocialHandler {
 // URL and HttpOnly ceremony cookies. State, callback, and verifier stay isolated
 // by provider, and secrets never enter the browser redirect.
 func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
-	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord, identity.SocialGitee} {
+	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord, identity.SocialGitee, identity.SocialGitLab, identity.SocialMicrosoft, identity.SocialFeishu, identity.SocialAlipay} {
 		t.Run(provider, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(recorder)
@@ -91,8 +91,8 @@ func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
 			require.NotContains(t, authorize.String(), "private")
 			query := authorize.Query()
 			require.Equal(t, "https://shop.example/api/v1/auth/oauth/"+provider+"/callback", query.Get("redirect_uri"))
-			if provider == identity.SocialGitee {
-				// Gitee does not document PKCE, so no challenge is sent.
+			if provider == identity.SocialGitee || provider == identity.SocialAlipay {
+				// Gitee and Alipay do not use PKCE, so no challenge is sent.
 				require.Empty(t, query.Get("code_challenge"))
 				require.Empty(t, query.Get("code_challenge_method"))
 			} else {
@@ -107,7 +107,7 @@ func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
 				require.True(t, cookie.Secure)
 			}
 			require.Equal(t, query.Get("state"), cookies[provider+"_oauth_state"])
-			if provider != identity.SocialGitee {
+			if provider != identity.SocialGitee && provider != identity.SocialAlipay {
 				require.Equal(t, oauthpkce.Challenge(cookies[provider+"_oauth_verifier"]), query.Get("code_challenge"))
 			}
 			switch provider {
@@ -121,6 +121,27 @@ func TestSocialStartUsesPublicOriginAndPKCE(t *testing.T) {
 			case identity.SocialGitee:
 				require.Equal(t, "gitee.com", authorize.Host)
 				require.Equal(t, "user_info", query.Get("scope"))
+			case identity.SocialGitLab:
+				require.Equal(t, "gitlab.com", authorize.Host)
+				require.Equal(t, "/oauth/authorize", authorize.Path)
+				require.Equal(t, "openid profile email", query.Get("scope"))
+				require.Equal(t, "client", query.Get("client_id"))
+			case identity.SocialMicrosoft:
+				require.Equal(t, "login.microsoftonline.com", authorize.Host)
+				require.Equal(t, "/common/oauth2/v2.0/authorize", authorize.Path)
+				require.Equal(t, "openid profile email", query.Get("scope"))
+			case identity.SocialFeishu:
+				require.Equal(t, "accounts.feishu.cn", authorize.Host)
+				require.Equal(t, "/open-apis/authen/v1/authorize", authorize.Path)
+				require.Equal(t, "client", query.Get("client_id"))
+				require.NotContains(t, query, "scope")
+			case identity.SocialAlipay:
+				require.Equal(t, "openauth.alipay.com", authorize.Host)
+				require.Equal(t, "/oauth2/publicAppAuthorize.htm", authorize.Path)
+				require.Equal(t, "auth_user", query.Get("scope"))
+				require.Equal(t, "client", query.Get("app_id"))
+				require.NotContains(t, query, "client_id")
+				require.NotContains(t, query, "response_type")
 			}
 		})
 	}
@@ -188,7 +209,7 @@ func TestSocialCallbackRejectsStateAndIssuer(t *testing.T) {
 // persisted owners, and signed current-account binding. Matching email hints never
 // trigger local email lookup or override the selected binding target.
 func TestSocialCallbackPreservesIdentityAndBindTarget(t *testing.T) {
-	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord} {
+	for _, provider := range []string{identity.SocialTelegram, identity.SocialDiscord, identity.SocialAlipay} {
 		for _, intent := range []string{"new", "existing", "bind"} {
 			t.Run(provider+"/"+intent, func(t *testing.T) {
 				handler := socialStartFixture(false)
@@ -203,7 +224,12 @@ func TestSocialCallbackPreservesIdentityAndBindTarget(t *testing.T) {
 				recorder := httptest.NewRecorder()
 				c, _ := gin.CreateTestContext(recorder)
 				c.Set(socialProviderContext, provider)
-				c.Request = httptest.NewRequest(http.MethodGet, "https://shop.example/api/v1/auth/oauth/"+provider+"/callback?code=code&state=proof&iss=https%3A%2F%2Fdiscord.com", nil)
+				codeParam := "code"
+				if provider == identity.SocialAlipay {
+					// Alipay returns auth_code instead of the OAuth code parameter.
+					codeParam = "auth_code"
+				}
+				c.Request = httptest.NewRequest(http.MethodGet, "https://shop.example/api/v1/auth/oauth/"+provider+"/callback?"+codeParam+"=code&state=proof&iss=https%3A%2F%2Fdiscord.com", nil)
 				ceremony := map[string]string{"state": "proof", "verifier": "verifier", "nonce": "nonce", "callback": "https://shop.example/api/v1/auth/oauth/" + provider + "/callback", "redirect": "/profile", "intent": OauthIntentLogin}
 				if intent == "bind" {
 					ceremony["intent"] = OauthIntentBindCurrentUser
@@ -252,7 +278,9 @@ func TestSocialTotpFailsClosedWithoutService(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/auth/oauth/pending/exchange", nil)
-	require.True(t, handler.requireSocialLoginTotp(c, &identity.PendingAuthSession{ProviderType: identity.SocialTelegram}, &identity.User{ID: 1, TotpEnabled: true}))
+	for _, provider := range []string{identity.SocialTelegram, identity.SocialGitLab, identity.SocialMicrosoft, identity.SocialFeishu, identity.SocialAlipay} {
+		require.True(t, handler.requireSocialLoginTotp(c, &identity.PendingAuthSession{ProviderType: provider}, &identity.User{ID: 1, TotpEnabled: true}), provider)
+	}
 	require.Equal(t, http.StatusInternalServerError, recorder.Code)
 	require.NotContains(t, recorder.Body.String(), "access_token")
 }

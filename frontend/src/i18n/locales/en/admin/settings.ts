@@ -472,6 +472,18 @@ export default {
         'Create an application in Discord Developer Portal, obtain its OAuth2 client credentials, and add the callback below to Redirects. Only identify and email scopes are requested.',
       giteeHint:
         'Create an application under Gitee Settings, Third-party applications, obtain its Client ID and Client Secret, and add the callback below as the application callback URL. Only the user_info scope is needed.',
+      gitlabHint:
+        'Create an application in GitLab under User Settings, Applications, obtain its Application ID and Secret, and add the callback below as a Redirect URI. Grant the openid, profile, and email scopes.',
+      microsoftHint:
+        'Register an application in the Microsoft Azure Portal under App registrations, allow accounts in any organization and personal Microsoft accounts, add the callback below as a Web redirect URI, then create a client secret under Certificates & secrets and copy its value, not the secret ID.',
+      feishuHint:
+        'Create a self-built app in the Feishu Open Platform, copy its App ID and App Secret from Credentials & Basic Info, and add the callback below under Security Settings as a redirect URL.',
+      alipayHint:
+        'Create an app in the Alipay Open Platform and enable Alipay login (member information authorization). Enter the App ID as Client ID and the app RSA private key (RSA2) as the secret, and add the callback below as the authorization callback URL.',
+      alipaySecretLabel: 'RSA Private Key',
+      alipaySecretNeeded: 'Enter the app RSA private key',
+      alipaySecretHint:
+        'Paste the app RSA2 private key from the Alipay Open Platform, not the Alipay public key. It is stored on the server and this input clears after saving.',
       secretSaved: 'Configured; leave blank to keep the secret',
       secretNeeded: 'Enter the platform Client Secret',
       secretHint: 'Secrets are stored on the server. This input clears after saving.',

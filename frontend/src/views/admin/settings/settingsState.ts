@@ -53,6 +53,10 @@ export type SettingsForm = Omit<
   telegram_oauth_client_secret: string // Write-only authorization secret draft.
   discord_oauth_client_secret: string // Write-only authorization secret draft.
   gitee_oauth_client_secret: string // Write-only authorization secret draft.
+  gitlab_oauth_client_secret: string // Write-only authorization secret draft.
+  microsoft_oauth_client_secret: string // Write-only authorization secret draft.
+  feishu_oauth_client_secret: string // Write-only authorization secret draft.
+  alipay_oauth_client_secret: string // Write-only authorization secret draft.
   qq_connect_client_secret: string // QQ client secret
   sms_juhe_key: string // Juhe SMS key
   dingtalk_connect_client_secret: string // DingTalk client secret
@@ -268,6 +272,26 @@ export function createSettingsForm() {
     gitee_oauth_client_secret_configured: false,
     discord_oauth_redirect_url: '',
     gitee_oauth_redirect_url: '',
+    gitlab_oauth_enabled: false,
+    gitlab_oauth_client_id: '',
+    gitlab_oauth_client_secret: '',
+    gitlab_oauth_client_secret_configured: false,
+    gitlab_oauth_redirect_url: '',
+    microsoft_oauth_enabled: false,
+    microsoft_oauth_client_id: '',
+    microsoft_oauth_client_secret: '',
+    microsoft_oauth_client_secret_configured: false,
+    microsoft_oauth_redirect_url: '',
+    feishu_oauth_enabled: false,
+    feishu_oauth_client_id: '',
+    feishu_oauth_client_secret: '',
+    feishu_oauth_client_secret_configured: false,
+    feishu_oauth_redirect_url: '',
+    alipay_oauth_enabled: false,
+    alipay_oauth_client_id: '',
+    alipay_oauth_client_secret: '',
+    alipay_oauth_client_secret_configured: false,
+    alipay_oauth_redirect_url: '',
     qq_connect_enabled: false,
     qq_connect_client_id: '',
     qq_connect_client_secret: '',

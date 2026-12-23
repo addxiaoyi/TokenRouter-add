@@ -271,16 +271,20 @@ func (s *UserService) GetProfileIdentitySummaries(ctx context.Context, userID in
 	}
 
 	summaries := UserIdentitySummarySet{
-		Email:    s.ProfileBuildEmailIdentitySummary(user, records),
-		LinuxDo:  s.ProfileBuildProviderIdentitySummary("linuxdo", user, records),
-		OIDC:     s.ProfileBuildProviderIdentitySummary("oidc", user, records),
-		WeChat:   s.ProfileBuildProviderIdentitySummary("wechat", user, records),
-		DingTalk: s.ProfileBuildProviderIdentitySummary("dingtalk", user, records),
-		QQ:       s.ProfileBuildProviderIdentitySummary("qq", user, records),
-		Telegram: s.ProfileBuildProviderIdentitySummary("telegram", user, records),
-		Discord:  s.ProfileBuildProviderIdentitySummary("discord", user, records),
-		Gitee:    s.ProfileBuildProviderIdentitySummary("gitee", user, records),
-		Phone:    s.ProfileBuildProviderIdentitySummary("phone", user, records),
+		Email:     s.ProfileBuildEmailIdentitySummary(user, records),
+		LinuxDo:   s.ProfileBuildProviderIdentitySummary("linuxdo", user, records),
+		OIDC:      s.ProfileBuildProviderIdentitySummary("oidc", user, records),
+		WeChat:    s.ProfileBuildProviderIdentitySummary("wechat", user, records),
+		DingTalk:  s.ProfileBuildProviderIdentitySummary("dingtalk", user, records),
+		QQ:        s.ProfileBuildProviderIdentitySummary("qq", user, records),
+		Telegram:  s.ProfileBuildProviderIdentitySummary("telegram", user, records),
+		Discord:   s.ProfileBuildProviderIdentitySummary("discord", user, records),
+		Gitee:     s.ProfileBuildProviderIdentitySummary("gitee", user, records),
+		GitLab:    s.ProfileBuildProviderIdentitySummary("gitlab", user, records),
+		Microsoft: s.ProfileBuildProviderIdentitySummary("microsoft", user, records),
+		Feishu:    s.ProfileBuildProviderIdentitySummary("feishu", user, records),
+		Alipay:    s.ProfileBuildProviderIdentitySummary("alipay", user, records),
+		Phone:     s.ProfileBuildProviderIdentitySummary("phone", user, records),
 	}
 
 	s.ProfileApplyExplicitProviderAvailability(ctx, &summaries)
@@ -316,6 +320,10 @@ func (s *UserService) ProfileApplyExplicitProviderAvailability(ctx context.Conte
 		"telegram_oauth_enabled", "telegram_oauth_client_id", "telegram_oauth_client_secret", "telegram_oauth_redirect_url",
 		"discord_oauth_enabled", "discord_oauth_client_id", "discord_oauth_client_secret", "discord_oauth_redirect_url",
 		"gitee_oauth_enabled", "gitee_oauth_client_id", "gitee_oauth_client_secret", "gitee_oauth_redirect_url",
+		"gitlab_oauth_enabled", "gitlab_oauth_client_id", "gitlab_oauth_client_secret", "gitlab_oauth_redirect_url",
+		"microsoft_oauth_enabled", "microsoft_oauth_client_id", "microsoft_oauth_client_secret", "microsoft_oauth_redirect_url",
+		"feishu_oauth_enabled", "feishu_oauth_client_id", "feishu_oauth_client_secret", "feishu_oauth_redirect_url",
+		"alipay_oauth_enabled", "alipay_oauth_client_id", "alipay_oauth_client_secret", "alipay_oauth_redirect_url",
 	})
 	if err != nil {
 		// Failed availability reads leave existing relationship views intact;
@@ -331,6 +339,18 @@ func (s *UserService) ProfileApplyExplicitProviderAvailability(ctx context.Conte
 	}
 	if !SocialOAuthPublicEnabled(settings, SocialGitee) {
 		ProfileDisableIdentityBindAction(&summaries.Gitee)
+	}
+	if !SocialOAuthPublicEnabled(settings, SocialGitLab) {
+		ProfileDisableIdentityBindAction(&summaries.GitLab)
+	}
+	if !SocialOAuthPublicEnabled(settings, SocialMicrosoft) {
+		ProfileDisableIdentityBindAction(&summaries.Microsoft)
+	}
+	if !SocialOAuthPublicEnabled(settings, SocialFeishu) {
+		ProfileDisableIdentityBindAction(&summaries.Feishu)
+	}
+	if !SocialOAuthPublicEnabled(settings, SocialAlipay) {
+		ProfileDisableIdentityBindAction(&summaries.Alipay)
 	}
 	if raw, ok := settings[SettingKeyLinuxDoConnectEnabled]; ok && strings.TrimSpace(raw) != "" && raw != "true" {
 		ProfileDisableIdentityBindAction(&summaries.LinuxDo)
@@ -874,7 +894,8 @@ func (s *UserService) ProfileBuildProviderIdentitySummary(provider string, user 
 
 // ProfileCanUnbindProvider reports whether removing a bound non-email provider
 // leaves another recognized login method. A usable stored email can satisfy the
-// check; otherwise a distinct LinuxDo, OIDC, WeChat, DingTalk, QQ, Telegram, Discord, Gitee, or phone
+// check; otherwise a distinct LinuxDo, OIDC, WeChat, DingTalk, QQ, Telegram,
+// Discord, Gitee, GitLab, Microsoft, Feishu, Alipay, or phone
 // identity is required. Callers supply a normalized provider label because
 // candidate exclusion compares that text exactly.
 //
@@ -891,7 +912,7 @@ func (s *UserService) ProfileCanUnbindProvider(provider string, user *User, reco
 		return true
 	}
 
-	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk", "qq", "phone", "telegram", "discord", "gitee"} {
+	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk", "qq", "phone", "telegram", "discord", "gitee", "gitlab", "microsoft", "feishu", "alipay"} {
 		if candidate == provider {
 			continue
 		}
@@ -991,7 +1012,7 @@ func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (stri
 		path = "/api/v1/auth/oauth/dingtalk/bind/start"
 	case "qq":
 		path = "/api/v1/auth/oauth/qq/bind/start"
-	case SocialTelegram, SocialDiscord, SocialGitee:
+	case SocialTelegram, SocialDiscord, SocialGitee, SocialGitLab, SocialMicrosoft, SocialFeishu, SocialAlipay:
 		path = "/api/v1/auth/oauth/" + provider + "/bind/start"
 	default:
 		return "", ErrIdentityProviderInvalid
@@ -1005,7 +1026,8 @@ func ProfileBuildUserIdentityBindAuthorizeURL(provider, redirectTo string) (stri
 
 // ProfileNormalizeUserIdentityProvider returns a recognized profile provider
 // label after trimming and lowercasing. Email, LinuxDo, OIDC, WeChat,
-// DingTalk, QQ, phone, Telegram, Discord, and Gitee are accepted; other labels become empty so
+// DingTalk, QQ, phone, Telegram, Discord, Gitee, GitLab, Microsoft, Feishu,
+// and Alipay are accepted; other labels become empty so
 // operation-specific callers can reject unsupported choices.
 func ProfileNormalizeUserIdentityProvider(provider string) string {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
@@ -1027,6 +1049,14 @@ func ProfileNormalizeUserIdentityProvider(provider string) string {
 		return SocialDiscord
 	case SocialGitee:
 		return SocialGitee
+	case SocialGitLab:
+		return SocialGitLab
+	case SocialMicrosoft:
+		return SocialMicrosoft
+	case SocialFeishu:
+		return SocialFeishu
+	case SocialAlipay:
+		return SocialAlipay
 	case "email":
 		return "email"
 	default:

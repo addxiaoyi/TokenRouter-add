@@ -209,6 +209,30 @@
           :disabled="authActionDisabled"
           @start="handleOAuthStart"
         />
+        <SocialOAuthSection
+          v-if="gitlabOAuthEnabled"
+          provider="gitlab"
+          :disabled="authActionDisabled"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="microsoftOAuthEnabled"
+          provider="microsoft"
+          :disabled="authActionDisabled"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="feishuOAuthEnabled"
+          provider="feishu"
+          :disabled="authActionDisabled"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="alipayOAuthEnabled"
+          provider="alipay"
+          :disabled="authActionDisabled"
+          @start="handleOAuthStart"
+        />
         <QQOAuthSection
           v-if="qqOAuthEnabled"
           :disabled="authActionDisabled"
@@ -351,6 +375,10 @@ const qqOAuthEnabled = ref<boolean>(false) // public QQ login enable flag
 const telegramOAuthEnabled = ref(false) // public Telegram login availability
 const discordOAuthEnabled = ref(false) // public Discord login availability
 const giteeOAuthEnabled = ref(false) // public Gitee login availability
+const gitlabOAuthEnabled = ref(false) // public GitLab login availability
+const microsoftOAuthEnabled = ref(false) // public Microsoft login availability
+const feishuOAuthEnabled = ref(false) // public Feishu login availability
+const alipayOAuthEnabled = ref(false) // public Alipay login availability
 const smsLoginEnabled = ref<boolean>(false) // public SMS code login enable flag
 const dingtalkOAuthEnabled = ref<boolean>(false) // public DingTalk login enable flag
 const wechatOAuthEnabled = ref<boolean>(false) // public WeChat web-login availability
@@ -478,6 +506,10 @@ const showOAuthLogin = computed(
       telegramOAuthEnabled.value ||
       discordOAuthEnabled.value ||
       giteeOAuthEnabled.value ||
+      gitlabOAuthEnabled.value ||
+      microsoftOAuthEnabled.value ||
+      feishuOAuthEnabled.value ||
+      alipayOAuthEnabled.value ||
       dingtalkOAuthEnabled.value ||
       wechatOAuthEnabled.value ||
       oidcOAuthEnabled.value ||
@@ -549,6 +581,10 @@ onMounted(async () => {
     telegramOAuthEnabled.value = settings.telegram_oauth_enabled === true
     discordOAuthEnabled.value = settings.discord_oauth_enabled === true
     giteeOAuthEnabled.value = settings.gitee_oauth_enabled === true
+    gitlabOAuthEnabled.value = settings.gitlab_oauth_enabled === true
+    microsoftOAuthEnabled.value = settings.microsoft_oauth_enabled === true
+    feishuOAuthEnabled.value = settings.feishu_oauth_enabled === true
+    alipayOAuthEnabled.value = settings.alipay_oauth_enabled === true
     smsLoginEnabled.value = settings.sms_login_enabled === true
     dingtalkOAuthEnabled.value = settings.dingtalk_oauth_enabled ?? false
     wechatOAuthEnabled.value = isWeChatWebOAuthEnabled(settings)

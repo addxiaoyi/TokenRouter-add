@@ -39,7 +39,7 @@ const (
 // AdminSettings carries administrator authentication input and effective
 // readback values for provider/policy configuration.
 type AdminSettings struct {
-	SocialOAuthSettings // runtime Telegram, Discord, and Gitee settings
+	SocialOAuthSettings // runtime Telegram, Discord, Gitee, GitLab, Microsoft, Feishu, and Alipay settings
 	// Aliyun verification access identifier
 	AliyunCaptchaAccessKeyID string `json:"aliyun_captcha_access_key_id"`
 	// AliyunCaptchaAccessKeySecret is saved when its raw text is nonempty. Exact

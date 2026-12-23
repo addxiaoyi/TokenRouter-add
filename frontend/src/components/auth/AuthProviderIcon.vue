@@ -39,6 +39,51 @@
     />
   </svg>
   <svg
+    v-else-if="props.provider === 'gitlab'"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <!-- Simplified tanuki silhouette drawn for this provider mark. -->
+    <path d="M4.2 2.8 7 10.4H3.4L5.7 18 12 21.4 18.3 18l2.3-7.6H17l2.8-7.6-4.7 6H9L4.2 2.8Z" />
+  </svg>
+  <svg
+    v-else-if="props.provider === 'microsoft'"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <!-- Four-square window mark drawn for this provider. -->
+    <path d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z" />
+  </svg>
+  <svg
+    v-else-if="props.provider === 'feishu'"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.9"
+    stroke-linejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <!-- Paper-plane mark drawn for this provider. -->
+    <path d="M21.5 2.5 10.6 13.4M21.5 2.5 15 21.5l-4.4-8.1L2.5 9l19-6.5Z" />
+  </svg>
+  <svg
+    v-else-if="props.provider === 'alipay'"
+    viewBox="0 0 1024 1024"
+    fill="currentColor"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <!-- Path reused from the bundled Alipay payment mark in src/assets/icons/alipay.svg. -->
+    <path
+      d="M902.095 652.871l-250.96-84.392s19.287-28.87 39.874-85.472c20.59-56.606 23.539-87.689 23.539-87.689l-162.454-1.339v-55.487l196.739-1.387v-39.227H552.055v-89.29h-96.358v89.294H272.133v39.227l183.564-1.304v59.513h-147.24v31.079h303.064s-3.337 25.223-14.955 56.606c-11.615 31.38-23.58 58.862-23.58 58.862s-142.3-49.804-217.285-49.804c-74.985 0-166.182 30.123-175.024 117.55-8.8 87.383 42.481 134.716 114.728 152.139 72.256 17.513 138.962-0.173 197.04-28.607 58.087-28.391 115.081-92.933 115.081-92.933l292.486 142.041c-11.932 69.3-72.067 119.914-142.387 119.844H266.37c-79.714 0.078-144.392-64.483-144.466-144.194V266.374c-0.074-79.72 64.493-144.399 144.205-144.47h491.519c79.714-0.073 144.396 64.49 144.466 144.203v386.764z m-365.76-48.895s-91.302 115.262-198.879 115.262c-107.623 0-130.218-54.767-130.218-94.155 0-39.34 22.373-82.144 113.943-88.333 91.519-6.18 215.2 67.226 215.2 67.226h-0.047z"
+    />
+  </svg>
+  <svg
     v-else-if="props.provider === 'wechat'"
     viewBox="0 0 24 24"
     fill="currentColor"
@@ -85,7 +130,7 @@ import type { UserAuthProvider } from '@/api/identity.types'
 
 // AuthProviderIcon.vue displays decorative identity-provider marks for sign-in
 // buttons and account binding rows. GitHub, Google, and Linux DO reuse existing
-// brand artwork, while Telegram, Discord, Gitee, WeChat, and DingTalk use upstream SVG
+// brand artwork, while the social providers, WeChat, and DingTalk use SVG
 // paths that inherit the caller's text color. Email and OIDC use shared symbols;
 // the parent owns sizing, provider labels, availability, and all interactions.
 

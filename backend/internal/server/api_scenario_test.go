@@ -275,6 +275,7 @@ func TestAPIContracts(t *testing.T) {
 					"concurrency": 5,
 					"api_key_limit": 100,
 					"rpm_limit": 0,
+					"stars_balance": 0,
 					"status": "active",
 					"allowed_groups": null,
 					"disabled_public_groups": null,
@@ -294,6 +295,10 @@ func TestAPIContracts(t *testing.T) {
 					"telegram_bound": false,
 					"discord_bound": false,
 					"gitee_bound": false,
+					"gitlab_bound": false,
+					"microsoft_bound": false,
+					"feishu_bound": false,
+					"alipay_bound": false,
 					"identities": {
 						"email": {
 							"provider": "email",
@@ -362,6 +367,38 @@ func TestAPIContracts(t *testing.T) {
   "can_bind": true,
   "can_unbind": false,
   "bind_start_path": "/api/v1/auth/oauth/gitee/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"gitlab": {
+  "provider": "gitlab",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/gitlab/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"microsoft": {
+  "provider": "microsoft",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/microsoft/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"feishu": {
+  "provider": "feishu",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/feishu/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"alipay": {
+  "provider": "alipay",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/alipay/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 },
 "qq": {
 							"provider": "qq",
@@ -448,6 +485,38 @@ func TestAPIContracts(t *testing.T) {
   "can_unbind": false,
   "bind_start_path": "/api/v1/auth/oauth/gitee/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 },
+"gitlab": {
+  "provider": "gitlab",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/gitlab/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"microsoft": {
+  "provider": "microsoft",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/microsoft/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"feishu": {
+  "provider": "feishu",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/feishu/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"alipay": {
+  "provider": "alipay",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/alipay/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
 "qq": {
 							"provider": "qq",
 							"bound": false,
@@ -532,6 +601,38 @@ func TestAPIContracts(t *testing.T) {
   "can_bind": true,
   "can_unbind": false,
   "bind_start_path": "/api/v1/auth/oauth/gitee/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"gitlab": {
+  "provider": "gitlab",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/gitlab/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"microsoft": {
+  "provider": "microsoft",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/microsoft/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"feishu": {
+  "provider": "feishu",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/feishu/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
+},
+"alipay": {
+  "provider": "alipay",
+  "bound": false,
+  "bound_count": 0,
+  "can_bind": true,
+  "can_unbind": false,
+  "bind_start_path": "/api/v1/auth/oauth/alipay/bind/start?intent=bind_current_user&redirect=%2Fsettings%2Fprofile"
 },
 "qq": {
 							"provider": "qq",
@@ -1448,6 +1549,22 @@ func TestAPIContracts(t *testing.T) {
 "gitee_oauth_client_id": "",
 "gitee_oauth_client_secret_configured": false,
 "gitee_oauth_redirect_url": "",
+"gitlab_oauth_enabled": false,
+"gitlab_oauth_client_id": "",
+"gitlab_oauth_client_secret_configured": false,
+"gitlab_oauth_redirect_url": "",
+"microsoft_oauth_enabled": false,
+"microsoft_oauth_client_id": "",
+"microsoft_oauth_client_secret_configured": false,
+"microsoft_oauth_redirect_url": "",
+"feishu_oauth_enabled": false,
+"feishu_oauth_client_id": "",
+"feishu_oauth_client_secret_configured": false,
+"feishu_oauth_redirect_url": "",
+"alipay_oauth_enabled": false,
+"alipay_oauth_client_id": "",
+"alipay_oauth_client_secret_configured": false,
+"alipay_oauth_redirect_url": "",
 "qq_connect_enabled": false,
 					"qq_connect_client_id": "",
 					"qq_connect_client_secret_configured": false,
@@ -2090,6 +2207,22 @@ func TestAPIContracts(t *testing.T) {
 "gitee_oauth_client_id": "",
 "gitee_oauth_client_secret_configured": false,
 "gitee_oauth_redirect_url": "",
+"gitlab_oauth_enabled": false,
+"gitlab_oauth_client_id": "",
+"gitlab_oauth_client_secret_configured": false,
+"gitlab_oauth_redirect_url": "",
+"microsoft_oauth_enabled": false,
+"microsoft_oauth_client_id": "",
+"microsoft_oauth_client_secret_configured": false,
+"microsoft_oauth_redirect_url": "",
+"feishu_oauth_enabled": false,
+"feishu_oauth_client_id": "",
+"feishu_oauth_client_secret_configured": false,
+"feishu_oauth_redirect_url": "",
+"alipay_oauth_enabled": false,
+"alipay_oauth_client_id": "",
+"alipay_oauth_client_secret_configured": false,
+"alipay_oauth_redirect_url": "",
 "qq_connect_enabled": false,
 					"qq_connect_client_id": "",
 					"qq_connect_client_secret_configured": false,

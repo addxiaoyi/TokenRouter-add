@@ -275,7 +275,7 @@ import {
   oauthAffiliatePayload,
 } from '@/utils/oauthAffiliate'
 
-// OidcCallbackView.vue completes OIDC, Telegram, Discord, and Gitee authentication and
+// OidcCallbackView.vue completes OIDC and social-provider authentication and
 // keeps unfinished account actions on their corresponding forms. Legacy fragment tokens and cookie-backed
 // pending exchanges enter the page through separate paths. Invitation, account
 // choice, profile adoption, and TOTP results remain pending until the server
@@ -292,7 +292,8 @@ import {
 // continuations; the legacy fragment token path belongs exclusively to OIDC.
 const props = withDefaults(
   defineProps<{
-    provider?: 'oidc' | 'telegram' | 'discord' | 'gitee' // trusted callback route provider
+    provider?:
+      'oidc' | 'telegram' | 'discord' | 'gitee' | 'gitlab' | 'microsoft' | 'feishu' | 'alipay' // trusted callback route provider
   }>(),
   { provider: 'oidc' },
 )
@@ -317,13 +318,7 @@ const isSubmitting = ref(false) // account-action request busy flag
 const invitationError = ref('') // invitation completion failure message
 const redirectTo = ref('/dashboard') // saved authentication continuation destination
 const providerName = ref(
-  props.provider === 'telegram'
-    ? 'Telegram'
-    : props.provider === 'discord'
-      ? 'Discord'
-      : props.provider === 'gitee'
-        ? 'Gitee'
-        : 'OIDC',
+  props.provider === 'oidc' ? 'OIDC' : t(`auth.social.providers.${props.provider}`),
 ) // displayed authentication provider name
 const adoptionRequired = ref(false) // server profile-consent requirement
 const suggestedDisplayName = ref('') // server suggested account name
@@ -501,11 +496,15 @@ function sanitizeRedirectPath(path: string | null | undefined): string {
 
 useLocaleRefresh(loadProviderName)
 
-// loadProviderName refreshes the OIDC display name from public settings.
-// Telegram, Discord, and Gitee retain their fixed names. Empty names and failed requests
-// leave the current name unchanged so label refresh does not block authentication.
+// loadProviderName refreshes the OIDC display name from public settings and
+// re-resolves fixed social-provider labels after a locale change. Empty names and
+// failed requests leave the current name unchanged so label refresh does not
+// block authentication.
 async function loadProviderName() {
-  if (props.provider !== 'oidc') return
+  if (props.provider !== 'oidc') {
+    providerName.value = t(`auth.social.providers.${props.provider}`)
+    return
+  }
   try {
     const settings = await getPublicSettings()
     const name = settings.oidc_oauth_provider_name?.trim()

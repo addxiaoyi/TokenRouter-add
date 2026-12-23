@@ -976,6 +976,10 @@ export default {
         wechat: '微信',
         qq: 'QQ',
         phone: '手机号',
+        gitlab: 'GitLab',
+        microsoft: 'Microsoft',
+        feishu: '飞书',
+        alipay: '支付宝',
       },
       notes: {
         canUnbind: '你可以解绑这个登录方式。',

@@ -143,11 +143,11 @@ func TestSettingsResponsesWSInvalidPatchDoesNotWrite(t *testing.T) {
 	require.JSONEq(t, `{"read_timeout_seconds":45}`, repo.values[ws.SettingKey])
 }
 
-// TestSocialSettingsRoundTrip saves both providers through the assembled HTTP
+// TestSocialSettingsRoundTrip saves each social provider through the assembled HTTP
 // settings pipeline. It protects effective credential validation, response masking,
 // blank-secret preservation, and unrelated partial updates after enablement.
 func TestSocialSettingsRoundTrip(t *testing.T) {
-	for _, provider := range []string{"telegram", "discord", "gitee"} {
+	for _, provider := range []string{"telegram", "discord", "gitee", "gitlab", "microsoft", "feishu", "alipay"} {
 		t.Run(provider, func(t *testing.T) {
 			prefix := provider + "_oauth_"
 			handler, repo := newStepUpSwitchTestHandler(t, map[string]string{
@@ -321,6 +321,14 @@ func assertSettingsResponseFields(t *testing.T, data map[string]json.RawMessage,
 			expected = snapshot.DiscordOAuthClientSecret != ""
 		case "GiteeOAuthClientSecretConfigured":
 			expected = snapshot.GiteeOAuthClientSecret != ""
+		case "GitLabOAuthClientSecretConfigured":
+			expected = snapshot.GitLabOAuthClientSecret != ""
+		case "MicrosoftOAuthClientSecretConfigured":
+			expected = snapshot.MicrosoftOAuthClientSecret != ""
+		case "FeishuOAuthClientSecretConfigured":
+			expected = snapshot.FeishuOAuthClientSecret != ""
+		case "AlipayOAuthClientSecretConfigured":
+			expected = snapshot.AlipayOAuthClientSecret != ""
 		case "OpsMonitoringEnabled":
 			expected = method == http.MethodPut
 		case "DefaultSubscriptions":

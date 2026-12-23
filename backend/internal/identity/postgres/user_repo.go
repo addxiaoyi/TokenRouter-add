@@ -2048,7 +2048,7 @@ func IdentityUserSignupSourceOrDefault(signupSource string) string {
 	switch strings.TrimSpace(strings.ToLower(signupSource)) {
 	case "", "email":
 		return "email"
-	case "linuxdo", "wechat", "oidc", "github", "google", "dingtalk", "qq", "phone", "telegram", "discord", "gitee":
+	case "linuxdo", "wechat", "oidc", "github", "google", "dingtalk", "qq", "phone", "telegram", "discord", "gitee", "gitlab", "microsoft", "feishu", "alipay":
 		return strings.TrimSpace(strings.ToLower(signupSource))
 	default:
 		return "email"

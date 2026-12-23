@@ -389,6 +389,22 @@ export interface SystemSettings extends AuthSourceDefaultFields {
   gitee_oauth_client_secret_configured: boolean // Saved credential presence.
   discord_oauth_redirect_url: string // Optional explicit backend callback.
   gitee_oauth_redirect_url: string // Optional explicit backend callback.
+  gitlab_oauth_enabled: boolean // gitlab login availability.
+  gitlab_oauth_client_id: string // Authorization client identifier.
+  gitlab_oauth_client_secret_configured: boolean // Saved credential presence.
+  gitlab_oauth_redirect_url: string // Optional explicit backend callback.
+  microsoft_oauth_enabled: boolean // microsoft login availability.
+  microsoft_oauth_client_id: string // Authorization client identifier.
+  microsoft_oauth_client_secret_configured: boolean // Saved credential presence.
+  microsoft_oauth_redirect_url: string // Optional explicit backend callback.
+  feishu_oauth_enabled: boolean // feishu login availability.
+  feishu_oauth_client_id: string // Authorization client identifier.
+  feishu_oauth_client_secret_configured: boolean // Saved credential presence.
+  feishu_oauth_redirect_url: string // Optional explicit backend callback.
+  alipay_oauth_enabled: boolean // alipay login availability.
+  alipay_oauth_client_id: string // Authorization client identifier.
+  alipay_oauth_client_secret_configured: boolean // Saved credential presence.
+  alipay_oauth_redirect_url: string // Optional explicit backend callback.
   qq_connect_enabled: boolean // QQ connect enabled.
   qq_connect_client_id: string // QQ connect client ID.
   qq_connect_client_secret_configured: boolean // QQ connect client secret configured.
@@ -705,6 +721,22 @@ export interface UpdateSettingsRequest extends AuthSourceDefaultFields {
   gitee_oauth_client_secret?: string // Blank retains saved credential.
   discord_oauth_redirect_url?: string // Blank selects current public origin.
   gitee_oauth_redirect_url?: string // Blank selects current public origin.
+  gitlab_oauth_enabled?: boolean // Submitted login switch.
+  gitlab_oauth_client_id?: string // Authorization client identifier.
+  gitlab_oauth_client_secret?: string // Blank retains saved credential.
+  gitlab_oauth_redirect_url?: string // Blank selects current public origin.
+  microsoft_oauth_enabled?: boolean // Submitted login switch.
+  microsoft_oauth_client_id?: string // Authorization client identifier.
+  microsoft_oauth_client_secret?: string // Blank retains saved credential.
+  microsoft_oauth_redirect_url?: string // Blank selects current public origin.
+  feishu_oauth_enabled?: boolean // Submitted login switch.
+  feishu_oauth_client_id?: string // Authorization client identifier.
+  feishu_oauth_client_secret?: string // Blank retains saved credential.
+  feishu_oauth_redirect_url?: string // Blank selects current public origin.
+  alipay_oauth_enabled?: boolean // Submitted login switch.
+  alipay_oauth_client_id?: string // Authorization client identifier.
+  alipay_oauth_client_secret?: string // Blank retains saved credential.
+  alipay_oauth_redirect_url?: string // Blank selects current public origin.
   qq_connect_enabled?: boolean // QQ connect enabled.
   qq_connect_client_id?: string // QQ connect client ID.
   qq_connect_client_secret?: string // QQ connect client secret.

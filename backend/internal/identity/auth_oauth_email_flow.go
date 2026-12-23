@@ -36,7 +36,7 @@ func AuthNormalizeOAuthSignupSource(signupSource string) string {
 	switch signupSource {
 	case "", "email":
 		return "email"
-	case "linuxdo", "wechat", "oidc", "github", "google", "dingtalk", "qq", "phone", "telegram", "discord", "gitee":
+	case "linuxdo", "wechat", "oidc", "github", "google", "dingtalk", "qq", "phone", "telegram", "discord", "gitee", "gitlab", "microsoft", "feishu", "alipay":
 		return signupSource
 	default:
 		return "email"

@@ -20,6 +20,10 @@ export type UserAuthProvider =
   | 'telegram'
   | 'discord'
   | 'gitee'
+  | 'gitlab'
+  | 'microsoft'
+  | 'feishu'
+  | 'alipay'
 
 // UserAuthBindingStatus describes the provider identity bound to an account.
 export interface UserAuthBindingStatus {
@@ -73,6 +77,10 @@ export interface User {
   linuxdo_bound?: boolean // Linux.do identity bound.
   oidc_bound?: boolean // OIDC identity bound.
   wechat_bound?: boolean // WeChat identity bound.
+  gitlab_bound?: boolean // GitLab identity bound.
+  microsoft_bound?: boolean // Microsoft identity bound.
+  feishu_bound?: boolean // Feishu identity bound.
+  alipay_bound?: boolean // Alipay identity bound.
   role: 'admin' | 'user' // Assigned account access role.
   balance: number // Available account wallet balance.
   frozen_balance?: number // Balance currently reserved for asynchronous batch tasks.

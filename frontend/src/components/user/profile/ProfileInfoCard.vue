@@ -110,6 +110,10 @@
           :telegram-enabled="telegramEnabled"
           :discord-enabled="discordEnabled"
           :gitee-enabled="giteeEnabled"
+          :gitlab-enabled="gitlabEnabled"
+          :microsoft-enabled="microsoftEnabled"
+          :feishu-enabled="feishuEnabled"
+          :alipay-enabled="alipayEnabled"
           :sms-login-enabled="smsLoginEnabled"
           :dingtalk-enabled="dingtalkEnabled"
           :oidc-enabled="oidcEnabled"
@@ -183,6 +187,10 @@ const props = withDefaults(
     telegramEnabled?: boolean // Telegram binding availability.
     discordEnabled?: boolean // Discord binding availability.
     giteeEnabled?: boolean // Gitee binding availability.
+    gitlabEnabled?: boolean // GitLab binding availability.
+    microsoftEnabled?: boolean // Microsoft binding availability.
+    feishuEnabled?: boolean // Feishu binding availability.
+    alipayEnabled?: boolean // Alipay binding availability.
     qqEnabled?: boolean // QQ binding availability.
     smsLoginEnabled?: boolean // SMS code login availability.
     dingtalkEnabled?: boolean // DingTalk binding availability.
@@ -197,6 +205,10 @@ const props = withDefaults(
     telegramEnabled: false, // Telegram binding availability.
     discordEnabled: false, // Discord binding availability.
     giteeEnabled: false, // Gitee binding availability.
+    gitlabEnabled: false, // GitLab binding availability.
+    microsoftEnabled: false, // Microsoft binding availability.
+    feishuEnabled: false, // Feishu binding availability.
+    alipayEnabled: false, // Alipay binding availability.
     qqEnabled: false, // QQ binding availability.
     smsLoginEnabled: false, // SMS code login availability.
     dingtalkEnabled: false, // DingTalk binding availability.
@@ -301,6 +313,10 @@ const providerLabels = computed<Record<UserAuthProvider, string>>(() => ({
   telegram: 'Telegram',
   discord: 'Discord',
   gitee: 'Gitee',
+  gitlab: 'GitLab',
+  microsoft: 'Microsoft',
+  feishu: t('profile.authBindings.providers.feishu'),
+  alipay: t('profile.authBindings.providers.alipay'),
   qq: t('profile.authBindings.providers.qq'),
   phone: t('profile.authBindings.providers.phone'),
 }))
@@ -320,7 +336,11 @@ function normalizeProvider(value: string): UserAuthProvider | null {
     normalized === 'phone' ||
     normalized === 'telegram' ||
     normalized === 'discord' ||
-    normalized === 'gitee'
+    normalized === 'gitee' ||
+    normalized === 'gitlab' ||
+    normalized === 'microsoft' ||
+    normalized === 'feishu' ||
+    normalized === 'alipay'
   ) {
     return normalized
   }

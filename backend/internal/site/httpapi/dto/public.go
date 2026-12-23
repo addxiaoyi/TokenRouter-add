@@ -23,6 +23,10 @@ type (
 		TelegramOAuthEnabled                bool                         `json:"telegram_oauth_enabled"`                  // Telegram login availability
 		DiscordOAuthEnabled                 bool                         `json:"discord_oauth_enabled"`                   // Discord login availability
 		GiteeOAuthEnabled                   bool                         `json:"gitee_oauth_enabled"`                     // Gitee login availability
+		GitLabOAuthEnabled                  bool                         `json:"gitlab_oauth_enabled"`                    // GitLab login availability
+		MicrosoftOAuthEnabled               bool                         `json:"microsoft_oauth_enabled"`                 // Microsoft login availability
+		FeishuOAuthEnabled                  bool                         `json:"feishu_oauth_enabled"`                    // Feishu login availability
+		AlipayOAuthEnabled                  bool                         `json:"alipay_oauth_enabled"`                    // Alipay login availability
 		Locale                              string                       `json:"locale"`                                  // selected request language
 		SiteTextOverrides                   []string                     `json:"site_text_overrides"`                     // configured text override keys
 		TextLanguages                       map[string]locale.Resolution `json:"text_languages"`                          // per-field language resolution

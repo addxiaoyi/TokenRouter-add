@@ -1014,6 +1014,10 @@ export default {
         wechat: 'WeChat',
         qq: 'QQ',
         phone: 'Phone',
+        gitlab: 'GitLab',
+        microsoft: 'Microsoft',
+        feishu: 'Feishu',
+        alipay: 'Alipay',
       },
       notes: {
         canUnbind: 'You can unbind this sign-in method',

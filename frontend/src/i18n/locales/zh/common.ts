@@ -338,6 +338,15 @@ export default {
       signIn: '使用 {provider} 登录',
       callbackTitle: '第三方登录',
       providerMismatch: '登录来源不匹配，请重新发起授权',
+      providers: {
+        telegram: 'Telegram',
+        discord: 'Discord',
+        gitee: 'Gitee',
+        gitlab: 'GitLab',
+        microsoft: 'Microsoft',
+        feishu: '飞书',
+        alipay: '支付宝',
+      },
     },
     qq: {
       signIn: '使用 QQ 登录',

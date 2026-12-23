@@ -360,6 +360,10 @@
           telegramOAuthEnabled ||
           discordOAuthEnabled ||
           giteeOAuthEnabled ||
+          gitlabOAuthEnabled ||
+          microsoftOAuthEnabled ||
+          feishuOAuthEnabled ||
+          alipayOAuthEnabled ||
           wechatOAuthEnabled ||
           oidcOAuthEnabled ||
           githubOAuthEnabled ||
@@ -411,6 +415,38 @@
         <SocialOAuthSection
           v-if="giteeOAuthEnabled"
           provider="gitee"
+          :disabled="registrationActionDisabled"
+          :aff-code="formData.aff_code"
+          :promo-code="formData.promo_code"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="gitlabOAuthEnabled"
+          provider="gitlab"
+          :disabled="registrationActionDisabled"
+          :aff-code="formData.aff_code"
+          :promo-code="formData.promo_code"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="microsoftOAuthEnabled"
+          provider="microsoft"
+          :disabled="registrationActionDisabled"
+          :aff-code="formData.aff_code"
+          :promo-code="formData.promo_code"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="feishuOAuthEnabled"
+          provider="feishu"
+          :disabled="registrationActionDisabled"
+          :aff-code="formData.aff_code"
+          :promo-code="formData.promo_code"
+          @start="handleOAuthStart"
+        />
+        <SocialOAuthSection
+          v-if="alipayOAuthEnabled"
+          provider="alipay"
           :disabled="registrationActionDisabled"
           :aff-code="formData.aff_code"
           :promo-code="formData.promo_code"
@@ -568,6 +604,10 @@ const qqOAuthEnabled = ref<boolean>(false) // public QQ login enable flag
 const telegramOAuthEnabled = ref(false) // public Telegram login availability
 const discordOAuthEnabled = ref(false) // public Discord login availability
 const giteeOAuthEnabled = ref(false) // public Gitee login availability
+const gitlabOAuthEnabled = ref(false) // public GitLab login availability
+const microsoftOAuthEnabled = ref(false) // public Microsoft login availability
+const feishuOAuthEnabled = ref(false) // public Feishu login availability
+const alipayOAuthEnabled = ref(false) // public Alipay login availability
 const wechatOAuthEnabled = ref<boolean>(false) // public WeChat web-login availability
 const oidcOAuthEnabled = ref<boolean>(false) // public OIDC login enable flag
 // oidcOAuthProviderName supplies the configured display label for the OIDC entry.
@@ -759,6 +799,10 @@ onMounted(async () => {
     telegramOAuthEnabled.value = settings.telegram_oauth_enabled === true
     discordOAuthEnabled.value = settings.discord_oauth_enabled === true
     giteeOAuthEnabled.value = settings.gitee_oauth_enabled === true
+    gitlabOAuthEnabled.value = settings.gitlab_oauth_enabled === true
+    microsoftOAuthEnabled.value = settings.microsoft_oauth_enabled === true
+    feishuOAuthEnabled.value = settings.feishu_oauth_enabled === true
+    alipayOAuthEnabled.value = settings.alipay_oauth_enabled === true
     wechatOAuthEnabled.value = isWeChatWebOAuthEnabled(settings)
     oidcOAuthEnabled.value = settings.oidc_oauth_enabled
     oidcOAuthProviderName.value = settings.oidc_oauth_provider_name || 'OIDC'

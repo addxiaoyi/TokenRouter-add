@@ -15,15 +15,19 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/server/httpx"
 )
 
-// social_oauth.go carries Telegram, Discord, and Gitee browser authorization into shared
+// social_oauth.go carries Telegram, Discord, Gitee, GitLab, Microsoft,
+// Feishu, and Alipay browser authorization into shared
 // pending login and account binding. Each provider has its own state, verifier,
 // nonce, callback, and target cookies, preventing one provider's callback from
 // consuming another provider's ceremony. Existing browser proof and pending
 // storage still own the final one-time account decision.
 //
 // Current-user binding resolves an authenticated target before issuing provider
-// navigation. Callback authentication uses state and PKCE, with Telegram nonce
-// validation and Discord issuer checking, before resolving the stable subject.
+// navigation. Callback authentication uses state and, where the provider
+// supports it, PKCE, with Telegram nonce validation and Discord issuer
+// checking, before resolving the stable subject. Alipay names its application
+// and returned code differently (app_id and auth_code) and takes no PKCE
+// challenge, so its start and callback parameters are special-cased here.
 // New subjects enter explicit account choice instead of matching users by email.
 // The shared continuation enforces registration policy, account proof, TOTP,
 // transactional uniqueness, and protection against unlinking the final login method.
@@ -147,9 +151,22 @@ func (h *SocialHandler) SocialOAuthStart(c *gin.Context) {
 	}
 	query := url.Values{
 		"response_type": {"code"}, "client_id": {options.ClientID},
-		"redirect_uri": {callback}, "scope": {protocol.Scopes}, "state": {state},
+		"redirect_uri": {callback}, "state": {state},
 	}
-	if protocol.UsePKCE {
+	if protocol.Scopes != "" {
+		// Feishu requests no scope; sending an empty scope parameter could
+		// be read as an explicit empty grant request by its authorize page.
+		query.Set("scope", protocol.Scopes)
+	}
+	if provider == identity.SocialAlipay {
+		// Alipay's public authorization page takes app_id and the auth_user
+		// scope instead of the OAuth response_type and client_id pair, and
+		// it has no PKCE challenge to carry.
+		query = url.Values{
+			"app_id": {options.ClientID}, "scope": {protocol.Scopes},
+			"redirect_uri": {callback}, "state": {state},
+		}
+	} else if protocol.UsePKCE {
 		// Gitee does not document PKCE, so its authorization request omits the
 		// challenge and its code exchange omits the verifier.
 		query.Set("code_challenge", oauthpkce.Challenge(verifier))
@@ -188,6 +205,11 @@ func (h *SocialHandler) SocialOAuthCallback(c *gin.Context) {
 	}
 	state, stateErr := ReadCookieDecoded(c, socialCookieName(provider, "state"))
 	code := strings.TrimSpace(c.Query("code"))
+	if provider == identity.SocialAlipay {
+		// Alipay returns its authorization code as auth_code rather than
+		// the OAuth code parameter every other provider uses.
+		code = strings.TrimSpace(c.Query("auth_code"))
+	}
 	if stateErr != nil || state == "" || code == "" || subtle.ConstantTimeCompare([]byte(state), []byte(c.Query("state"))) != 1 {
 		fail("invalid_state", "login session expired or does not match this browser")
 		return
@@ -286,7 +308,9 @@ func setSocialCookie(c *gin.Context, provider, field, value string, age int) {
 // account instead of publishing an access token from provider proof alone.
 func (h *PendingHandler) requireSocialLoginTotp(c *gin.Context, session *identity.PendingAuthSession, user *identity.User) bool {
 	if user == nil || !user.TotpEnabled ||
-		(session.ProviderType != identity.SocialTelegram && session.ProviderType != identity.SocialDiscord && session.ProviderType != identity.SocialGitee) ||
+		(session.ProviderType != identity.SocialTelegram && session.ProviderType != identity.SocialDiscord && session.ProviderType != identity.SocialGitee &&
+			session.ProviderType != identity.SocialGitLab && session.ProviderType != identity.SocialMicrosoft &&
+			session.ProviderType != identity.SocialFeishu && session.ProviderType != identity.SocialAlipay) ||
 		!h.settingSvc.IsTotpEnabled(c.Request.Context()) {
 		return false
 	}

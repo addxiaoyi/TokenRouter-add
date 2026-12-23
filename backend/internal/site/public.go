@@ -134,6 +134,10 @@ type PublicAuth struct {
 	Telegram     bool // configured Telegram login availability
 	Discord      bool // configured Discord login availability
 	Gitee        bool // configured Gitee login availability
+	GitLab       bool // configured GitLab login availability
+	Microsoft    bool // configured Microsoft login availability
+	Feishu       bool // configured Feishu login availability
+	Alipay       bool // configured Alipay login availability
 	// OIDCName supplies the provider's displayed label; GoogleClientID supplies
 	// the browser Google identifier; TencentRegion supplies the Tencent SDK region;
 	// AliyunRegion supplies the Aliyun SDK region. The same auth converter owns
@@ -332,6 +336,10 @@ func (s *PublicService) GetPublicSettings(ctx context.Context) (*PublicSettings,
 		TelegramOAuthEnabled:        input.Auth.Telegram,
 		DiscordOAuthEnabled:         input.Auth.Discord,
 		GiteeOAuthEnabled:           input.Auth.Gitee,
+		GitLabOAuthEnabled:          input.Auth.GitLab,
+		MicrosoftOAuthEnabled:       input.Auth.Microsoft,
+		FeishuOAuthEnabled:          input.Auth.Feishu,
+		AlipayOAuthEnabled:          input.Auth.Alipay,
 		SMSLoginEnabled:             input.Auth.SMSLogin,
 		DingTalkOAuthEnabled:        input.Auth.DingTalk,
 		WeChatOAuthEnabled:          input.Auth.WeChat,
@@ -663,6 +671,10 @@ func (s *PublicService) GetPublicSettingsForInjection(ctx context.Context) (any,
 		TelegramOAuthEnabled                bool                         `json:"telegram_oauth_enabled"`                  // Telegram login availability
 		DiscordOAuthEnabled                 bool                         `json:"discord_oauth_enabled"`                   // Discord login availability
 		GiteeOAuthEnabled                   bool                         `json:"gitee_oauth_enabled"`                     // Gitee login availability
+		GitLabOAuthEnabled                  bool                         `json:"gitlab_oauth_enabled"`                    // GitLab login availability
+		MicrosoftOAuthEnabled               bool                         `json:"microsoft_oauth_enabled"`                 // Microsoft login availability
+		FeishuOAuthEnabled                  bool                         `json:"feishu_oauth_enabled"`                    // Feishu login availability
+		AlipayOAuthEnabled                  bool                         `json:"alipay_oauth_enabled"`                    // Alipay login availability
 		SMSLoginEnabled                     bool                         `json:"sms_login_enabled"`                       // SMS code login availability
 		DingTalkOAuthEnabled                bool                         `json:"dingtalk_oauth_enabled"`                  // DingTalk login availability
 		WeChatOAuthEnabled                  bool                         `json:"wechat_oauth_enabled"`                    // WeChat login availability
@@ -762,6 +774,10 @@ func (s *PublicService) GetPublicSettingsForInjection(ctx context.Context) (any,
 		TelegramOAuthEnabled:                settings.TelegramOAuthEnabled,
 		DiscordOAuthEnabled:                 settings.DiscordOAuthEnabled,
 		GiteeOAuthEnabled:                   settings.GiteeOAuthEnabled,
+		GitLabOAuthEnabled:                  settings.GitLabOAuthEnabled,
+		MicrosoftOAuthEnabled:               settings.MicrosoftOAuthEnabled,
+		FeishuOAuthEnabled:                  settings.FeishuOAuthEnabled,
+		AlipayOAuthEnabled:                  settings.AlipayOAuthEnabled,
 		SMSLoginEnabled:                     settings.SMSLoginEnabled,
 		DingTalkOAuthEnabled:                settings.DingTalkOAuthEnabled,
 		WeChatOAuthEnabled:                  settings.WeChatOAuthEnabled,

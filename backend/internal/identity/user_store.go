@@ -385,16 +385,20 @@ type UserIdentitySummary struct {
 // UserIdentitySummarySet holds the supported relationship views shown by the
 // profile page.
 type UserIdentitySummarySet struct {
-	Email    UserIdentitySummary `json:"email"`    // local email relationship view
-	LinuxDo  UserIdentitySummary `json:"linuxdo"`  // LinuxDo provider relationship view
-	OIDC     UserIdentitySummary `json:"oidc"`     // issuer-scoped OIDC relationship view
-	WeChat   UserIdentitySummary `json:"wechat"`   // WeChat provider relationship view
-	DingTalk UserIdentitySummary `json:"dingtalk"` // DingTalk provider relationship view
-	QQ       UserIdentitySummary `json:"qq"`       // QQ provider relationship view
-	Telegram UserIdentitySummary `json:"telegram"` // Telegram provider relationship view
-	Discord  UserIdentitySummary `json:"discord"`  // Discord provider relationship view
-	Gitee    UserIdentitySummary `json:"gitee"`    // Gitee provider relationship view
-	Phone    UserIdentitySummary `json:"phone"`    // phone number relationship view
+	Email     UserIdentitySummary `json:"email"`     // local email relationship view
+	LinuxDo   UserIdentitySummary `json:"linuxdo"`   // LinuxDo provider relationship view
+	OIDC      UserIdentitySummary `json:"oidc"`      // issuer-scoped OIDC relationship view
+	WeChat    UserIdentitySummary `json:"wechat"`    // WeChat provider relationship view
+	DingTalk  UserIdentitySummary `json:"dingtalk"`  // DingTalk provider relationship view
+	QQ        UserIdentitySummary `json:"qq"`        // QQ provider relationship view
+	Telegram  UserIdentitySummary `json:"telegram"`  // Telegram provider relationship view
+	Discord   UserIdentitySummary `json:"discord"`   // Discord provider relationship view
+	Gitee     UserIdentitySummary `json:"gitee"`     // Gitee provider relationship view
+	GitLab    UserIdentitySummary `json:"gitlab"`    // GitLab provider relationship view
+	Microsoft UserIdentitySummary `json:"microsoft"` // Microsoft provider relationship view
+	Feishu    UserIdentitySummary `json:"feishu"`    // Feishu provider relationship view
+	Alipay    UserIdentitySummary `json:"alipay"`    // Alipay provider relationship view
+	Phone     UserIdentitySummary `json:"phone"`     // phone number relationship view
 }
 
 // StartUserIdentityBindingRequest selects a supported provider and local

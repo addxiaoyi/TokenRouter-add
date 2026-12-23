@@ -10,14 +10,25 @@ import SocialOAuthSection from '../SocialOAuthSection.vue'
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: { redirect: '/profile' } }) }))
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
-    t: (_key: string, params: { provider: string }) => `Continue with ${params.provider}`,
+    t: (key: string, params?: { provider: string }) =>
+      key.startsWith('auth.social.providers.')
+        ? {
+            telegram: 'Telegram',
+            discord: 'Discord',
+            gitee: 'Gitee',
+            gitlab: 'GitLab',
+            microsoft: 'Microsoft',
+            feishu: 'Feishu',
+            alipay: 'Alipay',
+          }[key.split('.').pop() as string]
+        : `Continue with ${params?.provider}`,
   }),
 }))
 
 describe('SocialOAuthSection', () => {
   // All fixed social providers carry the return path and promotion through the
   // parent gate. Disabling the component suppresses further authorization requests.
-  it.each(['telegram', 'discord', 'gitee'] as const)(
+  it.each(['telegram', 'discord', 'gitee', 'gitlab', 'microsoft', 'feishu', 'alipay'] as const)(
     'emits %s through the parent admission gate',
     async (provider) => {
       const wrapper = mount(SocialOAuthSection, {
@@ -25,7 +36,17 @@ describe('SocialOAuthSection', () => {
         global: { stubs: { AuthProviderIcon: true } },
       })
       expect(wrapper.get('button').text()).toContain(
-        `Continue with ${provider === 'telegram' ? 'Telegram' : provider === 'discord' ? 'Discord' : 'Gitee'}`,
+        `Continue with ${
+          {
+            telegram: 'Telegram',
+            discord: 'Discord',
+            gitee: 'Gitee',
+            gitlab: 'GitLab',
+            microsoft: 'Microsoft',
+            feishu: 'Feishu',
+            alipay: 'Alipay',
+          }[provider]
+        }`,
       )
       await wrapper.get('button').trigger('click')
       expect(wrapper.emitted('start')).toEqual([

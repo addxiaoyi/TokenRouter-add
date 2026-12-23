@@ -441,6 +441,18 @@ export default {
         '在 Discord Developer Portal 创建应用，取得 OAuth2 Client ID 和 Client Secret，将下方地址加入 Redirects。授权只使用 identify 和 email。',
       giteeHint:
         '在 Gitee「设置 → 第三方应用」创建应用，取得 Client ID 和 Client Secret，将下方地址填入应用回调地址，权限只勾选 user_info。',
+      gitlabHint:
+        '在 GitLab「用户设置 → Applications」创建应用，取得 Application ID 和 Secret，将下方地址填入 Redirect URI，并勾选 openid、profile 和 email 权限。',
+      microsoftHint:
+        '在 Microsoft Azure Portal 的「App registrations（应用注册）」注册应用（支持任意组织账户和个人 Microsoft 账户），将下方地址添加为 Web 重定向 URI，再在「Certificates & secrets」创建客户端密码并复制其值（不是 Secret ID）。',
+      feishuHint:
+        '在飞书开放平台创建企业自建应用，在「凭证与基础信息」复制 App ID 和 App Secret，并将下方地址填入「安全设置」的重定向 URL。',
+      alipayHint:
+        '在支付宝开放平台创建应用并开通支付宝登录（获取会员信息）。Client ID 填 App ID，密钥填应用 RSA 私钥（RSA2），并将下方地址填入授权回调地址。',
+      alipaySecretLabel: 'RSA 私钥',
+      alipaySecretNeeded: '请输入应用 RSA 私钥',
+      alipaySecretHint:
+        '粘贴支付宝开放平台的应用 RSA2 私钥（不是支付宝公钥）。私钥仅保存到后端，保存后输入框会清空。',
       secretSaved: '已配置，留空保留原密钥',
       secretNeeded: '请输入平台提供的 Client Secret',
       secretHint: '密钥仅保存到后端，保存后输入框会清空。',

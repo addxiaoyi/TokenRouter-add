@@ -93,6 +93,10 @@ type UserProfileResponse struct {
 	TelegramBound    bool                                    `json:"telegram_bound"`    // Telegram identity presence flag
 	DiscordBound     bool                                    `json:"discord_bound"`     // Discord identity presence flag
 	GiteeBound       bool                                    `json:"gitee_bound"`       // Gitee identity presence flag
+	GitLabBound      bool                                    `json:"gitlab_bound"`      // GitLab identity presence flag
+	MicrosoftBound   bool                                    `json:"microsoft_bound"`   // Microsoft identity presence flag
+	FeishuBound      bool                                    `json:"feishu_bound"`      // Feishu identity presence flag
+	AlipayBound      bool                                    `json:"alipay_bound"`      // Alipay identity presence flag
 	PhoneBound       bool                                    `json:"phone_bound"`       // phone identity presence flag
 }
 
@@ -608,25 +612,34 @@ func UserProfileResponseFromService(user *identity.User, identities identity.Use
 		TelegramBound:     identities.Telegram.Bound,
 		DiscordBound:      identities.Discord.Bound,
 		GiteeBound:        identities.Gitee.Bound,
+		GitLabBound:       identities.GitLab.Bound,
+		MicrosoftBound:    identities.Microsoft.Bound,
+		FeishuBound:       identities.Feishu.Bound,
+		AlipayBound:       identities.Alipay.Bound,
 		PhoneBound:        identities.Phone.Bound,
 	}
 }
 
 // UserProfileBindingMap allocates the email, LinuxDo, OIDC, WeChat, DingTalk, QQ,
-// Telegram, Discord, Gitee, and phone summary map. The summary structs are copied by value, while any
+// Telegram, Discord, Gitee, GitLab, Microsoft, Feishu, Alipay, and phone
+// summary map. The summary structs are copied by value, while any
 // referenced data within those values retains its original sharing.
 func UserProfileBindingMap(identities identity.UserIdentitySummarySet) map[string]identity.UserIdentitySummary {
 	return map[string]identity.UserIdentitySummary{
-		"email":    identities.Email,
-		"linuxdo":  identities.LinuxDo,
-		"oidc":     identities.OIDC,
-		"wechat":   identities.WeChat,
-		"dingtalk": identities.DingTalk,
-		"qq":       identities.QQ,
-		"telegram": identities.Telegram,
-		"discord":  identities.Discord,
-		"gitee":    identities.Gitee,
-		"phone":    identities.Phone,
+		"email":     identities.Email,
+		"linuxdo":   identities.LinuxDo,
+		"oidc":      identities.OIDC,
+		"wechat":    identities.WeChat,
+		"dingtalk":  identities.DingTalk,
+		"qq":        identities.QQ,
+		"telegram":  identities.Telegram,
+		"discord":   identities.Discord,
+		"gitee":     identities.Gitee,
+		"gitlab":    identities.GitLab,
+		"microsoft": identities.Microsoft,
+		"feishu":    identities.Feishu,
+		"alipay":    identities.Alipay,
+		"phone":     identities.Phone,
 	}
 }
 
@@ -635,7 +648,8 @@ func UserProfileBindingMap(identities identity.UserIdentitySummarySet) map[strin
 // current values do not select a source.
 //
 // The first exact trimmed hint match among bound LinuxDo, OIDC, WeChat,
-// DingTalk, QQ, Telegram, Discord, and Gitee summaries wins separately for avatar and username. Username
+// DingTalk, QQ, Telegram, Discord, Gitee, GitLab, Microsoft, Feishu, and
+// Alipay summaries wins separately for avatar and username. Username
 // matching reads provider DisplayName, and its pointer is reused for
 // display_name and nickname labels. These matches describe current value
 // equality; callers cannot use them as persisted editing provenance.
@@ -689,12 +703,13 @@ func InferUserProfileSources(user *identity.User, identities identity.UserIdenti
 }
 
 // ThirdPartyIdentityProviders returns bound LinuxDo, OIDC, WeChat, DingTalk,
-// QQ, Telegram, Discord, and Gitee summaries in that order. It allocates an outer slice while
+// QQ, Telegram, Discord, Gitee, GitLab, Microsoft, Feishu, and Alipay
+// summaries in that order. It allocates an outer slice while
 // retaining referenced summary data; source inference uses the first matching
 // returned entry.
 func ThirdPartyIdentityProviders(identities identity.UserIdentitySummarySet) []identity.UserIdentitySummary {
 	out := make([]identity.UserIdentitySummary, 0, 3)
-	for _, summary := range []identity.UserIdentitySummary{identities.LinuxDo, identities.OIDC, identities.WeChat, identities.DingTalk, identities.QQ, identities.Telegram, identities.Discord, identities.Gitee} {
+	for _, summary := range []identity.UserIdentitySummary{identities.LinuxDo, identities.OIDC, identities.WeChat, identities.DingTalk, identities.QQ, identities.Telegram, identities.Discord, identities.Gitee, identities.GitLab, identities.Microsoft, identities.Feishu, identities.Alipay} {
 		if summary.Bound {
 			out = append(out, summary)
 		}

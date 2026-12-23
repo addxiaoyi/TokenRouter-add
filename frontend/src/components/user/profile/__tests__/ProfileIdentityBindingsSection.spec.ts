@@ -717,7 +717,7 @@ describe('ProfileIdentityBindingsSection', () => {
   })
   // All social providers expose authenticated bind navigation when enabled.
   // Existing bindings remain visible after disablement and honor server unbind protection.
-  it.each(['telegram', 'discord', 'gitee'] as const)(
+  it.each(['telegram', 'discord', 'gitee', 'gitlab', 'microsoft', 'feishu', 'alipay'] as const)(
     'binds %s and preserves the final-method protection',
     async (provider) => {
       const wrapper = mount(ProfileIdentityBindingsSection, {
@@ -726,6 +726,10 @@ describe('ProfileIdentityBindingsSection', () => {
           telegramEnabled: true,
           discordEnabled: true,
           giteeEnabled: true,
+          gitlabEnabled: true,
+          microsoftEnabled: true,
+          feishuEnabled: true,
+          alipayEnabled: true,
         },
         global: { plugins: [pinia] },
       })
@@ -736,6 +740,10 @@ describe('ProfileIdentityBindingsSection', () => {
         telegramEnabled: false,
         discordEnabled: false,
         giteeEnabled: false,
+        gitlabEnabled: false,
+        microsoftEnabled: false,
+        feishuEnabled: false,
+        alipayEnabled: false,
         user: createUser({ auth_bindings: { [provider]: { bound: true, can_unbind: false } } }),
       })
       expect(wrapper.get(`[data-testid="profile-binding-${provider}-status"]`).text()).toBe('Bound')

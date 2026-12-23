@@ -51,6 +51,10 @@ export type OAuthLoginProvider =
   | 'telegram'
   | 'discord'
   | 'gitee'
+  | 'gitlab'
+  | 'microsoft'
+  | 'feishu'
+  | 'alipay'
 
 /**
  * OAuthLoginStart pairs the selected provider with query parameters retained

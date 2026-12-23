@@ -298,6 +298,54 @@ func DiffSettings(before *composite.Snapshot, after *composite.Snapshot, beforeA
 	if before.GiteeOAuthRedirectURL != after.GiteeOAuthRedirectURL {
 		changed = append(changed, "gitee_oauth_redirect_url")
 	}
+	if before.GitLabOAuthEnabled != after.GitLabOAuthEnabled {
+		changed = append(changed, "gitlab_oauth_enabled")
+	}
+	if before.GitLabOAuthClientID != after.GitLabOAuthClientID {
+		changed = append(changed, "gitlab_oauth_client_id")
+	}
+	if strings.TrimSpace(req.GitLabOAuthClientSecret) != "" {
+		changed = append(changed, "gitlab_oauth_client_secret")
+	}
+	if before.GitLabOAuthRedirectURL != after.GitLabOAuthRedirectURL {
+		changed = append(changed, "gitlab_oauth_redirect_url")
+	}
+	if before.MicrosoftOAuthEnabled != after.MicrosoftOAuthEnabled {
+		changed = append(changed, "microsoft_oauth_enabled")
+	}
+	if before.MicrosoftOAuthClientID != after.MicrosoftOAuthClientID {
+		changed = append(changed, "microsoft_oauth_client_id")
+	}
+	if strings.TrimSpace(req.MicrosoftOAuthClientSecret) != "" {
+		changed = append(changed, "microsoft_oauth_client_secret")
+	}
+	if before.MicrosoftOAuthRedirectURL != after.MicrosoftOAuthRedirectURL {
+		changed = append(changed, "microsoft_oauth_redirect_url")
+	}
+	if before.FeishuOAuthEnabled != after.FeishuOAuthEnabled {
+		changed = append(changed, "feishu_oauth_enabled")
+	}
+	if before.FeishuOAuthClientID != after.FeishuOAuthClientID {
+		changed = append(changed, "feishu_oauth_client_id")
+	}
+	if strings.TrimSpace(req.FeishuOAuthClientSecret) != "" {
+		changed = append(changed, "feishu_oauth_client_secret")
+	}
+	if before.FeishuOAuthRedirectURL != after.FeishuOAuthRedirectURL {
+		changed = append(changed, "feishu_oauth_redirect_url")
+	}
+	if before.AlipayOAuthEnabled != after.AlipayOAuthEnabled {
+		changed = append(changed, "alipay_oauth_enabled")
+	}
+	if before.AlipayOAuthClientID != after.AlipayOAuthClientID {
+		changed = append(changed, "alipay_oauth_client_id")
+	}
+	if strings.TrimSpace(req.AlipayOAuthClientSecret) != "" {
+		changed = append(changed, "alipay_oauth_client_secret")
+	}
+	if before.AlipayOAuthRedirectURL != after.AlipayOAuthRedirectURL {
+		changed = append(changed, "alipay_oauth_redirect_url")
+	}
 	if before.QQConnectClientID != after.QQConnectClientID {
 		changed = append(changed, "qq_connect_client_id")
 	}

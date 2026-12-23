@@ -9,12 +9,14 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 )
 
-// social_oauth.go defines Telegram, Discord, and Gitee authorization settings and their
-// verified identity boundary. Both providers use an authorization code with PKCE,
-// but Telegram identifies the caller through a signed ID token while Discord
-// supplies the stable account ID through its authenticated user endpoint.
-// Provider endpoints and scopes belong to these definitions so an administrator
-// cannot redirect an existing client's secret to another authorization server.
+// social_oauth.go defines the fixed social login providers, their authorization
+// settings, and their verified identity boundary. Telegram, Discord, Gitee,
+// GitLab, Microsoft, Feishu, and Alipay each exchange a browser authorization
+// code, but the proof differs: Telegram signs an ID token, most others expose
+// an authenticated user endpoint, and Alipay signs gateway calls with the
+// application private key. Provider endpoints and scopes belong to these
+// definitions so an administrator cannot redirect an existing client's secret
+// or private key to another authorization server.
 //
 // Stored settings contain only enablement, credentials, and the registered local
 // callback. Browser login and current-account binding share those settings while
@@ -24,16 +26,24 @@ import (
 const (
 	// Social provider labels are persisted identity types and settings prefixes;
 	// changing them would require migrating existing bindings and pending sessions.
-	SocialTelegram = "telegram" // Telegram login identity
-	SocialDiscord  = "discord"  // Discord login identity
-	SocialGitee    = "gitee"    // Gitee login identity
+	SocialTelegram  = "telegram"  // Telegram login identity
+	SocialDiscord   = "discord"   // Discord login identity
+	SocialGitee     = "gitee"     // Gitee login identity
+	SocialGitLab    = "gitlab"    // GitLab login identity
+	SocialMicrosoft = "microsoft" // Microsoft login identity
+	SocialFeishu    = "feishu"    // Feishu login identity
+	SocialAlipay    = "alipay"    // Alipay login identity
 )
 
 // SocialOAuthOptions retains one provider's credentials and registered callback address.
 type SocialOAuthOptions struct {
-	Provider     string // canonical identity provider type
-	ClientID     string // registered authorization client ID
-	ClientSecret string // server-only authorization client secret
+	Provider string // canonical identity provider type
+	// ClientID is the registered authorization client ID; for Alipay it
+	// carries the open-platform application ID (app_id) instead.
+	ClientID string
+	// ClientSecret is the server-only authorization client secret; for
+	// Alipay it carries the RSA2 application private key in PEM or base64.
+	ClientSecret string
 	RedirectURL  string // optional explicit backend callback
 }
 
@@ -50,16 +60,17 @@ type SocialOAuthProfile struct {
 
 // SocialOAuthClient exchanges browser authorization for verified external identity.
 type SocialOAuthClient interface {
-	// Resolve exchanges the code using the saved PKCE verifier and callback.
-	// Telegram additionally requires a matching ID-token nonce; all failures must
-	// return before creating a local pending login or binding session.
+	// Resolve exchanges the code using the saved PKCE verifier and callback
+	// where the provider supports PKCE. Telegram additionally requires a
+	// matching ID-token nonce; all failures must return before creating a
+	// local pending login or binding session.
 	Resolve(context.Context, SocialOAuthOptions, string, string, string) (*SocialOAuthProfile, error)
 }
 
 // SocialOAuthSettingKeys returns the supported providers' public and secret setting names.
 func SocialOAuthSettingKeys() []string {
 	var keys []string
-	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee} {
+	for _, provider := range []string{SocialTelegram, SocialDiscord, SocialGitee, SocialGitLab, SocialMicrosoft, SocialFeishu, SocialAlipay} {
 		for _, suffix := range []string{"enabled", "client_id", "client_secret", "redirect_url"} {
 			keys = append(keys, provider+"_oauth_"+suffix)
 		}
@@ -71,7 +82,8 @@ func SocialOAuthSettingKeys() []string {
 // Missing credentials fail closed. An omitted callback is derived from the
 // current public request origin by the HTTP handler and retained for code exchange.
 func (s *OAuthSettings) GetSocialOAuthConfig(ctx context.Context, provider string) (SocialOAuthOptions, error) {
-	if provider != SocialTelegram && provider != SocialDiscord && provider != SocialGitee {
+	if provider != SocialTelegram && provider != SocialDiscord && provider != SocialGitee &&
+		provider != SocialGitLab && provider != SocialMicrosoft && provider != SocialFeishu && provider != SocialAlipay {
 		return SocialOAuthOptions{}, apperror.BadRequest("OAUTH_PROVIDER_INVALID", "unsupported login provider")
 	}
 	if s == nil || s.settingRepo == nil {
@@ -115,6 +127,12 @@ func SocialOAuthRedirectAllowed(raw string) bool {
 // its authenticated user resource and the identify/email scopes without requesting bot access.
 // Gitee uses its authenticated user resource with the user_info scope, body-carried
 // client credentials, and no PKCE, which its authorization server does not document.
+// GitLab and Microsoft use OpenID Connect userinfo with PKCE; GitLab accepts
+// Basic client authentication while Microsoft expects credentials in the token
+// request body. Feishu authorizes with PKCE and exchanges the code through its
+// JSON token endpoint, so it requests no scope. Alipay authorizes with the
+// auth_user scope and no PKCE, then signs gateway token and user-info calls
+// with RSA2; its token and user-info URLs are the same gateway address.
 func (o SocialOAuthOptions) ProtocolOptions() (OIDCOAuthOptions, error) {
 	options := OIDCOAuthOptions{
 		ClientID: o.ClientID, ClientSecret: o.ClientSecret, RedirectURL: o.RedirectURL,
@@ -142,6 +160,33 @@ func (o SocialOAuthOptions) ProtocolOptions() (OIDCOAuthOptions, error) {
 		options.UserInfoURL = "https://gitee.com/api/v5/user"
 		options.Scopes = "user_info"
 		options.TokenAuthMethod = "client_secret_post"
+		options.UsePKCE = false
+	case SocialGitLab:
+		options.IssuerURL = "https://gitlab.com"
+		options.AuthorizeURL = "https://gitlab.com/oauth/authorize"
+		options.TokenURL = "https://gitlab.com/oauth/token"
+		options.UserInfoURL = "https://gitlab.com/oauth/userinfo"
+		options.Scopes = "openid profile email"
+	case SocialMicrosoft:
+		options.IssuerURL = "https://login.microsoftonline.com/common/v2.0"
+		options.AuthorizeURL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
+		options.TokenURL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+		options.UserInfoURL = "https://graph.microsoft.com/oidc/userinfo"
+		options.Scopes = "openid profile email"
+		options.TokenAuthMethod = "client_secret_post"
+	case SocialFeishu:
+		options.IssuerURL = "https://accounts.feishu.cn"
+		options.AuthorizeURL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize"
+		options.TokenURL = "https://open.feishu.cn/open-apis/authen/v2/oauth/token"
+		options.UserInfoURL = "https://open.feishu.cn/open-apis/authen/v1/user_info"
+		options.TokenAuthMethod = "client_secret_post"
+	case SocialAlipay:
+		options.IssuerURL = "https://openauth.alipay.com"
+		options.AuthorizeURL = "https://openauth.alipay.com/oauth2/publicAppAuthorize.htm"
+		options.TokenURL = "https://openapi.alipay.com/gateway.do"
+		options.UserInfoURL = "https://openapi.alipay.com/gateway.do"
+		options.Scopes = "auth_user"
+		options.TokenAuthMethod = "none"
 		options.UsePKCE = false
 	default:
 		return OIDCOAuthOptions{}, fmt.Errorf("unsupported social login provider")
