@@ -141,6 +141,7 @@ func BuildHoldCommand(job *BatchImageJob, requestID string, actualAmount float64
 		// Coverage GroupID is set by Reserve from the entry group; the
 		// landed billing group rides along for plan-rate selection.
 		BillingGroupID: CloneInt64Ptr(job.BillingGroupID),
+		Model:          batchImageBillingModel(job),
 	}
 	// Newer snapshots retain source rates, so billing receives base cost and a
 	// settlement ratio instead of a precombined charge.
@@ -161,6 +162,18 @@ func BuildHoldCommand(job *BatchImageJob, requestID string, actualAmount float64
 		command.DisablePlanGroupRateMultiplier = !job.PlanGroupRateEnabled
 	}
 	return command, nil
+}
+
+// batchImageBillingModel names the model whose family prices subscription
+// reservation: the client-requested spelling first, then the final model.
+func batchImageBillingModel(job *BatchImageJob) string {
+	if job == nil {
+		return ""
+	}
+	if model := strings.TrimSpace(job.RequestedModel); model != "" {
+		return model
+	}
+	return strings.TrimSpace(job.Model)
 }
 
 // Reserve submits the reservation of a nonnil persisted job and copies

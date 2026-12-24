@@ -100,6 +100,9 @@ type UserCheckoutPlan struct {
 	// UserCloneInt64Float64Map. Missing or empty input yields an allocated map
 	// for the response object.
 	GroupRateMultipliers map[int64]float64 `json:"group_rate_multipliers"`
+	// GroupModelFamilyRateMultipliers publishes per-group model-family
+	// deduction rates for the checkout sale display.
+	GroupModelFamilyRateMultipliers []billing.PlanGroupModelFamilyRate `json:"group_model_family_rate_multipliers"`
 	// GroupName is an optional legacy display field retained in this response
 	// shape. GetCheckoutInfo leaves it empty and therefore omits it from JSON.
 	GroupName string `json:"group_name,omitempty"`
@@ -410,21 +413,22 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 	planList := make([]UserCheckoutPlan, 0, len(plans))
 	for _, p := range plans {
 		planList = append(planList, UserCheckoutPlan{
-			ID:                   p.ID,
-			DailyLimitUSD:        p.DailyLimitUSD,
-			WeeklyLimitUSD:       p.WeeklyLimitUSD,
-			MonthlyLimitUSD:      p.MonthlyLimitUSD,
-			Name:                 p.Name,
-			Description:          p.Description,
-			Price:                p.Price,
-			OriginalPrice:        p.OriginalPrice,
-			Currency:             p.Currency,
-			ValidityDays:         p.ValidityDays,
-			ValidityUnit:         p.ValidityUnit,
-			GroupIDs:             append([]int64(nil), p.GroupIDs...),
-			GroupRateMultipliers: UserCloneInt64Float64Map(p.GroupRateMultipliers),
-			Features:             UserParseFeatures(p.Features),
-			ProductName:          p.ProductName,
+			ID:                              p.ID,
+			DailyLimitUSD:                   p.DailyLimitUSD,
+			WeeklyLimitUSD:                  p.WeeklyLimitUSD,
+			MonthlyLimitUSD:                 p.MonthlyLimitUSD,
+			Name:                            p.Name,
+			Description:                     p.Description,
+			Price:                           p.Price,
+			OriginalPrice:                   p.OriginalPrice,
+			Currency:                        p.Currency,
+			ValidityDays:                    p.ValidityDays,
+			ValidityUnit:                    p.ValidityUnit,
+			GroupIDs:                        append([]int64(nil), p.GroupIDs...),
+			GroupRateMultipliers:            UserCloneInt64Float64Map(p.GroupRateMultipliers),
+			GroupModelFamilyRateMultipliers: billing.ClonePlanGroupModelFamilyRates(p.GroupModelFamilyRateMultipliers),
+			Features:                        UserParseFeatures(p.Features),
+			ProductName:                     p.ProductName,
 		})
 	}
 

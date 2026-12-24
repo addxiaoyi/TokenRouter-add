@@ -1088,7 +1088,7 @@ func (s *Public) ResolvePricingSnapshot(ctx context.Context, owner BatchImageOwn
 		}
 		if subscription != nil {
 			if billingGroupID != nil {
-				effectiveGroupMultiplier = landedSubscriptionMultiplier(subscription, *owner.GroupID, *billingGroupID, groupDefaultMultiplier)
+				effectiveGroupMultiplier = landedSubscriptionMultiplier(subscription, *owner.GroupID, *billingGroupID, groupDefaultMultiplier, req.Model)
 			} else {
 				effectiveGroupMultiplier = s.SubscriptionMultiplier(ctx, owner, group, groupDefaultMultiplier, subscription)
 			}
@@ -1175,7 +1175,7 @@ func landedBillingGroupID(entry *GroupView, provider *Candidate) *int64 {
 // landedSubscriptionMultiplier estimates the subscription rate for landed
 // billing: the plan rate is read by billing group only when the plan covers
 // the entry group, falling back to the billing group multiplier.
-func landedSubscriptionMultiplier(subscription *billing.UserSubscription, entryGroupID, billingGroupID int64, billingGroupRate float64) float64 {
+func landedSubscriptionMultiplier(subscription *billing.UserSubscription, entryGroupID, billingGroupID int64, billingGroupRate float64, model string) float64 {
 	if subscription == nil || subscription.Plan == nil {
 		return billingGroupRate
 	}
@@ -1188,6 +1188,9 @@ func landedSubscriptionMultiplier(subscription *billing.UserSubscription, entryG
 		}
 	}
 	if coversEntry {
+		if rate, ok := billing.PlanModelFamilyRateMultiplier(plan, billingGroupID, model); ok {
+			return rate
+		}
 		if rate, ok := plan.GroupRateMultipliers[billingGroupID]; ok && rate > 0 {
 			return rate
 		}

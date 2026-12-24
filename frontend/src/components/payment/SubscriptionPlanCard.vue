@@ -110,6 +110,20 @@
         </span>
       </div>
 
+      <!-- Model-family deduction rates for the exclusive bucket. -->
+      <div v-if="familyRateItems.length > 0" class="flex flex-wrap items-center gap-2">
+        <span class="mr-1 text-xs text-gray-500 dark:text-dark-400">{{
+          t('payment.planCard.familyRates')
+        }}</span>
+        <span
+          v-for="item in familyRateItems"
+          :key="item.key"
+          class="rounded-compact border border-gray-200 px-1.5 py-0.5 text-xs font-medium text-gray-600 dark:border-dark-600 dark:text-dark-200"
+        >
+          {{ item.label }} ×{{ item.rate }}
+        </span>
+      </div>
+
       <!-- Plan feature list. -->
       <ul v-if="plan.features.length > 0" class="space-y-3">
         <li v-for="feature in plan.features" :key="feature" class="flex items-start gap-2">
@@ -224,6 +238,38 @@ const modelScopeLabels = computed(() => {
   const scopes = props.plan.supported_model_scopes
   if (!scopes || scopes.length === 0) return []
   return scopes.map((s) => MODEL_SCOPE_LABELS[s] || s)
+})
+
+// Family deduction rates render in family display order, deduplicated when
+// several covered groups share the same family rate.
+const FAMILY_ORDER = ['gpt', 'claude', 'domestic', 'grok', 'other'] as const
+const FAMILY_LABEL_KEYS: Record<string, string> = {
+  gpt: 'payment.planCard.familyGpt',
+  claude: 'payment.planCard.familyClaude',
+  domestic: 'payment.planCard.familyDomestic',
+  grok: 'payment.planCard.familyGrok',
+  other: 'payment.planCard.familyOther',
+}
+
+const familyRateItems = computed(() => {
+  const seen = new Set<string>()
+  const items: Array<{ key: string; label: string; rate: string; order: number }> = []
+  for (const entry of props.plan.group_model_family_rate_multipliers || []) {
+    const rate = Number(entry.rate_multiplier)
+    if (!Number.isFinite(rate) || rate <= 0) continue
+    const key = `${entry.model_family}:${rate}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    items.push({
+      key,
+      label: FAMILY_LABEL_KEYS[entry.model_family]
+        ? t(FAMILY_LABEL_KEYS[entry.model_family])
+        : entry.model_family,
+      rate: String(rate),
+      order: FAMILY_ORDER.indexOf(entry.model_family as (typeof FAMILY_ORDER)[number]),
+    })
+  }
+  return items.sort((a, b) => a.order - b.order)
 })
 
 const validitySuffix = computed(() => {

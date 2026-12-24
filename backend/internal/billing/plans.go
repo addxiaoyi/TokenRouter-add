@@ -173,6 +173,10 @@ func (s *Plans) CreatePlan(ctx context.Context, req CreatePlanRequest) (*Subscri
 	if err != nil {
 		return nil, err
 	}
+	familyRates, err := NormalizePlanGroupModelFamilyRates(groupIDs, req.GroupModelFamilyRateMultipliers)
+	if err != nil {
+		return nil, err
+	}
 	if err := ValidatePlanRequired(req.Name, req.Price, req.ValidityDays, req.ValidityUnit, req.OriginalPrice); err != nil {
 		return nil, err
 	}
@@ -195,6 +199,7 @@ func (s *Plans) CreatePlan(ctx context.Context, req CreatePlanRequest) (*Subscri
 	req.GroupID = 0
 	req.GroupIDs = groupIDs
 	req.GroupRateMultipliers = groupRates
+	req.GroupModelFamilyRateMultipliers = familyRates
 	req.Currency = currency
 	return s.store.CreatePlan(ctx, req)
 }

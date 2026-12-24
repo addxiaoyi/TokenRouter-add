@@ -165,29 +165,60 @@
           <div
             v-for="group in groups"
             :key="group.id"
-            class="flex items-center gap-2 rounded-compact px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-dark-700"
+            class="rounded-compact px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-dark-700"
           >
-            <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
-              <input
-                v-model="planForm.group_ids"
-                type="checkbox"
-                :value="group.id"
-                class="h-4 w-4 rounded-compact border-gray-300 text-primary-600 focus:ring-primary-500"
-                @change="ensureGroupRate(group.id)"
-              />
-              <span class="flex-1 truncate">{{ group.name }}</span>
-            </label>
+            <div class="flex items-center gap-2">
+              <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                <input
+                  v-model="planForm.group_ids"
+                  type="checkbox"
+                  :value="group.id"
+                  class="h-4 w-4 rounded-compact border-gray-300 text-primary-600 focus:ring-primary-500"
+                  @change="ensureGroupRate(group.id)"
+                />
+                <span class="flex-1 truncate">{{ group.name }}</span>
+              </label>
 
-            <input
-              v-if="isGroupSelected(group.id)"
-              :value="planForm.group_rate_multipliers[group.id] ?? ''"
-              type="number"
-              step="0.01"
-              min="0.01"
-              :placeholder="formatGroupDefaultRate(group)"
-              class="input h-8 w-24 text-right text-xs"
-              @input="setGroupRate(group.id, $event)"
-            />
+              <input
+                v-if="isGroupSelected(group.id)"
+                :value="planForm.group_rate_multipliers[group.id] ?? ''"
+                type="number"
+                step="0.01"
+                min="0.01"
+                :placeholder="formatGroupDefaultRate(group)"
+                class="input h-8 w-24 text-right text-xs"
+                @input="setGroupRate(group.id, $event)"
+              />
+            </div>
+            <div v-if="isGroupSelected(group.id)" class="mt-2 pl-6">
+              <p class="text-xs font-medium text-gray-500 dark:text-gray-400">
+                {{ t('payment.admin.modelFamilyRates') }}
+              </p>
+              <p class="mb-1.5 text-xs text-gray-400 dark:text-gray-500">
+                {{ t('payment.admin.modelFamilyRatesHint') }}
+              </p>
+              <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                <label
+                  v-for="family in modelFamilies"
+                  :key="family.code"
+                  class="flex flex-col gap-1 text-xs text-gray-500 dark:text-gray-400"
+                >
+                  <span class="truncate" :title="t(family.labelKey)">{{ t(family.labelKey) }}</span>
+                  <input
+                    :data-testid="`plan-family-rate-${group.id}-${family.code}`"
+                    :value="
+                      planForm.group_model_family_rate_multipliers[group.id]?.[family.code] ?? ''
+                    "
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    :placeholder="familyRatePlaceholder(group)"
+                    class="input h-8 text-right text-xs"
+                    @input="setFamilyRate(group.id, family.code, $event)"
+                  />
+                </label>
+              </div>
+            </div>
           </div>
           <div v-if="!groupsLoading && groups.length === 0" class="px-2 py-3 text-sm text-gray-500">
             {{ t('admin.groups.noGroups') }}
@@ -240,7 +271,7 @@ import type { AdminPaymentConfig } from '@/api/admin/payment'
 import { groupsAPI } from '@/api/admin/groups'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import { formatPaymentAmount, subscriptionGatewayAmount } from '@/utils/payment/currency'
-import type { SubscriptionPlan } from '@/api/payment.types'
+import type { ModelFamily, PlanGroupModelFamilyRate, SubscriptionPlan } from '@/api/payment.types'
 import type { AdminGroup } from '@/api/groups.types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
@@ -351,6 +382,12 @@ const planForm = reactive({
   // unselected groups.
   group_ids: [] as number[], // selected applicable group identifiers
   group_rate_multipliers: {} as Record<number, number | null>, // selected group rate overrides
+  // group_model_family_rate_multipliers holds optional per-family overrides
+  // keyed by group, then family; blank entries fall back to the group rate.
+  group_model_family_rate_multipliers: {} as Record<
+    number,
+    Partial<Record<ModelFamily, number | null>>
+  >,
   sort_order: 0, // plan listing sort position
   for_sale: true, // plan purchase availability flag
 })
@@ -363,6 +400,15 @@ const validityUnitOptions = computed(() => [
   { value: 'month', label: t('payment.admin.months') },
   { value: 'year', label: t('payment.admin.years') },
 ])
+
+// modelFamilies lists the configurable deduction families in display order.
+const modelFamilies: Array<{ code: ModelFamily; labelKey: string }> = [
+  { code: 'gpt', labelKey: 'payment.admin.familyGpt' },
+  { code: 'claude', labelKey: 'payment.admin.familyClaude' },
+  { code: 'domestic', labelKey: 'payment.admin.familyDomestic' },
+  { code: 'grok', labelKey: 'payment.admin.familyGrok' },
+  { code: 'other', labelKey: 'payment.admin.familyOther' },
+]
 
 // roundCnyAmount rounds a computed CNY amount to the nearest cent.
 function roundCnyAmount(value: number): number {
@@ -438,6 +484,7 @@ watch(
         monthly_limit_usd: normalizeQuotaFormValue(props.plan.monthly_limit_usd),
         group_ids: normalizePlanGroupIDs(props.plan),
         group_rate_multipliers: normalizePlanGroupRateMultipliers(props.plan),
+        group_model_family_rate_multipliers: normalizePlanGroupModelFamilyRates(props.plan),
         sort_order: props.plan.sort_order || 0,
         for_sale: props.plan.for_sale,
       })
@@ -459,6 +506,7 @@ watch(
       monthly_limit_usd: null,
       group_ids: [],
       group_rate_multipliers: {},
+      group_model_family_rate_multipliers: {},
       sort_order: 0,
       for_sale: true,
     })
@@ -501,7 +549,10 @@ function pruneDeletedPlanGroups(available: AdminGroup[]) {
   planForm.group_ids = planForm.group_ids.filter((groupId) => known.has(groupId))
   // Rate overrides belong to their group, so dropping the group also drops its override
   // instead of leaving an entry no checkbox can show or clear.
-  for (const groupId of removed) delete planForm.group_rate_multipliers[groupId]
+  for (const groupId of removed) {
+    delete planForm.group_rate_multipliers[groupId]
+    delete planForm.group_model_family_rate_multipliers[groupId]
+  }
   removedGroupIDs.value = removed
 }
 
@@ -538,6 +589,24 @@ function normalizePlanGroupRateMultipliers(plan: SubscriptionPlan): Record<numbe
   return rates
 }
 
+// normalizePlanGroupModelFamilyRates reads family overrides for the plan's
+// selected groups; only known families with positive finite rates enter the
+// editable draft.
+function normalizePlanGroupModelFamilyRates(
+  plan: SubscriptionPlan,
+): Record<number, Partial<Record<ModelFamily, number | null>>> {
+  const rates: Record<number, Partial<Record<ModelFamily, number | null>>> = {}
+  const selected = new Set(normalizePlanGroupIDs(plan))
+  for (const entry of plan.group_model_family_rate_multipliers || []) {
+    if (!selected.has(entry.group_id)) continue
+    if (!modelFamilies.some((family) => family.code === entry.model_family)) continue
+    const rate = Number(entry.rate_multiplier)
+    if (!Number.isFinite(rate) || rate <= 0) continue
+    rates[entry.group_id] = { ...rates[entry.group_id], [entry.model_family]: rate }
+  }
+  return rates
+}
+
 // isGroupSelected reports whether the plan draft includes the supplied group identifier.
 function isGroupSelected(groupId: number): boolean {
   return planForm.group_ids.includes(groupId)
@@ -547,7 +616,31 @@ function isGroupSelected(groupId: number): boolean {
 // groups retain their draft rate so checkbox changes remove values that would otherwise
 // outlive their selected group.
 function ensureGroupRate(groupId: number) {
-  if (!isGroupSelected(groupId)) delete planForm.group_rate_multipliers[groupId]
+  if (!isGroupSelected(groupId)) {
+    delete planForm.group_rate_multipliers[groupId]
+    delete planForm.group_model_family_rate_multipliers[groupId]
+  }
+}
+
+// setFamilyRate updates one family override; blank text removes it so the
+// group rate applies again.
+function setFamilyRate(groupId: number, family: ModelFamily, event: Event) {
+  const value = (event.target as HTMLInputElement).value.trim()
+  const groupRates = { ...planForm.group_model_family_rate_multipliers[groupId] }
+  if (value === '') {
+    delete groupRates[family]
+  } else {
+    groupRates[family] = Number(value)
+  }
+  planForm.group_model_family_rate_multipliers[groupId] = groupRates
+}
+
+// familyRatePlaceholder shows the effective fallback (plan group rate, else
+// the group's own multiplier) inside an empty family input.
+function familyRatePlaceholder(group: AdminGroup): string {
+  const planRate = Number(planForm.group_rate_multipliers[group.id])
+  if (Number.isFinite(planRate) && planRate > 0) return `${planRate}x`
+  return formatGroupDefaultRate(group)
 }
 
 // setGroupRate updates a group override from its input event. Blank text removes the
@@ -609,6 +702,19 @@ function buildPlanPayload() {
     if (Number.isFinite(rate) && rate > 0) acc[groupId] = rate
     return acc
   }, {})
+  const groupModelFamilyRateMultipliers: PlanGroupModelFamilyRate[] = []
+  for (const groupId of planForm.group_ids) {
+    for (const family of modelFamilies) {
+      const rate = Number(planForm.group_model_family_rate_multipliers[groupId]?.[family.code])
+      if (Number.isFinite(rate) && rate > 0) {
+        groupModelFamilyRateMultipliers.push({
+          group_id: groupId,
+          model_family: family.code,
+          rate_multiplier: rate,
+        })
+      }
+    }
+  }
   return {
     localization: planForm.localization,
     name: planForm.localization.source.name.trim(),
@@ -624,6 +730,7 @@ function buildPlanPayload() {
     monthly_limit_usd: normalizeQuotaLimit(planForm.monthly_limit_usd),
     group_ids: [...planForm.group_ids],
     group_rate_multipliers: groupRateMultipliers,
+    group_model_family_rate_multipliers: groupModelFamilyRateMultipliers,
     sort_order: planForm.sort_order,
     for_sale: planForm.for_sale,
     features: planForm.localization.source.features,
@@ -655,6 +762,17 @@ async function handleSavePlan() {
     if (!Number.isFinite(rate) || rate <= 0) {
       appStore.showError(t('payment.admin.subscriptionRateMultiplierRequired'))
       return
+    }
+  }
+  for (const groupId of planForm.group_ids) {
+    for (const family of modelFamilies) {
+      const value = planForm.group_model_family_rate_multipliers[groupId]?.[family.code]
+      if (value == null) continue
+      const rate = Number(value)
+      if (!Number.isFinite(rate) || rate <= 0) {
+        appStore.showError(t('payment.admin.modelFamilyRateRequired'))
+        return
+      }
     }
   }
   const payload = buildPlanPayload()

@@ -36,6 +36,9 @@ type SubscriptionPlan struct {
 	// groups that can spend this subscription.
 	GroupIDs             []int64           `json:"group_ids"`              // applicable subscription group identifiers
 	GroupRateMultipliers map[int64]float64 `json:"group_rate_multipliers"` // plan group rate overrides
+	// GroupModelFamilyRateMultipliers carries per-group model-family rates;
+	// a matching family rate wins over the group rate at settlement.
+	GroupModelFamilyRateMultipliers []billing.PlanGroupModelFamilyRate `json:"group_model_family_rate_multipliers"` // plan group model-family rate overrides
 	// GroupsRestricted and ApplicableGroups are display metadata enriched from
 	// plan coverage. The mapper sets the flag for a retained restriction flag or
 	// nonempty GroupIDs and returns allocated group-label arrays.

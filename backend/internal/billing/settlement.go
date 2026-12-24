@@ -265,6 +265,9 @@ type TaskFundsCommand struct {
 	// subscription factor. Its value is included in generated
 	// version-two-and-later task fingerprints with the rate snapshot.
 	DisablePlanGroupRateMultiplier bool // plan override suppression flag
+	// Model names the billed task model so reservation can select a plan
+	// model-family rate; empty classifies as the unclassified family.
+	Model string // captured billed task model
 	// BalanceHoldAmount and SubscriptionHoldAllocations record the reserved
 	// funding split. Positive balance hold or any allocation entry selects split
 	// interpretation; when both are absent, positive HoldAmount is treated as a

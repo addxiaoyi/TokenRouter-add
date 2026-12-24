@@ -58,7 +58,7 @@ func TestLandedPreliminaryFundingBalanceOverrideUsesBillingGroup(t *testing.T) {
 	rates := &landedRateReader{rate: 0.4}
 	subs := &landedSubscriptionReader{}
 	recorder := &Recorder{rates: rates, subscriptions: subs, defaultMultiplier: 1}
-	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), nil, 7)
+	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), nil, 7, "")
 	if len(subs.groups) != 1 || subs.groups[0] != 10 {
 		t.Fatalf("coverage lookup groups = %v, want entry group 10", subs.groups)
 	}
@@ -77,7 +77,7 @@ func TestLandedPreliminaryFundingPlanRateUsesBillingGroupWhenPlanCoversEntry(t *
 		GroupRateMultipliers: map[int64]float64{10: 0.9, 20: 0.3},
 	}}
 	recorder := &Recorder{defaultMultiplier: 1}
-	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), sub, 7)
+	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), sub, 7, "")
 	if funding.baseMultiplier != 0.3 {
 		t.Fatalf("base = %v, want plan rate for billing group 0.3", funding.baseMultiplier)
 	}
@@ -93,7 +93,7 @@ func TestLandedPreliminaryFundingPlanExcludingEntryFallsBackToBillingRate(t *tes
 		GroupRateMultipliers: map[int64]float64{20: 0.3},
 	}}
 	recorder := &Recorder{defaultMultiplier: 1}
-	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), sub, 7)
+	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), sub, 7, "")
 	if funding.baseMultiplier != 0.5 {
 		t.Fatalf("base = %v, want billing group rate 0.5 (not plan, entry, or default)", funding.baseMultiplier)
 	}
@@ -106,7 +106,7 @@ func TestLandedPreliminaryFundingPlanCoveringEntryWithoutBillingRateFallsBack(t 
 		GroupRateMultipliers: map[int64]float64{10: 0.9},
 	}}
 	recorder := &Recorder{defaultMultiplier: 1}
-	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), sub, 7)
+	funding := recorder.resolvePreliminaryFunding(context.Background(), landedKey(), sub, 7, "")
 	if funding.baseMultiplier != 0.5 {
 		t.Fatalf("base = %v, want billing group rate 0.5", funding.baseMultiplier)
 	}

@@ -111,6 +111,9 @@ type usageBillingSubscriptionRow struct {
 	// Malformed JSON becomes an empty rate map, and consumers select positive
 	// configured overrides for the final group.
 	PlanGroupRateMultipliersRaw []byte // JSON group rate overrides
+	// PlanGroupModelFamilyRatesRaw is the JSON array of per-group
+	// model-family rate overrides for the row's plan.
+	PlanGroupModelFamilyRatesRaw []byte // JSON group model-family rate overrides
 }
 
 // TaskProjection writes a task's funding split and allowance flag using the
@@ -318,7 +321,16 @@ func (r *SettlementStore) resolveUsableSubscriptionForGroup(ctx context.Context,
 				FROM subscription_plan_groups spg
 				WHERE spg.plan_id = sp.id
 					AND spg.rate_multiplier IS NOT NULL
-			), '{}'::jsonb)
+			), '{}'::jsonb),
+			COALESCE((
+				SELECT jsonb_agg(jsonb_build_object(
+					'group_id', spf.group_id,
+					'model_family', spf.model_family,
+					'rate_multiplier', spf.rate_multiplier
+				) ORDER BY spf.group_id, spf.model_family)
+				FROM subscription_plan_group_model_family_rates spf
+				WHERE spf.plan_id = sp.id
+			), '[]'::jsonb)
 		FROM user_subscriptions us
 		JOIN subscription_plans sp ON sp.id = us.plan_id
 		WHERE us.user_id = $1
@@ -380,6 +392,7 @@ func (r *SettlementStore) resolveUsableSubscriptionForGroup(ctx context.Context,
 			&row.MonthlyUsageUSD,
 			&row.PlanGroupIDsRaw,
 			&row.PlanGroupRateMultipliersRaw,
+			&row.PlanGroupModelFamilyRatesRaw,
 		); err != nil {
 			return nil, err
 		}
@@ -1217,9 +1230,10 @@ func usageBillingSubscriptionRowToService(userID int64, row usageBillingSubscrip
 		WeeklyUsageUSD:     row.WeeklyUsageUSD,
 		MonthlyUsageUSD:    row.MonthlyUsageUSD,
 		Plan: &billing.SubscriptionPlan{
-			ID:                   row.PlanID,
-			GroupIDs:             parseInt64JSONSlice(row.PlanGroupIDsRaw),
-			GroupRateMultipliers: parseInt64Float64JSONMap(row.PlanGroupRateMultipliersRaw),
+			ID:                              row.PlanID,
+			GroupIDs:                        parseInt64JSONSlice(row.PlanGroupIDsRaw),
+			GroupRateMultipliers:            parseInt64Float64JSONMap(row.PlanGroupRateMultipliersRaw),
+			GroupModelFamilyRateMultipliers: parsePlanGroupModelFamilyRatesJSON(row.PlanGroupModelFamilyRatesRaw),
 		},
 	}
 }
@@ -1273,6 +1287,20 @@ func parseInt64Float64JSONMap(data []byte) map[int64]float64 {
 			continue
 		}
 		out[id] = value
+	}
+	return out
+}
+
+// parsePlanGroupModelFamilyRatesJSON decodes stored family-rate rows into a
+// new slice. Empty, malformed or JSON-null input returns an allocated empty
+// slice, letting rate selection fall back to group rates.
+func parsePlanGroupModelFamilyRatesJSON(data []byte) []billing.PlanGroupModelFamilyRate {
+	if len(data) == 0 {
+		return []billing.PlanGroupModelFamilyRate{}
+	}
+	var out []billing.PlanGroupModelFamilyRate
+	if err := json.Unmarshal(data, &out); err != nil || out == nil {
+		return []billing.PlanGroupModelFamilyRate{}
 	}
 	return out
 }
@@ -1340,7 +1368,16 @@ func allocateUsageBillingSubscriptions(ctx context.Context, tx *sql.Tx, cmd *bil
 				FROM subscription_plan_groups spg
 				WHERE spg.plan_id = user_subscriptions.plan_id
 					AND spg.rate_multiplier IS NOT NULL
-			), '{}'::jsonb)
+			), '{}'::jsonb),
+			COALESCE((
+				SELECT jsonb_agg(jsonb_build_object(
+					'group_id', spf.group_id,
+					'model_family', spf.model_family,
+					'rate_multiplier', spf.rate_multiplier
+				) ORDER BY spf.group_id, spf.model_family)
+				FROM subscription_plan_group_model_family_rates spf
+				WHERE spf.plan_id = user_subscriptions.plan_id
+			), '[]'::jsonb)
 		FROM user_subscriptions
 		WHERE user_id = $1
 			AND deleted_at IS NULL
@@ -1425,6 +1462,7 @@ func allocateUsageBillingSubscriptions(ctx context.Context, tx *sql.Tx, cmd *bil
 			&row.WeeklyUsageUSD,
 			&row.MonthlyUsageUSD,
 			&row.PlanGroupRateMultipliersRaw,
+			&row.PlanGroupModelFamilyRatesRaw,
 		); err != nil {
 			_ = rows.Close()
 			return 0, 0, nil, err
@@ -1633,6 +1671,7 @@ func reserveUsageBillingTaskBilling(ctx context.Context, tx *sql.Tx, projection 
 		SubscriptionRateMultiplierScale: cmd.SubscriptionRateMultiplierScale,
 		BalanceRateMultiplier:           cmd.BalanceRateMultiplier,
 		DisablePlanGroupRateMultiplier:  cmd.DisablePlanGroupRateMultiplier,
+		Model:                           cmd.Model,
 		IncludeAllocationPricing:        cmd.PricingSnapshotVersion >= 2,
 	}
 	allocationCommand.Normalize()
@@ -2267,5 +2306,5 @@ func incrementUsageBillingProviderQuota(ctx context.Context, tx *sql.Tx, provide
 // and JSON rates become a new map; plan coverage filtering and eligibility
 // remain the storage caller's responsibility before allocation.
 func settlementSubscriptionSnapshot(row usageBillingSubscriptionRow) billing.SettlementSubscription {
-	return billing.SettlementSubscription{ID: row.ID, PlanID: row.PlanID, StartsAt: row.StartsAt, ExpiresAt: row.ExpiresAt, DailyWindowStart: usageBillingNullableTimePtr(row.DailyWindowStart), WeeklyWindowStart: usageBillingNullableTimePtr(row.WeeklyWindowStart), MonthlyWindowStart: usageBillingNullableTimePtr(row.MonthlyWindowStart), DailyLimitUSD: usageBillingNullableFloat64Ptr(row.DailyLimitUSD), WeeklyLimitUSD: usageBillingNullableFloat64Ptr(row.WeeklyLimitUSD), MonthlyLimitUSD: usageBillingNullableFloat64Ptr(row.MonthlyLimitUSD), DailyUsageUSD: row.DailyUsageUSD, WeeklyUsageUSD: row.WeeklyUsageUSD, MonthlyUsageUSD: row.MonthlyUsageUSD, PlanGroupRateMultipliers: parseInt64Float64JSONMap(row.PlanGroupRateMultipliersRaw)}
+	return billing.SettlementSubscription{ID: row.ID, PlanID: row.PlanID, StartsAt: row.StartsAt, ExpiresAt: row.ExpiresAt, DailyWindowStart: usageBillingNullableTimePtr(row.DailyWindowStart), WeeklyWindowStart: usageBillingNullableTimePtr(row.WeeklyWindowStart), MonthlyWindowStart: usageBillingNullableTimePtr(row.MonthlyWindowStart), DailyLimitUSD: usageBillingNullableFloat64Ptr(row.DailyLimitUSD), WeeklyLimitUSD: usageBillingNullableFloat64Ptr(row.WeeklyLimitUSD), MonthlyLimitUSD: usageBillingNullableFloat64Ptr(row.MonthlyLimitUSD), DailyUsageUSD: row.DailyUsageUSD, WeeklyUsageUSD: row.WeeklyUsageUSD, MonthlyUsageUSD: row.MonthlyUsageUSD, PlanGroupRateMultipliers: parseInt64Float64JSONMap(row.PlanGroupRateMultipliersRaw), PlanGroupModelFamilyRates: parsePlanGroupModelFamilyRatesJSON(row.PlanGroupModelFamilyRatesRaw)}
 }

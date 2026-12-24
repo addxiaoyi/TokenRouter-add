@@ -86,7 +86,7 @@ func (s *Recorder) RecordAnthropic(ctx context.Context, input *Input, opts *Pric
 		cacheTTLOverridden = (result.Usage.CacheCreation5mTokens + result.Usage.CacheCreation1hTokens) > 0
 	}
 
-	funding := s.resolvePreliminaryFunding(ctx, apiKey, subscription, user.ID)
+	funding := s.resolvePreliminaryFunding(ctx, apiKey, subscription, user.ID, result.Model)
 	subscription = funding.subscription
 	// Prepare peak and media candidates before the final card mode is known;
 	// RatesForMode later supplies the applicable peak scale for transaction allocation.
@@ -357,7 +357,7 @@ func (s *Recorder) RecordOpenAI(ctx context.Context, input *Input) error {
 		ImageOutputTokens:      result.Usage.ImageOutputTokens,
 	}
 
-	funding := s.resolvePreliminaryFunding(ctx, apiKey, subscription, user.ID)
+	funding := s.resolvePreliminaryFunding(ctx, apiKey, subscription, user.ID, result.Model)
 	subscription = funding.subscription
 	// Keep media and tool factors at the captured base while preparing a peak
 	// candidate for token mode; the final card mode supplies transaction allocation scale.
@@ -634,6 +634,7 @@ func (s *Recorder) resolvePreliminaryFunding(
 	key *KeySnapshot,
 	current *billing.UserSubscription,
 	userID int64,
+	model string,
 ) preliminaryFunding {
 	defaultMultiplier := s.defaultMultiplier
 	funding := preliminaryFunding{
@@ -645,7 +646,7 @@ func (s *Recorder) resolvePreliminaryFunding(
 	// prices the request from another group.
 	funding.subscription = s.resolveSubscription(ctx, key, current, userID, key.GroupID)
 	if key.BillingGroup != nil {
-		return s.resolveLandedPreliminaryFunding(ctx, key, funding, userID)
+		return s.resolveLandedPreliminaryFunding(ctx, key, funding, userID, model)
 	}
 	if key.GroupID != nil && key.Group != nil {
 		groupDefault := key.Group.RateMultiplier
@@ -660,8 +661,8 @@ func (s *Recorder) resolvePreliminaryFunding(
 	} else {
 		// Plan coverage can retain the recorder default when the captured group is
 		// excluded; pass no balance resolver because its eligible lookup already ran above.
-		funding.baseMultiplier = ResolveUsageRateMultiplier(
-			ctx, userID, key.GroupID, key.Group, funding.baseMultiplier, funding.subscription, nil,
+		funding.baseMultiplier = ResolveUsageRateMultiplierForModel(
+			ctx, userID, key.GroupID, key.Group, funding.baseMultiplier, funding.subscription, nil, model,
 		)
 	}
 	return funding
@@ -678,6 +679,7 @@ func (s *Recorder) resolveLandedPreliminaryFunding(
 	key *KeySnapshot,
 	funding preliminaryFunding,
 	userID int64,
+	model string,
 ) preliminaryFunding {
 	billingGroup := key.BillingGroup
 	funding.subscriptionMultiplier = billingGroup.RateMultiplier
@@ -689,7 +691,7 @@ func (s *Recorder) resolveLandedPreliminaryFunding(
 	}
 	funding.baseMultiplier = billingGroup.RateMultiplier
 	if key.GroupID != nil && SubscriptionPlanIncludesGroup(funding.subscription.Plan, *key.GroupID) {
-		if multiplier, ok := planGroupRateMultiplier(funding.subscription.Plan, billingGroup.ID); ok {
+		if multiplier, ok := planGroupRateMultiplierForModel(funding.subscription.Plan, billingGroup.ID, model); ok {
 			funding.baseMultiplier = multiplier
 		}
 	}
@@ -701,8 +703,17 @@ func (s *Recorder) resolveLandedPreliminaryFunding(
 // billing checks coverage against the entry group and the rate against the
 // billing group.
 func planGroupRateMultiplier(plan *billing.SubscriptionPlan, groupID int64) (float64, bool) {
+	return planGroupRateMultiplierForModel(plan, groupID, "")
+}
+
+// planGroupRateMultiplierForModel prefers the plan's model-family rate for
+// the group over its group rate, matching settlement priority.
+func planGroupRateMultiplierForModel(plan *billing.SubscriptionPlan, groupID int64, model string) (float64, bool) {
 	if plan == nil || groupID <= 0 {
 		return 0, false
+	}
+	if multiplier, ok := billing.PlanModelFamilyRateMultiplier(plan, groupID, model); ok {
+		return multiplier, true
 	}
 	if multiplier, ok := plan.GroupRateMultipliers[groupID]; ok && multiplier > 0 {
 		return multiplier, true

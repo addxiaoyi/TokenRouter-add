@@ -168,6 +168,16 @@ export interface PaymentOrder {
 // PublicPaymentOrder exposes the order fields used by public payment status consumers.
 export type PublicPaymentOrder = PaymentOrder
 
+// ModelFamily codes classify billed models for subscription deduction rates.
+export type ModelFamily = 'gpt' | 'claude' | 'domestic' | 'grok' | 'other'
+
+// PlanGroupModelFamilyRate is one (group, model family) deduction rate on a plan.
+export interface PlanGroupModelFamilyRate {
+  group_id: number // Covered group identifier.
+  model_family: ModelFamily // Classified model family.
+  rate_multiplier: number // Subscription deduction multiplier.
+}
+
 // SubscriptionPlan describes a purchasable allowance, its group access, and localized
 // presentation.
 export interface SubscriptionPlan {
@@ -182,6 +192,7 @@ export interface SubscriptionPlan {
     name: string // Record display name.
   }> // Eligible routing groups.
   group_rate_multipliers?: Record<string, number> | Record<number, number> // Per-group subscription billing multipliers.
+  group_model_family_rate_multipliers?: PlanGroupModelFamilyRate[] // Per-group model-family subscription deduction multipliers.
   group_name?: string // Routing group display name.
   rate_multiplier?: number // Applied billing multiplier.
   peak_rate_enabled?: boolean // Peak rate enabled.

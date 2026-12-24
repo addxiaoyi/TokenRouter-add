@@ -158,8 +158,21 @@ func BuildHoldCommand(run *CreativeRun, requestID string, actualBaseAmount float
 
 		ReservedAt:         run.CreatedAt,
 		RequestPayloadHash: strings.TrimSpace(run.RequestFingerprint),
+		Model:              creativeBillingModel(run),
 	}
 	return cmd, nil
+}
+
+// creativeBillingModel names the model whose family prices subscription
+// reservation: the normalized public model first, then the requested one.
+func creativeBillingModel(run *CreativeRun) string {
+	if run == nil {
+		return ""
+	}
+	if model := strings.TrimSpace(run.Model); model != "" {
+		return model
+	}
+	return strings.TrimSpace(run.RequestedModel)
 }
 
 // Reserve applies the estimated reservation and updates the supplied nonnil

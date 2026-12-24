@@ -72,6 +72,27 @@ describe('SubscriptionPlanCard', () => {
     expect(text).toContain('Imagen')
   })
 
+  // A plan with model-family deduction rates shows each family and rate on
+  // the sale card, in family order.
+  it('shows model-family deduction rates', () => {
+    const text = mountPlanCard('openai', '', undefined, {
+      group_model_family_rate_multipliers: [
+        { group_id: 166, model_family: 'other', rate_multiplier: 7 },
+        { group_id: 166, model_family: 'gpt', rate_multiplier: 3.5 },
+        { group_id: 166, model_family: 'claude', rate_multiplier: 5 },
+        { group_id: 166, model_family: 'domestic', rate_multiplier: 2 },
+        { group_id: 166, model_family: 'grok', rate_multiplier: 1.5 },
+      ],
+    }).text()
+    expect(text).toContain('payment.planCard.familyRates')
+    expect(text).toContain('payment.planCard.familyGpt ×3.5')
+    expect(text).toContain('payment.planCard.familyClaude ×5')
+    expect(text).toContain('payment.planCard.familyDomestic ×2')
+    expect(text).toContain('payment.planCard.familyGrok ×1.5')
+    expect(text).toContain('payment.planCard.familyOther ×7')
+    expect(text.indexOf('familyGpt')).toBeLessThan(text.indexOf('familyOther'))
+  })
+
   // Stored plans use both singular and plural duration units. Their cards must display
   // equivalent week or month suffixes and retain the configured duration counts.
   it('renders plural validity units instead of mislabeled days', () => {

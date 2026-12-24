@@ -51,6 +51,9 @@ type SettlementSubscription struct {
 	// Allocation reads a positive entry for the command's group and leaves this
 	// map unchanged while returning quota updates.
 	PlanGroupRateMultipliers map[int64]float64 // current plan group rate overrides
+	// PlanGroupModelFamilyRates holds the plan's per-group model-family
+	// overrides; a matching family rate wins over the group rate.
+	PlanGroupModelFamilyRates []PlanGroupModelFamilyRate // current plan group model-family rate overrides
 }
 
 // SubscriptionAllocationPlan carries calculated grant updates and ordered
@@ -104,7 +107,24 @@ func NonNegativeRate(rate float64) float64 {
 // eligibility. Storage and command construction supply those eligible inputs
 // before allocation uses the selected multiplier.
 func SettlementSubscriptionRateMultiplier(row SettlementSubscription, groupID *int64, defaultRate, scale float64) float64 {
+	return SettlementSubscriptionRateMultiplierForModel(row, groupID, "", defaultRate, scale)
+}
+
+// SettlementSubscriptionRateMultiplierForModel selects the row's rate for
+// one billed model: a positive plan model-family override for the group
+// first, then the positive group override, then the supplied default.
+// Overrides are multiplied by scale, whose nonpositive value becomes one
+// only on an override path; the default stays unscaled.
+func SettlementSubscriptionRateMultiplierForModel(row SettlementSubscription, groupID *int64, model string, defaultRate, scale float64) float64 {
 	rate := defaultRate
+	if groupID != nil && *groupID > 0 {
+		if value, ok := ModelFamilyRateMultiplier(row.PlanGroupModelFamilyRates, *groupID, model); ok {
+			if scale <= 0 {
+				scale = 1
+			}
+			return NonNegativeRate(value * scale)
+		}
+	}
 	// A plan override belongs to the final positive group; absent or unconfigured
 	// groups retain the command's default rate and do not apply its override
 	// scale.
@@ -380,7 +400,7 @@ func AllocateSubscriptions(cmd *UsageBillingCommand, subscriptions []SettlementS
 			if cmd.DisablePlanGroupRateMultiplier {
 				rateMultiplier = NonNegativeRate(cmd.SubscriptionRateMultiplier)
 			} else {
-				rateMultiplier = SettlementSubscriptionRateMultiplier(row, planRateGroupID(cmd), cmd.SubscriptionRateMultiplier, cmd.SubscriptionRateMultiplierScale)
+				rateMultiplier = SettlementSubscriptionRateMultiplierForModel(row, planRateGroupID(cmd), cmd.Model, cmd.SubscriptionRateMultiplier, cmd.SubscriptionRateMultiplierScale)
 			}
 			// A zero rate consumes this row's remaining base coverage as free usage.
 			// Finish selection before appending counters or funding records for that

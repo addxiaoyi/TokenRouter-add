@@ -41,6 +41,10 @@ type SubscriptionPlan struct {
 	// are read by settlement for eligible subscriptions.
 	GroupIDs             []int64           // applicable group identifiers
 	GroupRateMultipliers map[int64]float64 // selected group rate overrides
+	// GroupModelFamilyRateMultipliers holds per-group model-family rate
+	// overrides. Settlement prefers a matching family rate over the group
+	// rate; plans without entries keep group-rate pricing.
+	GroupModelFamilyRateMultipliers []PlanGroupModelFamilyRate // selected group model-family rate overrides
 	// GroupsRestricted and ApplicableGroups are response metadata populated
 	// by SubscriptionService.EnrichSubscriptionPlanGroups. The flag reflects
 	// nonempty GroupIDs, while group labels are loaded when a restricted

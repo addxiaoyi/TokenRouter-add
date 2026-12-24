@@ -44,13 +44,16 @@ type PlanRecordResponse struct {
 	// leave them unchanged during serialization.
 	GroupIDs             []int64           `json:"group_ids,omitempty"`              // applicable subscription group identifiers
 	GroupRateMultipliers map[int64]float64 `json:"group_rate_multipliers,omitempty"` // plan group rate overrides
-	Features             string            `json:"features,omitempty"`               // stored plan feature text
-	ProductName          string            `json:"product_name,omitempty"`           // stored payment product name
-	ForSale              bool              `json:"for_sale,omitempty"`               // new purchase availability flag
-	SortOrder            int               `json:"sort_order,omitempty"`             // plan display sort order
-	CreatedAt            time.Time         `json:"created_at,omitempty"`             // plan record creation time
-	UpdatedAt            time.Time         `json:"updated_at,omitempty"`             // plan record update time
-	Edges                struct{}          `json:"edges"`                            // empty response edges object
+	// GroupModelFamilyRateMultipliers carries the editable per-group
+	// model-family rates for the administrator editor.
+	GroupModelFamilyRateMultipliers []billing.PlanGroupModelFamilyRate `json:"group_model_family_rate_multipliers,omitempty"` // plan group model-family rate overrides
+	Features                        string                             `json:"features,omitempty"`                            // stored plan feature text
+	ProductName                     string                             `json:"product_name,omitempty"`                        // stored payment product name
+	ForSale                         bool                               `json:"for_sale,omitempty"`                            // new purchase availability flag
+	SortOrder                       int                                `json:"sort_order,omitempty"`                          // plan display sort order
+	CreatedAt                       time.Time                          `json:"created_at,omitempty"`                          // plan record creation time
+	UpdatedAt                       time.Time                          `json:"updated_at,omitempty"`                          // plan record update time
+	Edges                           struct{}                           `json:"edges"`                                         // empty response edges object
 }
 
 // planRecord builds the administrator record response or returns nil for nil
@@ -62,25 +65,26 @@ func planRecord(plan *billing.SubscriptionPlan) *PlanRecordResponse {
 		return nil
 	}
 	return &PlanRecordResponse{
-		Localization:         billing.PlanLocalization(billing.PlanContent(plan)),
-		ID:                   plan.ID,
-		Name:                 plan.Name,
-		Description:          plan.Description,
-		Price:                plan.Price,
-		OriginalPrice:        plan.OriginalPrice,
-		Currency:             plan.Currency,
-		ValidityDays:         plan.ValidityDays,
-		DailyLimitUSD:        plan.DailyLimitUSD,
-		WeeklyLimitUSD:       plan.WeeklyLimitUSD,
-		MonthlyLimitUSD:      plan.MonthlyLimitUSD,
-		ValidityUnit:         plan.ValidityUnit,
-		GroupIDs:             plan.GroupIDs,
-		GroupRateMultipliers: plan.GroupRateMultipliers,
-		Features:             plan.Features,
-		ProductName:          plan.ProductName,
-		ForSale:              plan.ForSale,
-		SortOrder:            plan.SortOrder,
-		CreatedAt:            plan.CreatedAt,
-		UpdatedAt:            plan.UpdatedAt,
+		Localization:                    billing.PlanLocalization(billing.PlanContent(plan)),
+		ID:                              plan.ID,
+		Name:                            plan.Name,
+		Description:                     plan.Description,
+		Price:                           plan.Price,
+		OriginalPrice:                   plan.OriginalPrice,
+		Currency:                        plan.Currency,
+		ValidityDays:                    plan.ValidityDays,
+		DailyLimitUSD:                   plan.DailyLimitUSD,
+		WeeklyLimitUSD:                  plan.WeeklyLimitUSD,
+		MonthlyLimitUSD:                 plan.MonthlyLimitUSD,
+		ValidityUnit:                    plan.ValidityUnit,
+		GroupIDs:                        plan.GroupIDs,
+		GroupRateMultipliers:            plan.GroupRateMultipliers,
+		GroupModelFamilyRateMultipliers: plan.GroupModelFamilyRateMultipliers,
+		Features:                        plan.Features,
+		ProductName:                     plan.ProductName,
+		ForSale:                         plan.ForSale,
+		SortOrder:                       plan.SortOrder,
+		CreatedAt:                       plan.CreatedAt,
+		UpdatedAt:                       plan.UpdatedAt,
 	}
 }

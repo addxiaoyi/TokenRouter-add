@@ -212,11 +212,20 @@ func SubscriptionPlanIncludesGroup(plan *billing.SubscriptionPlan, groupID int64
 // covered positive group. Missing plans, excluded groups, absent entries, or
 // nonpositive rates return false so callers can select their group/default factor.
 func SubscriptionPlanGroupRateMultiplier(plan *billing.SubscriptionPlan, groupID int64) (float64, bool) {
+	return SubscriptionPlanGroupRateMultiplierForModel(plan, groupID, "")
+}
+
+// SubscriptionPlanGroupRateMultiplierForModel reads the plan's rate for a
+// covered group and billed model: model-family rate first, then group rate.
+func SubscriptionPlanGroupRateMultiplierForModel(plan *billing.SubscriptionPlan, groupID int64, model string) (float64, bool) {
 	if plan == nil || groupID <= 0 {
 		return 0, false
 	}
 	if !SubscriptionPlanIncludesGroup(plan, groupID) {
 		return 0, false
+	}
+	if multiplier, ok := billing.PlanModelFamilyRateMultiplier(plan, groupID, model); ok {
+		return multiplier, true
 	}
 	if multiplier, ok := plan.GroupRateMultipliers[groupID]; ok && multiplier > 0 {
 		return multiplier, true
@@ -242,6 +251,22 @@ func ResolveUsageRateMultiplier(
 	subscription *billing.UserSubscription,
 	resolveUserGroupRate func(context.Context, int64, int64, float64) float64,
 ) float64 {
+	return ResolveUsageRateMultiplierForModel(ctx, userID, groupID, group, defaultMultiplier, subscription, resolveUserGroupRate, "")
+}
+
+// ResolveUsageRateMultiplierForModel is ResolveUsageRateMultiplier with the
+// billed model name, so a plan model-family rate prices the provisional
+// charge exactly as settlement will.
+func ResolveUsageRateMultiplierForModel(
+	ctx context.Context,
+	userID int64,
+	groupID *int64,
+	group *GroupSnapshot,
+	defaultMultiplier float64,
+	subscription *billing.UserSubscription,
+	resolveUserGroupRate func(context.Context, int64, int64, float64) float64,
+	model string,
+) float64 {
 	multiplier := defaultMultiplier
 	if groupID == nil || group == nil {
 		return multiplier
@@ -249,7 +274,7 @@ func ResolveUsageRateMultiplier(
 	// Subscription plans select their own factor before balance user overrides;
 	// an out-of-scope plan cannot lend its group pricing to this request.
 	if subscription != nil {
-		if multiplier, ok := SubscriptionPlanGroupRateMultiplier(subscription.Plan, *groupID); ok {
+		if multiplier, ok := SubscriptionPlanGroupRateMultiplierForModel(subscription.Plan, *groupID, model); ok {
 			return multiplier
 		}
 		if SubscriptionPlanIncludesGroup(subscription.Plan, *groupID) {

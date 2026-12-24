@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"strconv"
 	"strings"
 
 	dbent "github.com/TokenFlux/TokenRouter/ent"
@@ -62,6 +63,9 @@ func (s *PlanStore) ListPlans(ctx context.Context) ([]*billing.SubscriptionPlan,
 	for i, m := range models {
 		out[i] = PlanFromEntity(m)
 	}
+	if err := hydratePlanModelFamilyRates(ctx, s.entClient, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -76,6 +80,9 @@ func (s *PlanStore) ListPlansForSale(ctx context.Context) ([]*billing.Subscripti
 	out := make([]*billing.SubscriptionPlan, len(models))
 	for i, m := range models {
 		out[i] = PlanFromEntity(m)
+	}
+	if err := hydratePlanModelFamilyRates(ctx, s.entClient, out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -148,10 +155,17 @@ func (s *PlanStore) CreatePlan(ctx context.Context, req billing.CreatePlanReques
 	if err := syncPlanGroupMappings(ctx, client, plan.ID, groupIDs, groupRates); err != nil {
 		return nil, err
 	}
+	if len(req.GroupModelFamilyRateMultipliers) > 0 {
+		if err := syncPlanGroupModelFamilyRates(ctx, client, plan.ID, req.GroupModelFamilyRateMultipliers); err != nil {
+			return nil, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return PlanFromEntity(plan), nil
+	created := PlanFromEntity(plan)
+	created.GroupModelFamilyRateMultipliers = billing.ClonePlanGroupModelFamilyRates(req.GroupModelFamilyRateMultipliers)
+	return created, nil
 }
 
 // UpdatePlan applies supplied plan fields and returns the converted saved row.
@@ -175,6 +189,7 @@ func (s *PlanStore) CreatePlan(ctx context.Context, req billing.CreatePlanReques
 func (s *PlanStore) UpdatePlan(ctx context.Context, id int64, req billing.UpdatePlanRequest) (*billing.SubscriptionPlan, error) {
 	var groupIDs []int64
 	var groupRates map[int64]float64
+	var familyRates []billing.PlanGroupModelFamilyRate
 	if req.GroupIDs != nil {
 		groupID := int64(0)
 		if req.GroupID != nil {
@@ -185,7 +200,7 @@ func (s *PlanStore) UpdatePlan(ctx context.Context, id int64, req billing.Update
 	// Group mirrors and versioned localization need multiple coordinated
 	// operations. Begin an owned transaction for those requests while scalar-only
 	// edits keep their single-row path.
-	useTx := req.GroupIDs != nil || req.GroupRateMultipliers != nil || req.Localization != nil
+	useTx := req.GroupIDs != nil || req.GroupRateMultipliers != nil || req.GroupModelFamilyRateMultipliers != nil || req.Localization != nil
 	client := s.entClient
 	var tx *dbent.Tx
 	if useTx {
@@ -201,7 +216,7 @@ func (s *PlanStore) UpdatePlan(ctx context.Context, id int64, req billing.Update
 		client = tx.Client()
 	}
 
-	if req.GroupIDs != nil || req.GroupRateMultipliers != nil {
+	if req.GroupIDs != nil || req.GroupRateMultipliers != nil || req.GroupModelFamilyRateMultipliers != nil {
 		existing, err := client.SubscriptionPlan.Get(ctx, id)
 		if err != nil {
 			// The reconciliation read collapses every repository failure to
@@ -220,6 +235,22 @@ func (s *PlanStore) UpdatePlan(ctx context.Context, id int64, req billing.Update
 			rates = *req.GroupRateMultipliers
 		}
 		groupRates, err = billing.NormalizePlanGroupRateMultipliers(groupIDs, rates)
+		if err != nil {
+			return nil, err
+		}
+		// Family rates follow the same selection: a supplied list replaces
+		// the stored one, while a group-only edit keeps stored entries for
+		// groups that remain selected.
+		familyInput := req.GroupModelFamilyRateMultipliers
+		if familyInput == nil {
+			stored, loadErr := loadPlanModelFamilyRates(ctx, client, []int64{id})
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			storedRates := stored[id]
+			familyInput = &storedRates
+		}
+		familyRates, err = billing.NormalizePlanGroupModelFamilyRates(groupIDs, *familyInput)
 		if err != nil {
 			return nil, err
 		}
@@ -317,10 +348,13 @@ func (s *PlanStore) UpdatePlan(ctx context.Context, id int64, req billing.Update
 	if err != nil {
 		return nil, err
 	}
-	if req.GroupIDs != nil || req.GroupRateMultipliers != nil {
+	if req.GroupIDs != nil || req.GroupRateMultipliers != nil || req.GroupModelFamilyRateMultipliers != nil {
 		// Rebuild mapping rows before the owned commit so this request publishes its
 		// plan group/rate changes together with its relational selection.
 		if err := syncPlanGroupMappings(ctx, client, id, groupIDs, groupRates); err != nil {
+			return nil, err
+		}
+		if err := syncPlanGroupModelFamilyRates(ctx, client, id, familyRates); err != nil {
 			return nil, err
 		}
 	}
@@ -329,7 +363,13 @@ func (s *PlanStore) UpdatePlan(ctx context.Context, id int64, req billing.Update
 			return nil, err
 		}
 	}
-	return PlanFromEntity(plan), nil
+	updated := PlanFromEntity(plan)
+	if req.GroupIDs != nil || req.GroupRateMultipliers != nil || req.GroupModelFamilyRateMultipliers != nil {
+		updated.GroupModelFamilyRateMultipliers = billing.ClonePlanGroupModelFamilyRates(familyRates)
+	} else if err := hydratePlanModelFamilyRates(ctx, client, []*billing.SubscriptionPlan{updated}); err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 // syncPlanGroupMappings rebuilds one plan's relational group selection using
@@ -395,5 +435,129 @@ func (s *PlanStore) GetPlan(ctx context.Context, id int64) (*billing.Subscriptio
 	if err != nil {
 		return nil, apperror.NotFound("PLAN_NOT_FOUND", "subscription plan not found")
 	}
-	return PlanFromEntity(plan), nil
+	out := PlanFromEntity(plan)
+	if err := hydratePlanModelFamilyRates(ctx, clientFromContext(ctx, s.entClient), []*billing.SubscriptionPlan{out}); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// planModelFamilyRateExecutor supplies parameterized SQL reads and writes
+// for a plan's model-family rate rows.
+type planModelFamilyRateExecutor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+// isMissingFamilyRateTable reports the pre-migration absence of the family
+// rate table (unit fixtures without the relational mirror). Reads then
+// behave as "no family rates configured" instead of failing plan reads;
+// writes still surface the error so a configured rate is never dropped
+// silently.
+func isMissingFamilyRateTable(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := err.Error()
+	return strings.Contains(message, "subscription_plan_group_model_family_rates") &&
+		(strings.Contains(message, "does not exist") || strings.Contains(message, "no such table"))
+}
+
+// loadPlanModelFamilyRates reads family rates for the supplied plans,
+// grouped by plan ID in group then family order.
+func loadPlanModelFamilyRates(ctx context.Context, exec planModelFamilyRateExecutor, planIDs []int64) (map[int64][]billing.PlanGroupModelFamilyRate, error) {
+	out := make(map[int64][]billing.PlanGroupModelFamilyRate, len(planIDs))
+	ids := make([]int64, 0, len(planIDs))
+	for _, id := range planIDs {
+		if id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 || exec == nil {
+		return out, nil
+	}
+	placeholders := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		placeholders[i] = "$" + strconv.Itoa(i+1)
+		args[i] = id
+	}
+	rows, err := exec.QueryContext(ctx, `
+		SELECT plan_id, group_id, model_family, rate_multiplier
+		FROM subscription_plan_group_model_family_rates
+		WHERE plan_id IN (`+strings.Join(placeholders, ",")+`)
+		ORDER BY plan_id, group_id, model_family
+	`, args...)
+	if err != nil {
+		if isMissingFamilyRateTable(err) {
+			return out, nil
+		}
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var planID int64
+		var rate billing.PlanGroupModelFamilyRate
+		if err := rows.Scan(&planID, &rate.GroupID, &rate.ModelFamily, &rate.RateMultiplier); err != nil {
+			return nil, err
+		}
+		out[planID] = append(out[planID], rate)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// hydratePlanModelFamilyRates fills each plan's family-rate list from
+// storage; plans without rows keep an allocated empty list.
+func hydratePlanModelFamilyRates(ctx context.Context, exec planModelFamilyRateExecutor, plans []*billing.SubscriptionPlan) error {
+	ids := make([]int64, 0, len(plans))
+	for _, plan := range plans {
+		if plan != nil {
+			ids = append(ids, plan.ID)
+		}
+	}
+	byPlan, err := loadPlanModelFamilyRates(ctx, exec, ids)
+	if err != nil {
+		return err
+	}
+	for _, plan := range plans {
+		if plan == nil {
+			continue
+		}
+		plan.GroupModelFamilyRateMultipliers = billing.ClonePlanGroupModelFamilyRates(byPlan[plan.ID])
+	}
+	return nil
+}
+
+// syncPlanGroupModelFamilyRates rebuilds one plan's family-rate rows using
+// the supplied executor, mirroring syncPlanGroupMappings. The caller owns
+// transaction commit and rollback.
+func syncPlanGroupModelFamilyRates(ctx context.Context, exec planGroupMappingExecutor, planID int64, rates []billing.PlanGroupModelFamilyRate) error {
+	if exec == nil || planID <= 0 {
+		return nil
+	}
+	if _, err := exec.ExecContext(ctx, `DELETE FROM subscription_plan_group_model_family_rates WHERE plan_id = $1`, planID); err != nil {
+		// Without the table there can be no stale rows to clear; only a
+		// request carrying rates must fail rather than drop them.
+		if len(rates) == 0 && isMissingFamilyRateTable(err) {
+			return nil
+		}
+		return err
+	}
+	for _, rate := range rates {
+		if rate.GroupID <= 0 || rate.RateMultiplier <= 0 || !billing.IsModelFamily(rate.ModelFamily) {
+			continue
+		}
+		if _, err := exec.ExecContext(ctx, `
+			INSERT INTO subscription_plan_group_model_family_rates (plan_id, group_id, model_family, rate_multiplier)
+			VALUES ($1, $2, $3, $4)
+			ON CONFLICT (plan_id, group_id, model_family)
+			DO UPDATE SET rate_multiplier = EXCLUDED.rate_multiplier, updated_at = NOW()
+		`, planID, rate.GroupID, rate.ModelFamily, rate.RateMultiplier); err != nil {
+			return err
+		}
+	}
+	return nil
 }

@@ -165,6 +165,7 @@ Fast 档位与 `free_openai_fast`：
 - 手填单价（含 0）覆盖基础价。未填区间桶、区间倍率及未命中区间的请求回退价卡默认价，再回退内置价；仅设 Fast/Flex、Max 或分时倍率的条目继承内置价格桶、来源和模式，不会给缺价模型赋予免费基础价；无基础价的纯倍率区间返回 `ErrModelPricingUnavailable`。
 - 提供商 `rate_multiplier` 只影响提供商成本统计和额度累计，不影响用户扣款；Qoder 沿用同一价格回退规则。`PricingAt` 为零时价格配置分时关闭（目录分时独立算时刻；网关在结算开始时读取配置级设置，认证快照不含分组价格字段）。
 - 资金分配分别携带订阅倍率（首订阅 `ActualCost / TotalCost`）和余额倍率；仅 token 模式对两者及套餐倍率叠加高峰因子，图片、视频和按次模式高峰因子固定为 1，订阅超额按余额倍率结算。
+- 套餐订阅扣额倍率按 plan+group 配置，并可按模型家族细化（`subscription_plan_group_model_family_rates`：`gpt` 含 Codex、`claude`、`domestic` 含 DeepSeek/GLM/Kimi/MiniMax、`grok`、`other` 未分类；按计费模型名分类，别名与大小写不敏感）。结算优先级为家族倍率 > 分组倍率（`subscription_plan_groups.rate_multiplier`）> 命令默认倍率，高峰因子同样叠加在选中的套餐倍率上；通用桶先扣、专享桶次之、余额最后的顺序不变，余额倍率不受家族配置影响。后台套餐编辑器以图形化输入维护家族倍率，售卖接口与套餐卡片展示已配置的家族倍率。
 
 计费模式分派、媒体与图片缓存：
 

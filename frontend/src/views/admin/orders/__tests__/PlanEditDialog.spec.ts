@@ -311,6 +311,41 @@ describe('PlanEditDialog', () => {
     )
   })
 
+  // Selecting a group reveals graphical per-family rate inputs; entered
+  // family rates submit as structured entries alongside the group rate.
+  it('submits model-family rates entered in the graphical editor', async () => {
+    mockCreatePlan.mockResolvedValue({})
+    const wrapper = mountDialog()
+    await flushPromises()
+
+    const inputs = wrapper.findAll('input')
+    await inputs[0].setValue('Exclusive')
+    await wrapper.find('textarea').setValue('Exclusive plan')
+    await wrapper.find('[data-testid="plan-price"]').setValue('39.9')
+    await wrapper.find('[data-testid="plan-validity_days"]').setValue('30')
+    await wrapper.find('input[type="checkbox"][value="1"]').setValue(true)
+    await wrapper.find('[data-testid="plan-family-rate-1-gpt"]').setValue('3.5')
+    await wrapper.find('[data-testid="plan-family-rate-1-claude"]').setValue('5')
+    await wrapper.find('[data-testid="plan-family-rate-1-domestic"]').setValue('2')
+    await wrapper.find('[data-testid="plan-family-rate-1-grok"]').setValue('1.5')
+    await wrapper.find('[data-testid="plan-family-rate-1-other"]').setValue('7')
+    await wrapper.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(mockCreatePlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        group_ids: [1],
+        group_model_family_rate_multipliers: [
+          { group_id: 1, model_family: 'gpt', rate_multiplier: 3.5 },
+          { group_id: 1, model_family: 'claude', rate_multiplier: 5 },
+          { group_id: 1, model_family: 'domestic', rate_multiplier: 2 },
+          { group_id: 1, model_family: 'grok', rate_multiplier: 1.5 },
+          { group_id: 1, model_family: 'other', rate_multiplier: 7 },
+        ],
+      }),
+    )
+  })
+
   // A stored plan names group 15, which the loaded choices no longer contain because the
   // group was deleted. The editor must drop that identifier and its rate override, report it,
   // and submit the repaired selection so saving fixes the stored plan.

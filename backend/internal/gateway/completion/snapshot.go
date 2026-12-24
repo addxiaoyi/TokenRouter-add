@@ -48,7 +48,7 @@ func Snapshot(in *Input) *Input {
 	if in.Subscription != nil {
 		v := &billing.UserSubscription{ID: in.Subscription.ID}
 		if p := in.Subscription.Plan; p != nil {
-			v.Plan = &billing.SubscriptionPlan{GroupIDs: slices.Clone(p.GroupIDs), GroupRateMultipliers: maps.Clone(p.GroupRateMultipliers)}
+			v.Plan = &billing.SubscriptionPlan{GroupIDs: slices.Clone(p.GroupIDs), GroupRateMultipliers: maps.Clone(p.GroupRateMultipliers), GroupModelFamilyRateMultipliers: slices.Clone(p.GroupModelFamilyRateMultipliers)}
 		}
 		out.Subscription = v
 	}

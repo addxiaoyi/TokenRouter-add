@@ -148,17 +148,17 @@ func TestLandedSubscriptionMultiplier(t *testing.T) {
 		GroupIDs:             []int64{10},
 		GroupRateMultipliers: map[int64]float64{10: 0.9, 20: 0.3},
 	}}
-	if got := landedSubscriptionMultiplier(covering, 10, 20, 0.5); got != 0.3 {
+	if got := landedSubscriptionMultiplier(covering, 10, 20, 0.5, ""); got != 0.3 {
 		t.Fatalf("covering plan = %v, want billing plan rate 0.3", got)
 	}
 	excluding := &billing.UserSubscription{Plan: &billing.SubscriptionPlan{
 		GroupIDs:             []int64{99},
 		GroupRateMultipliers: map[int64]float64{20: 0.3},
 	}}
-	if got := landedSubscriptionMultiplier(excluding, 10, 20, 0.5); got != 0.5 {
+	if got := landedSubscriptionMultiplier(excluding, 10, 20, 0.5, ""); got != 0.5 {
 		t.Fatalf("excluding plan = %v, want billing fallback 0.5", got)
 	}
-	if got := landedSubscriptionMultiplier(nil, 10, 20, 0.5); got != 0.5 {
+	if got := landedSubscriptionMultiplier(nil, 10, 20, 0.5, ""); got != 0.5 {
 		t.Fatalf("nil subscription = %v, want billing fallback 0.5", got)
 	}
 }

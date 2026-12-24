@@ -67,6 +67,9 @@ func (h *PlanHandler) GetPlans(c *gin.Context) {
 		// service plan's original group data available.
 		GroupIDs             []int64           `json:"group_ids"`              // applicable subscription group identifiers
 		GroupRateMultipliers map[int64]float64 `json:"group_rate_multipliers"` // plan group rate overrides
+		// GroupModelFamilyRateMultipliers publishes per-group model-family
+		// deduction rates so the sale page can show them before purchase.
+		GroupModelFamilyRateMultipliers []billing.PlanGroupModelFamilyRate `json:"group_model_family_rate_multipliers"` // plan group model-family rate overrides
 		// DailyLimitUSD, WeeklyLimitUSD and MonthlyLimitUSD retain the plan's
 		// optional issued-quota template pointers. Nil values are omitted in this
 		// offer, and callers leave shared amounts unchanged during serialization.
@@ -81,24 +84,25 @@ func (h *PlanHandler) GetPlans(c *gin.Context) {
 	result := make([]planWithPlatform, 0, len(plans))
 	for _, p := range plans {
 		result = append(result, planWithPlatform{
-			Resolution:           p.Resolution,
-			ID:                   p.ID,
-			Name:                 p.Name,
-			Description:          p.Description,
-			Price:                p.Price,
-			OriginalPrice:        p.OriginalPrice,
-			Currency:             p.Currency,
-			ValidityDays:         p.ValidityDays,
-			ValidityUnit:         p.ValidityUnit,
-			GroupIDs:             append([]int64(nil), p.GroupIDs...),
-			GroupRateMultipliers: ClonePlanOfferRates(p.GroupRateMultipliers),
-			DailyLimitUSD:        p.DailyLimitUSD,
-			WeeklyLimitUSD:       p.WeeklyLimitUSD,
-			MonthlyLimitUSD:      p.MonthlyLimitUSD,
-			Features:             ParsePlanFeatures(p.Features),
-			ProductName:          p.ProductName,
-			ForSale:              p.ForSale,
-			SortOrder:            p.SortOrder,
+			Resolution:                      p.Resolution,
+			ID:                              p.ID,
+			Name:                            p.Name,
+			Description:                     p.Description,
+			Price:                           p.Price,
+			OriginalPrice:                   p.OriginalPrice,
+			Currency:                        p.Currency,
+			ValidityDays:                    p.ValidityDays,
+			ValidityUnit:                    p.ValidityUnit,
+			GroupIDs:                        append([]int64(nil), p.GroupIDs...),
+			GroupRateMultipliers:            ClonePlanOfferRates(p.GroupRateMultipliers),
+			GroupModelFamilyRateMultipliers: billing.ClonePlanGroupModelFamilyRates(p.GroupModelFamilyRateMultipliers),
+			DailyLimitUSD:                   p.DailyLimitUSD,
+			WeeklyLimitUSD:                  p.WeeklyLimitUSD,
+			MonthlyLimitUSD:                 p.MonthlyLimitUSD,
+			Features:                        ParsePlanFeatures(p.Features),
+			ProductName:                     p.ProductName,
+			ForSale:                         p.ForSale,
+			SortOrder:                       p.SortOrder,
 		})
 	}
 	response.Success(c, result)

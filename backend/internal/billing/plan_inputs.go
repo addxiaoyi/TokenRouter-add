@@ -50,13 +50,16 @@ type CreatePlanRequest struct {
 	// IDs. Creation drops unselected entries and rejects selected values
 	// at or below zero before writing normalized plan terms.
 	GroupRateMultipliers map[int64]float64 `json:"group_rate_multipliers"` // selected group rate overrides
-	Name                 string            `json:"name"`                   // source plan display name
-	Description          string            `json:"description"`            // source plan display description
-	Price                float64           `json:"price"`                  // configured plan base price
-	OriginalPrice        *float64          `json:"original_price"`         // optional comparison display price
-	Currency             string            `json:"currency"`               // optional plan price currency
-	ValidityDays         int               `json:"validity_days"`          // configured duration count
-	ValidityUnit         string            `json:"validity_unit"`          // configured duration unit
+	// GroupModelFamilyRateMultipliers retains family overrides for selected
+	// positive group IDs, validated like group rates on creation.
+	GroupModelFamilyRateMultipliers []PlanGroupModelFamilyRate `json:"group_model_family_rate_multipliers"` // selected group model-family rate overrides
+	Name                            string                     `json:"name"`                                // source plan display name
+	Description                     string                     `json:"description"`                         // source plan display description
+	Price                           float64                    `json:"price"`                               // configured plan base price
+	OriginalPrice                   *float64                   `json:"original_price"`                      // optional comparison display price
+	Currency                        string                     `json:"currency"`                            // optional plan price currency
+	ValidityDays                    int                        `json:"validity_days"`                       // configured duration count
+	ValidityUnit                    string                     `json:"validity_unit"`                       // configured duration unit
 	// DailyLimitUSD, WeeklyLimitUSD, and MonthlyLimitUSD supply issued
 	// window ceilings. Nil or zero leaves a window unlimited, while
 	// the plan service rejects negative configured values before creation.
@@ -93,21 +96,24 @@ type UpdatePlanRequest struct {
 	// repository checks it against the supplied group list or the currently
 	// stored selection when GroupIDs is absent, retaining only applicable
 	// positive group IDs.
-	GroupRateMultipliers *map[int64]float64   `json:"group_rate_multipliers"` // selected group rate overrides
-	Name                 *string              `json:"name"`                   // source plan display name
-	Description          *string              `json:"description"`            // source plan display description
-	Price                *float64             `json:"price"`                  // configured plan base price
-	OriginalPrice        NullableFloat64Patch `json:"original_price"`         // optional comparison display price
-	Currency             *string              `json:"currency"`               // optional plan price currency
-	ValidityDays         *int                 `json:"validity_days"`          // configured duration count
-	ValidityUnit         *string              `json:"validity_unit"`          // configured duration unit
-	DailyLimitUSD        NullableFloat64Patch `json:"daily_limit_usd"`        // USD daily quota ceiling
-	WeeklyLimitUSD       NullableFloat64Patch `json:"weekly_limit_usd"`       // USD weekly quota ceiling
-	MonthlyLimitUSD      NullableFloat64Patch `json:"monthly_limit_usd"`      // USD monthly quota ceiling
-	Features             *string              `json:"features"`               // source feature-list text
-	ProductName          *string              `json:"product_name"`           // source payment product name
-	ForSale              *bool                `json:"for_sale"`               // new-purchase availability flag
-	SortOrder            *int                 `json:"sort_order"`             // plan display sort order
+	GroupRateMultipliers *map[int64]float64 `json:"group_rate_multipliers"` // selected group rate overrides
+	// GroupModelFamilyRateMultipliers requests family-rate replacement when
+	// nonnil, checked against the supplied or stored group selection.
+	GroupModelFamilyRateMultipliers *[]PlanGroupModelFamilyRate `json:"group_model_family_rate_multipliers"` // selected group model-family rate overrides
+	Name                            *string                     `json:"name"`                                // source plan display name
+	Description                     *string                     `json:"description"`                         // source plan display description
+	Price                           *float64                    `json:"price"`                               // configured plan base price
+	OriginalPrice                   NullableFloat64Patch        `json:"original_price"`                      // optional comparison display price
+	Currency                        *string                     `json:"currency"`                            // optional plan price currency
+	ValidityDays                    *int                        `json:"validity_days"`                       // configured duration count
+	ValidityUnit                    *string                     `json:"validity_unit"`                       // configured duration unit
+	DailyLimitUSD                   NullableFloat64Patch        `json:"daily_limit_usd"`                     // USD daily quota ceiling
+	WeeklyLimitUSD                  NullableFloat64Patch        `json:"weekly_limit_usd"`                    // USD weekly quota ceiling
+	MonthlyLimitUSD                 NullableFloat64Patch        `json:"monthly_limit_usd"`                   // USD monthly quota ceiling
+	Features                        *string                     `json:"features"`                            // source feature-list text
+	ProductName                     *string                     `json:"product_name"`                        // source payment product name
+	ForSale                         *bool                       `json:"for_sale"`                            // new-purchase availability flag
+	SortOrder                       *int                        `json:"sort_order"`                          // plan display sort order
 }
 
 // UnmarshalJSON records a received plan patch as explicit null or a
