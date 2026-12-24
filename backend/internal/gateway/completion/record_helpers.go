@@ -271,6 +271,11 @@ func ResolveUsageRateMultiplierForModel(
 	if groupID == nil || group == nil {
 		return multiplier
 	}
+	// A zero user/group override means this group is funded outside
+	// balance/subscription (for example by stars); it wins over plan rates.
+	if resolveUserGroupRate != nil && resolveUserGroupRate(ctx, userID, *groupID, group.RateMultiplier) == 0 {
+		return 0
+	}
 	// Subscription plans select their own factor before balance user overrides;
 	// an out-of-scope plan cannot lend its group pricing to this request.
 	if subscription != nil {

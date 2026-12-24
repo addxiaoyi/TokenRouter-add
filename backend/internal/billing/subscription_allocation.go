@@ -116,6 +116,12 @@ func SettlementSubscriptionRateMultiplier(row SettlementSubscription, groupID *i
 // Overrides are multiplied by scale, whose nonpositive value becomes one
 // only on an override path; the default stays unscaled.
 func SettlementSubscriptionRateMultiplierForModel(row SettlementSubscription, groupID *int64, model string, defaultRate, scale float64) float64 {
+	// An explicit zero default is a user/group free-rate override (for
+	// example a stars-funded group whose balance rate is zero). It must not
+	// be replaced by a plan rate, or the request would be charged twice.
+	if defaultRate == 0 {
+		return 0
+	}
 	rate := defaultRate
 	if groupID != nil && *groupID > 0 {
 		if value, ok := ModelFamilyRateMultiplier(row.PlanGroupModelFamilyRates, *groupID, model); ok {

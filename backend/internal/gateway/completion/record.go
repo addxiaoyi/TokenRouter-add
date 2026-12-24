@@ -650,11 +650,8 @@ func (s *Recorder) resolvePreliminaryFunding(
 	}
 	if key.GroupID != nil && key.Group != nil {
 		groupDefault := key.Group.RateMultiplier
-		funding.subscriptionMultiplier = groupDefault
-		funding.balanceMultiplier = groupDefault
-		if funding.subscription == nil {
-			funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, *key.GroupID, groupDefault)
-		}
+		funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, *key.GroupID, groupDefault)
+		funding.subscriptionMultiplier = funding.balanceMultiplier
 	}
 	if key.GroupID != nil && key.Group != nil && funding.subscription == nil {
 		funding.baseMultiplier = funding.balanceMultiplier
@@ -662,7 +659,7 @@ func (s *Recorder) resolvePreliminaryFunding(
 		// Plan coverage can retain the recorder default when the captured group is
 		// excluded; pass no balance resolver because its eligible lookup already ran above.
 		funding.baseMultiplier = ResolveUsageRateMultiplierForModel(
-			ctx, userID, key.GroupID, key.Group, funding.baseMultiplier, funding.subscription, nil, model,
+			ctx, userID, key.GroupID, key.Group, funding.baseMultiplier, funding.subscription, s.resolveUserGroupRateMultiplier, model,
 		)
 	}
 	return funding
@@ -682,10 +679,9 @@ func (s *Recorder) resolveLandedPreliminaryFunding(
 	model string,
 ) preliminaryFunding {
 	billingGroup := key.BillingGroup
-	funding.subscriptionMultiplier = billingGroup.RateMultiplier
-	funding.balanceMultiplier = billingGroup.RateMultiplier
-	if funding.subscription == nil {
-		funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, billingGroup.ID, billingGroup.RateMultiplier)
+	funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, billingGroup.ID, billingGroup.RateMultiplier)
+	funding.subscriptionMultiplier = funding.balanceMultiplier
+	if funding.subscription == nil || funding.balanceMultiplier == 0 {
 		funding.baseMultiplier = funding.balanceMultiplier
 		return funding
 	}

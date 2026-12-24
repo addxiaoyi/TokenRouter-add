@@ -168,3 +168,19 @@ func TestForwardResultBillingModelPrefersRequestedModel(t *testing.T) {
 	require.Equal(t, "claude-opus-4-6", ForwardResultBillingModel("claude-opus-4-6", "ultimate"))
 	require.Equal(t, "ultimate", ForwardResultBillingModel("", "ultimate"))
 }
+
+// TestResolveUsageRateMultiplier_ZeroUserOverrideWinsOverSubscription
+// supplies a zero user/group override with a covered subscription plan.
+// Preliminary pricing must stay zero (externally funded group, e.g. stars).
+func TestResolveUsageRateMultiplier_ZeroUserOverrideWinsOverSubscription(t *testing.T) {
+	t.Parallel()
+	groupID := int64(64)
+	got := ResolveUsageRateMultiplierForModel(
+		context.Background(), 101, &groupID,
+		&GroupSnapshot{ID: groupID, RateMultiplier: 1}, 1,
+		&billing.UserSubscription{ID: 20, Plan: &billing.SubscriptionPlan{ID: 30}},
+		func(context.Context, int64, int64, float64) float64 { return 0 },
+		"gpt-6.3-astra",
+	)
+	require.Equal(t, 0.0, got)
+}

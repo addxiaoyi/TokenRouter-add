@@ -223,3 +223,17 @@ func TestAllocateSubscriptions_AnnualExclusiveFamilyRate(t *testing.T) {
 	require.InDelta(t, 50, plan.Updates[0].WeeklyUsageUSD, 1e-9)
 	require.InDelta(t, 50, plan.Updates[0].MonthlyUsageUSD, 1e-9)
 }
+
+// TestSettlementSubscriptionRateMultiplier_ExplicitZeroWinsOverPlanRates
+// supplies a zero default (stars-funded group) with positive plan family and
+// group rates. Settlement must keep zero so quota is not double-charged.
+func TestSettlementSubscriptionRateMultiplier_ExplicitZeroWinsOverPlanRates(t *testing.T) {
+	groupID := int64(64)
+	row := SettlementSubscription{
+		PlanGroupRateMultipliers: map[int64]float64{groupID: 7},
+		PlanGroupModelFamilyRates: []PlanGroupModelFamilyRate{
+			{GroupID: groupID, ModelFamily: ModelFamilyGPT, RateMultiplier: 3},
+		},
+	}
+	require.Equal(t, 0.0, SettlementSubscriptionRateMultiplierForModel(row, &groupID, "gpt-6.3-astra", 0, 1))
+}

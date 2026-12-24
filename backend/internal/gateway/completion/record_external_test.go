@@ -3800,7 +3800,9 @@ func TestOpenAIGatewayServiceRecordUsage_SubscriptionBillingUsesPlanGroupRateOve
 	require.InDelta(t, 0.5, usageRepo.LastLog.RateMultiplier, 1e-12)
 	require.InDelta(t, expectedCost.ActualCost, usageRepo.LastLog.ActualCost, 1e-12)
 	require.InDelta(t, expectedCost.ActualCost, billingRepo.LastCmd.BillableAmountUSD, 1e-12)
-	require.Equal(t, 0, rateRepo.Calls)
+	// One lookup checks for a zero free-rate override; plan rate still wins
+	// over the positive user rate.
+	require.Equal(t, 1, rateRepo.Calls)
 }
 
 // TestOpenAIGatewayServiceRecordUsage_InferredSubscriptionUsesPlanGroupRate
@@ -3876,7 +3878,7 @@ func TestOpenAIGatewayServiceRecordUsage_InferredSubscriptionUsesPlanGroupRate(t
 	require.InDelta(t, 0.5, usageRepo.LastLog.RateMultiplier, 1e-12)
 	require.InDelta(t, expectedCost.ActualCost, usageRepo.LastLog.ActualCost, 1e-12)
 	require.InDelta(t, expectedCost.ActualCost, billingRepo.LastCmd.BillableAmountUSD, 1e-12)
-	require.Equal(t, 0, rateRepo.Calls)
+	require.Equal(t, 1, rateRepo.Calls)
 	require.Equal(t, 1, billingRepo.ResolveCalls)
 }
 
