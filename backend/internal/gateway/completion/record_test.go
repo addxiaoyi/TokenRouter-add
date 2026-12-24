@@ -375,17 +375,19 @@ func TestRecordPreliminaryFunding(t *testing.T) {
 		},
 		{
 			name: "captured subscription plan rate", current: planSubscription,
-			wantBase: 0.5, wantSubscription: 1.4, wantBalance: 1.4, wantSubscriptionID: &subscriptionID,
+			wantBase: 0.5, wantSubscription: 1.4, wantBalance: 1.8, wantSubscriptionID: &subscriptionID,
+			wantReads: []string{"rate(1,7,1.4)"},
 		},
 		{
 			name: "inferred subscription plan rate", resolved: planSubscription,
-			wantBase: 0.5, wantSubscription: 1.4, wantBalance: 1.4,
-			wantSubscriptionID: &subscriptionID, wantReads: []string{"subscription(1,7)"},
+			wantBase: 0.5, wantSubscription: 1.4, wantBalance: 1.8,
+			wantSubscriptionID: &subscriptionID, wantReads: []string{"subscription(1,7)", "rate(1,7,1.4)"},
 		},
 		{
 			name: "locked subscription retains captured plan", mode: billing.APIKeyBillingModeSubscription,
 			current: planSubscription, resolved: excludedSubscription, settlementFails: true,
-			wantBase: 0.5, wantSubscription: 1.4, wantBalance: 1.4, wantSubscriptionID: &subscriptionID,
+			wantBase: 0.5, wantSubscription: 1.4, wantBalance: 1.8, wantSubscriptionID: &subscriptionID,
+			wantReads: []string{"rate(1,7,1.4)"},
 		},
 		{
 			name: "locked missing subscription does not infer", mode: billing.APIKeyBillingModeSubscription, resolved: planSubscription,
@@ -394,11 +396,13 @@ func TestRecordPreliminaryFunding(t *testing.T) {
 		},
 		{
 			name: "covered subscription uses group rate", current: groupSubscription,
-			wantBase: 1.4, wantSubscription: 1.4, wantBalance: 1.4, wantSubscriptionID: &subscriptionID,
+			wantBase: 1.4, wantSubscription: 1.4, wantBalance: 1.8, wantSubscriptionID: &subscriptionID,
+			wantReads: []string{"rate(1,7,1.4)"},
 		},
 		{
 			name: "excluded subscription keeps system default", current: excludedSubscription,
-			wantBase: 1.25, wantSubscription: 1.4, wantBalance: 1.4, wantSubscriptionID: &subscriptionID,
+			wantBase: 1.25, wantSubscription: 1.4, wantBalance: 1.8, wantSubscriptionID: &subscriptionID,
+			wantReads: []string{"rate(1,7,1.4)"},
 		},
 		{
 			name: "lookup error discards returned subscription", resolved: planSubscription, resolveErr: lookupErr,

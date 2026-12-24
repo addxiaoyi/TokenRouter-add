@@ -625,8 +625,8 @@ func (s *Recorder) RecordOpenAI(ctx context.Context, input *Input) error {
 // the payer identity after loading current billing settings.
 //
 // Funding mode first decides whether to retain, ignore, or infer a subscription.
-// A selected subscription suppresses the balance override lookup and uses its
-// covered plan rate for the provisional charge. Allocation defaults retain group
+// The balance override lookup always runs so a zero override can win over
+// plan rates; a selected subscription otherwise uses its covered plan rate for the provisional charge. Allocation defaults retain group
 // rates because settlement reloads plan rates itself. Missing group evidence
 // leaves recorder defaults, and automatic eligibility errors permit balance pricing.
 func (s *Recorder) resolvePreliminaryFunding(
@@ -651,15 +651,18 @@ func (s *Recorder) resolvePreliminaryFunding(
 	if key.GroupID != nil && key.Group != nil {
 		groupDefault := key.Group.RateMultiplier
 		funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, *key.GroupID, groupDefault)
-		funding.subscriptionMultiplier = funding.balanceMultiplier
+		funding.subscriptionMultiplier = groupDefault
+		if funding.balanceMultiplier == 0 {
+			funding.subscriptionMultiplier = 0
+		}
 	}
-	if key.GroupID != nil && key.Group != nil && funding.subscription == nil {
+	if key.GroupID != nil && key.Group != nil && (funding.subscription == nil || funding.balanceMultiplier == 0) {
 		funding.baseMultiplier = funding.balanceMultiplier
 	} else {
 		// Plan coverage can retain the recorder default when the captured group is
-		// excluded; pass no balance resolver because its eligible lookup already ran above.
+		// excluded; the zero-override lookup already ran above.
 		funding.baseMultiplier = ResolveUsageRateMultiplierForModel(
-			ctx, userID, key.GroupID, key.Group, funding.baseMultiplier, funding.subscription, s.resolveUserGroupRateMultiplier, model,
+			ctx, userID, key.GroupID, key.Group, funding.baseMultiplier, funding.subscription, nil, model,
 		)
 	}
 	return funding
@@ -680,7 +683,10 @@ func (s *Recorder) resolveLandedPreliminaryFunding(
 ) preliminaryFunding {
 	billingGroup := key.BillingGroup
 	funding.balanceMultiplier = s.resolveUserGroupRateMultiplier(ctx, userID, billingGroup.ID, billingGroup.RateMultiplier)
-	funding.subscriptionMultiplier = funding.balanceMultiplier
+	funding.subscriptionMultiplier = billingGroup.RateMultiplier
+	if funding.balanceMultiplier == 0 {
+		funding.subscriptionMultiplier = 0
+	}
 	if funding.subscription == nil || funding.balanceMultiplier == 0 {
 		funding.baseMultiplier = funding.balanceMultiplier
 		return funding
