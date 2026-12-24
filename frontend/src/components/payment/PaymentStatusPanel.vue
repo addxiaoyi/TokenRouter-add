@@ -182,8 +182,6 @@
           <button v-if="payUrl" type="button" class="text-link mt-3 text-sm" @click="reopenPopup">
             {{ t('payment.qr.alipayFrameFallback') }}
           </button>
-            <Icon name="externalLink" size="sm" />{{ t('payment.qr.openCashier') }}
-          </button>
         </template>
       </div>
       <div
