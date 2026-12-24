@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/TokenFlux/TokenRouter/internal/apikey"
+	"github.com/TokenFlux/TokenRouter/internal/billing"
 )
 
 // Key request admission translates the limiter result into either standard or
@@ -157,4 +158,24 @@ func TestGetAPIKeyIDFromContext(t *testing.T) {
 		c.Set("api_key", &apikey.APIKey{ID: 12345})
 		require.Equal(t, int64(12345), APIKeyIDFromContext(c))
 	})
+}
+
+// TestInsufficientFundingClassification separates an exhausted subscription
+// from an empty wallet. Auto keys without a subscription must not be told
+// their subscription quota ran out, while proven exhaustion and explicit
+// subscription mode keep the quota-specific code and message.
+func TestInsufficientFundingClassification(t *testing.T) {
+	require.Equal(t, "INSUFFICIENT_BALANCE", insufficientFundingCode(nil))
+	require.Equal(t, "Insufficient account balance", insufficientFundingMessage(nil))
+
+	autoNoSubscription := &billing.APIKeyBillingContext{Mode: billing.APIKeyBillingModeAuto}
+	require.Equal(t, "INSUFFICIENT_BALANCE", insufficientFundingCode(autoNoSubscription))
+	require.Equal(t, "Insufficient account balance", insufficientFundingMessage(autoNoSubscription))
+
+	autoExhausted := &billing.APIKeyBillingContext{Mode: billing.APIKeyBillingModeAuto, SubscriptionExhausted: true}
+	require.Equal(t, "SUBSCRIPTION_QUOTA_EXHAUSTED", insufficientFundingCode(autoExhausted))
+	require.Contains(t, insufficientFundingMessage(autoExhausted), "订阅额度已用完")
+
+	subscriptionMode := &billing.APIKeyBillingContext{Mode: billing.APIKeyBillingModeSubscription}
+	require.Equal(t, "SUBSCRIPTION_QUOTA_EXHAUSTED", insufficientFundingCode(subscriptionMode))
 }

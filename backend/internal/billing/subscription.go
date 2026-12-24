@@ -61,6 +61,12 @@ type APIKeyBillingContext struct {
 	// Balance selection starts true without reading a balance, and consuming
 	// admission still performs its own resource checks.
 	Available bool // funding resolution availability result
+	// SubscriptionExhausted reports that the payer holds an effective
+	// subscription covering the selected group whose quota windows are all
+	// exhausted, so auto funding fell back to balance. It distinguishes a
+	// subscriber who used up quota from a payer with no subscription at all,
+	// which error reporting must not conflate.
+	SubscriptionExhausted bool // covering subscription exists but quota is exhausted
 }
 
 // UserSubscription combines an issued grant's lifetime, overlapping quota

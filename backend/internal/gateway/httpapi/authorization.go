@@ -198,7 +198,7 @@ func NewAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscriptionSer
 				case admission.SubscriptionInvalid:
 					keyhttp.AbortWithError(c, 403, "SUBSCRIPTION_INVALID", failure.Error())
 				case admission.InsufficientBalance:
-					keyhttp.AbortWithError(c, 403, "INSUFFICIENT_BALANCE", insufficientFundingMessage(billingContext))
+					keyhttp.AbortWithError(c, 403, insufficientFundingCode(billingContext), insufficientFundingMessage(billingContext))
 				}
 				return
 			}
@@ -388,12 +388,36 @@ func subscriptionQuotaMessage(failure *admission.ConsumptionFailure) string {
 	return "订阅额度已用完（" + window + " quota exhausted），请等待额度重置或充值余额后重试。"
 }
 
+// subscriptionQuotaExhausted reports whether funding resolution proved a
+// covering subscription exists with exhausted quota. Subscription-mode keys
+// name their selected grant directly; auto keys rely on the exhausted probe,
+// because auto fallback alone cannot tell an exhausted subscriber from a
+// payer who never subscribed.
+func subscriptionQuotaExhausted(billingContext *billing.APIKeyBillingContext) bool {
+	if billingContext == nil {
+		return false
+	}
+	return billingContext.SubscriptionExhausted ||
+		billingContext.Mode == billing.APIKeyBillingModeSubscription
+}
+
+// insufficientFundingCode returns the machine-readable reason for a
+// nonpositive balance after funding resolution. Exhausted subscription quota
+// gets its own code so clients and error rewriting can tell it apart from a
+// plain empty wallet.
+func insufficientFundingCode(billingContext *billing.APIKeyBillingContext) string {
+	if subscriptionQuotaExhausted(billingContext) {
+		return "SUBSCRIPTION_QUOTA_EXHAUSTED"
+	}
+	return "INSUFFICIENT_BALANCE"
+}
+
 // insufficientFundingMessage explains a nonpositive balance after funding
-// resolution. Auto and subscription keys reach this branch when every
-// subscription window is exhausted and no balance remains, so those modes
-// name quota exhaustion instead of reporting a plain balance failure.
+// resolution. Only a proven exhausted subscription names quota exhaustion;
+// every other payer, including auto keys with no subscription, receives the
+// plain balance explanation.
 func insufficientFundingMessage(billingContext *billing.APIKeyBillingContext) string {
-	if billingContext != nil && billingContext.Mode != billing.APIKeyBillingModeBalance {
+	if subscriptionQuotaExhausted(billingContext) {
 		return "订阅额度已用完且余额不足，请等待额度重置或充值余额后重试。(Subscription quota exhausted and account balance is insufficient.)"
 	}
 	return "Insufficient account balance"

@@ -3156,7 +3156,7 @@ func TestAPIKeyAuthRejectsExhaustedBalance(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusForbidden, w.Code)
-	requireAPIKeyAuthError(t, w, "INSUFFICIENT_BALANCE", "订阅额度已用完且余额不足，请等待额度重置或充值余额后重试。(Subscription quota exhausted and account balance is insufficient.)")
+	requireAPIKeyAuthError(t, w, "INSUFFICIENT_BALANCE", "Insufficient account balance")
 }
 
 // TestAPIKeyAuthOpenAIQuotaErrorFormat sends an exhausted key to a Responses

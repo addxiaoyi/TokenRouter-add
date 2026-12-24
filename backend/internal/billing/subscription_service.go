@@ -1310,6 +1310,34 @@ func (s *SubscriptionService) filterSubscriptionsByGroup(ctx context.Context, su
 	return filter.FilterByGroup(ctx, subs, groupID)
 }
 
+// HasExhaustedSubscription reports whether the payer holds an effective
+// subscription covering the group whose quota windows are exhausted. Auto
+// funding uses it after usable selection fails, so a subscriber who spent
+// the quota is reported differently from a payer with no subscription.
+// Expired, suspended, pending, and revoked grants do not count; only a
+// daily, weekly, or monthly limit failure on an effective grant does.
+func (s *SubscriptionService) HasExhaustedSubscription(ctx context.Context, userID int64, groupID int64) (bool, error) {
+	subs, err := s.userSubRepo.ListActiveByUserID(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	if groupID > 0 {
+		subs, err = s.filterSubscriptionsByGroup(ctx, subs, groupID)
+		if err != nil {
+			return false, err
+		}
+	}
+	for i := range subs {
+		_, validateErr := s.ValidateAndCheckLimits(&subs[i])
+		if errors.Is(validateErr, ErrDailyLimitExceeded) ||
+			errors.Is(validateErr, ErrWeeklyLimitExceeded) ||
+			errors.Is(validateErr, ErrMonthlyLimitExceeded) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // ListUserSubscriptions reads the user's grants, then normalizes eligible
 // stale window fields and display status on returned rows. These changes are
 // in-memory; reset/status helpers use separate system-time observations rather

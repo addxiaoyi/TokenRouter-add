@@ -64,6 +64,16 @@ type SubscriptionReader interface {
 	ValidateAndCheckLimits(*billing.UserSubscription) (bool, error)
 }
 
+// exhaustedSubscriptionReader is the optional capability that distinguishes
+// an exhausted covering subscription from no subscription at all. Readers
+// without it leave the exhausted flag unset, so error reporting falls back
+// to the plain balance explanation instead of guessing.
+type exhaustedSubscriptionReader interface {
+	// HasExhaustedSubscription reports whether an effective subscription
+	// covering the group exists with exhausted quota windows.
+	HasExhaustedSubscription(context.Context, int64, int64) (bool, error)
+}
+
 // ResolveFunding selects the key's balance or subscription funding source for
 // its authenticated payer and final group. Auto mode prefers a usable
 // subscription and uses balance when the reader or a usable subscription is
@@ -96,6 +106,15 @@ func ResolveFunding(ctx context.Context, input FundingInput, subscriptionService
 			// Auto funding can use the payer's balance when no usable subscription
 			// exists. Other lookup failures remain errors because eligibility is unknown.
 			if errors.Is(err, billing.ErrSubscriptionNotFound) {
+				// Record whether a covering subscription exists but is exhausted,
+				// so a later balance rejection can name quota exhaustion instead
+				// of implying the payer never subscribed. A failed probe keeps
+				// the balance fallback and leaves the flag unset.
+				if reader, ok := subscriptionService.(exhaustedSubscriptionReader); ok {
+					if exhausted, probeErr := reader.HasExhaustedSubscription(ctx, input.PayerID, groupID); probeErr == nil {
+						result.SubscriptionExhausted = exhausted
+					}
+				}
 				return result, nil
 			}
 			return nil, err
