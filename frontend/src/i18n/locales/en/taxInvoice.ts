@@ -14,7 +14,8 @@ export default {
     financial_approval_required: 'This order requires invoice eligibility review.',
     payment_source_unsupported: 'This payment method is not yet supported for invoicing.',
     payment_merchant_mismatch: 'The merchant for this order has no invoice service configured.',
-    currency_unsupported: 'Only CNY orders can be invoiced.',
+    currency_unsupported:
+      'The payment record must confirm a CNY payment before you can request an invoice.',
     payment_mapping_missing: 'This order’s payment record could not be matched.',
     payment_amount_invalid: 'The actual payment amount could not be confirmed.',
     payment_amount_below_invoice_minimum: 'Only orders paid above CNY 10.00 can be invoiced.',

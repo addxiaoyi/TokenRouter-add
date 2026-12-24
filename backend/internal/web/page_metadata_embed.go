@@ -149,8 +149,8 @@ func knownSPARoute(path string) bool {
 		"/auth/microsoft/callback", "/auth/feishu/callback", "/auth/alipay/callback", "/auth/oidc/callback":
 		return true
 	case "/dashboard", "/keys", "/team", "/creative", "/usage", "/usage-ranking",
-	"/redeem", "/affiliate", "/profile", "/subscriptions", "/purchase", "/orders",
-	"/invoice-center",
+		"/redeem", "/affiliate", "/profile", "/subscriptions", "/purchase", "/orders",
+		"/invoice-center",
 		"/monitoring", "/chat", "/playground", "/chat-history", "/chat2link",
 		"/support-tickets", "/task-history", "/usage-logs/task",
 		"/payment/qrcode", "/payment/result", "/payment/stripe", "/payment/airwallex",

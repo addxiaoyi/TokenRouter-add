@@ -14,7 +14,7 @@ export default {
     financial_approval_required: '这笔订单尚未完成开票资格审核。',
     payment_source_unsupported: '这笔订单的支付方式暂不支持开票。',
     payment_merchant_mismatch: '这笔订单使用的收款商户未开通开票。',
-    currency_unsupported: '当前仅支持人民币订单申请开票。',
+    currency_unsupported: '这笔订单的支付记录无法确认人民币收款，暂时不能申请开票。',
     payment_mapping_missing: '暂时无法核对这笔订单的支付流水。',
     payment_amount_invalid: '暂时无法确认这笔订单的实际支付金额。',
     payment_amount_below_invoice_minimum: '仅支持实际支付金额高于 ¥10.00 的订单。',

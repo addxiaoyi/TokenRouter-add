@@ -690,10 +690,8 @@ export default {
       selectForInvoice: '申请开票',
       checkInvoiceEligibility: '核对开票资格',
       invoiceCenterHint:
-        '已完成且实付金额高于 ¥10.00 的 CNY 订单可核对开票资格。系统确认收款渠道和支付记录后显示购方资料，所有订单均可查看开票状态。',
-      invoiceEligibilityRule:
-        '新申请须为已完成的 CNY 订单，且实际支付金额高于 ¥10.00。所有订单均可查看已有申请记录。',
-      noInvoiceEligibleOrders: '当前页没有实付金额高于 ¥10.00 的已完成 CNY 订单。',
+        '选择已完成且单笔实付超过 ¥10.00 的人民币订单，点击“核对开票资格”。通过后可填写个人或企业抬头及接收邮箱。',
+      noInvoiceEligibleOrders: '本页暂无符合条件的订单，您仍可查看已有开票记录。',
       noInvoiceOrdersHint: '完成支付后，订单会显示在这里。',
       loadingInvoiceOrders: '正在加载订单…',
       loadInvoiceOrdersFailed: '无法加载订单。',

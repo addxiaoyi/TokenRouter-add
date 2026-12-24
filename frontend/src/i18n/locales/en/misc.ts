@@ -711,10 +711,9 @@ export default {
       selectForInvoice: 'Request invoice',
       checkInvoiceEligibility: 'Check invoice eligibility',
       invoiceCenterHint:
-        'Completed CNY orders paid above CNY 10.00 can check invoice eligibility. Buyer details appear after the payment channel and payment record are confirmed. Invoice status is available for every order.',
-      invoiceEligibilityRule:
-        'New requests require a completed CNY order with actual payment above CNY 10.00. Existing records remain available on every order.',
-      noInvoiceEligibleOrders: 'This page has no completed CNY orders paid above CNY 10.00.',
+        'Select “Check invoice eligibility” on a completed order paid in CNY over ¥10.00. If eligible, enter your name or company name and the email address for delivery.',
+      noInvoiceEligibleOrders:
+        'No orders on this page qualify. You can still view existing invoice records.',
       noInvoiceOrdersHint: 'Completed payment orders will appear here when available.',
       loadingInvoiceOrders: 'Loading payment orders…',
       loadInvoiceOrdersFailed: 'Could not load payment orders.',

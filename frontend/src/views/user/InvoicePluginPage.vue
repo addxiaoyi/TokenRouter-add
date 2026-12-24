@@ -14,16 +14,18 @@
       </button>
     </header>
 
-    <p class="text-sm text-gray-600 dark:text-dark-300">
-      {{ t('payment.orders.invoiceEligibilityRule') }}
-    </p>
     <div
       v-if="error"
       role="alert"
       class="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-600 dark:text-red-400"
     >
       <p>{{ error }}</p>
-      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadOrders">
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm"
+        :disabled="loading"
+        @click="loadOrders"
+      >
         {{ t('common.retry') }}
       </button>
     </div>
@@ -115,6 +117,17 @@ import TaxInvoicePanel from '@/components/payment/TaxInvoicePanel.vue'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatPaymentAmount } from '@/utils/payment/currency'
 
+// InvoicePluginPage.vue lists the signed-in customer's orders and opens the
+// invoice panel for the selected payment. Both the account route and the
+// plugin use this page. The order table includes older and refunded orders
+// so the customer can still look up a previous application.
+//
+// Payment status, currency and the amount paid determine the action label.
+// Opening either action retrieves the server's decision for that order.
+// Keying the panel by order ID keeps buyer details and pending application
+// updates tied to the payment the customer selected.
+
+// The minimum applies to actual yuan paid, independently of the balance credited.
 const MIN_INVOICE_PAYMENT_CNY = 10
 const { t } = useI18n()
 const orders = ref<PaymentOrder[]>([])
