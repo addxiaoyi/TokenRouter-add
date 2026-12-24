@@ -1,18 +1,36 @@
 <template>
   <section class="space-y-5" :aria-busy="loading">
-    <header
-      class="flex flex-wrap items-end justify-between gap-4 border-b border-black/[0.08] pb-4 dark:border-white/[0.08]"
-    >
-      <div>
-        <h1 class="page-title">{{ t('payment.orders.invoiceCenter') }}</h1>
-        <p class="mt-2 text-sm text-gray-600 dark:text-dark-300">
-          {{ t('payment.orders.invoiceCenterHint') }}
-        </p>
+    <header class="border-b border-black/[0.08] pb-4 dark:border-white/[0.08]">
+      <h1 class="page-title">{{ t('payment.orders.invoiceCenter') }}</h1>
+      <p class="mt-2 text-sm text-gray-600 dark:text-dark-300">
+        {{ t('payment.orders.invoiceCenterHint') }}
+      </p>
+    </header>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div v-segmented class="segmented">
+        <button
+          v-for="filter in orderFilters"
+          :key="filter.label"
+          type="button"
+          class="segmented-item px-3 py-2 text-sm"
+          :disabled="loading"
+          :class="{ 'segmented-item-active': orderStatus === filter.status }"
+          :aria-pressed="orderStatus === filter.status"
+          @click="selectFilter(filter.status)"
+        >
+          {{ t('payment.orders.' + filter.label) }}
+        </button>
       </div>
-      <button type="button" class="btn btn-secondary" :disabled="loading" @click="loadOrders">
+      <button
+        type="button"
+        class="btn btn-secondary btn-sm gap-1.5"
+        :disabled="loading"
+        @click="loadOrders"
+      >
+        <Icon name="refresh" size="sm" :class="{ 'animate-spin': loading }" />
         {{ t('common.refresh') }}
       </button>
-    </header>
+    </div>
 
     <div
       v-if="error"
@@ -114,6 +132,8 @@ import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import OrderTable from '@/components/payment/OrderTable.vue'
 import TaxInvoicePanel from '@/components/payment/TaxInvoicePanel.vue'
+import Icon from '@/components/icons/Icon.vue'
+import { vSegmented } from '@/directives/segmented'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatPaymentAmount } from '@/utils/payment/currency'
 
@@ -131,6 +151,13 @@ import { formatPaymentAmount } from '@/utils/payment/currency'
 const MIN_INVOICE_PAYMENT_CNY = 10
 const { t } = useI18n()
 const orders = ref<PaymentOrder[]>([])
+// Ask the server for completed payments first, across all pages. The full
+// history also exposes older invoice records for refunded or reversed orders.
+const orderFilters = [
+  { label: 'completedPayments', status: 'COMPLETED' },
+  { label: 'allPayments', status: '' },
+] as const
+const orderStatus = ref<string>('COMPLETED')
 const loading = ref(false)
 const error = ref('')
 const selectedOrder = ref<PaymentOrder | null>(null)
@@ -156,6 +183,7 @@ async function loadOrders(): Promise<void> {
     const reply = await paymentAPI.getMyOrders({
       page: pagination.page,
       page_size: pagination.pageSize,
+      status: orderStatus.value || undefined,
     })
     if (disposed) return
     orders.value = reply.data.items || []
@@ -172,6 +200,13 @@ async function loadOrders(): Promise<void> {
   } finally {
     if (!disposed) loading.value = false
   }
+}
+
+// Start each payment filter on its own first page.
+function selectFilter(status: string) {
+  if (loading.value || status === orderStatus.value) return
+  orderStatus.value = status
+  changePage(1)
 }
 
 function changePage(page: number): void {

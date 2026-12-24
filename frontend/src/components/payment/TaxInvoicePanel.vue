@@ -3,14 +3,31 @@
     {{ t('loading') }}
   </p>
   <section v-else-if="visible" data-testid="tax-invoice" class="space-y-4">
-    <h3 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('title') }}</h3>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
+        <Icon name="document" size="md" class="text-primary-600 dark:text-primary-400" />
+        {{ t('title') }}
+      </h3>
+      <span
+        v-if="invoice || attemptedBuyer"
+        role="status"
+        class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium"
+        :class="
+          hasDocument
+            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            : 'bg-black/5 text-gray-700 dark:bg-white/10 dark:text-dark-200'
+        "
+      >
+        <Icon :name="hasDocument ? 'checkCircle' : 'infoCircle'" size="sm" />
+        {{ statusText }}
+      </span>
+    </div>
     <p v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 
     <div v-if="invoice || attemptedBuyer" class="space-y-4">
-      <p role="status" class="text-sm font-medium text-gray-900 dark:text-white">{{
-        statusText
-      }}</p>
-      <dl class="grid gap-2 text-sm sm:grid-cols-2">
+      <dl
+        class="grid gap-4 rounded-dialog border border-black/[0.07] bg-black/[0.02] p-4 text-sm dark:border-white/10 dark:bg-white/[0.03] sm:grid-cols-2"
+      >
         <div>
           <dt class="text-gray-500 dark:text-gray-400">{{ t('buyerTitle') }}</dt>
           <dd class="break-words text-gray-900 dark:text-white">{{ savedBuyer?.title }}</dd>
@@ -25,7 +42,9 @@
         </div>
         <div v-if="invoice">
           <dt class="text-gray-500 dark:text-gray-400">{{ t('amount') }}</dt>
-          <dd class="text-gray-900 dark:text-white">{{ invoiceAmount }}</dd>
+          <dd class="font-semibold tabular-nums text-gray-900 dark:text-white"
+            >¥{{ invoiceAmount }}</dd
+          >
         </div>
         <div v-if="hasDocument" class="sm:col-span-2">
           <dt class="text-gray-500 dark:text-gray-400">{{ t('invoiceNumber') }}</dt>
@@ -34,12 +53,20 @@
           }}</dd>
         </div>
       </dl>
-      <p class="text-sm text-gray-500 dark:text-gray-400">{{
+      <p v-if="!hasDocument && !pending" class="text-sm text-gray-500 dark:text-gray-400">{{
         invoice ? t('saved') : t('retryHint')
       }}</p>
-      <p v-if="pending" class="text-sm text-gray-500 dark:text-gray-400">{{ t('pending') }}</p>
+      <p v-if="pending" class="text-sm text-gray-500 dark:text-gray-400">{{
+        needsReview ? t('review') : t('pending')
+      }}</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn btn-secondary" :disabled="loading || busy" @click="refreshInvoice">
+        <button
+          v-if="!canDownload"
+          class="btn btn-secondary"
+          :disabled="loading || busy"
+          @click="refreshInvoice"
+        >
+          <Icon name="refresh" size="sm" />
           {{ t('refresh') }}
         </button>
         <button
@@ -54,22 +81,29 @@
         <button
           v-if="canDownload"
           data-testid="invoice-file"
-          class="btn btn-primary"
+          class="btn btn-primary w-full gap-2"
+          :aria-busy="busy"
           :disabled="loading || busy"
           @click="requestFile"
         >
-          {{ t('requestFile') }}
+          <Icon :name="busy ? 'loader' : 'download'" :class="{ 'animate-spin': busy }" size="sm" />
+          {{ busy ? t('requestFile') : t('download') }}
         </button>
       </div>
-      <div v-if="downloadURL" class="space-y-2">
+      <div
+        v-if="downloadURL"
+        role="status"
+        class="text-center text-sm text-gray-500 dark:text-dark-300"
+      >
+        {{ t('downloadHint') }}
         <a
+          ref="documentLink"
           :href="downloadURL"
-          target="_blank"
+          referrerpolicy="no-referrer"
           rel="noopener noreferrer"
           class="text-link text-sm"
-          >{{ t('download') }}</a
+          >{{ t('openPdf') }}</a
         >
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('downloadHint') }}</p>
       </div>
     </div>
 
@@ -161,7 +195,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import Icon from '@/components/icons/Icon.vue'
 import { useI18n } from 'vue-i18n'
 import { taxInvoicesAPI } from '@/api/taxInvoices'
 import type { TaxInvoiceBuyer, TaxInvoiceState } from '@/api/taxInvoices.types'
@@ -204,6 +239,11 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 const downloadURL = ref('')
+// The short fallback is available if browser policy blocks an automatic download.
+// Remove it well before the server's two-minute link lifetime ends.
+const documentLink = ref<HTMLAnchorElement | null>(null)
+const FALLBACK_LINK_MS = 45_000
+let linkTimer: ReturnType<typeof setTimeout> | undefined
 const attemptedBuyer = ref<TaxInvoiceBuyer | null>(null)
 const draft = reactive<TaxInvoiceBuyer>({
   buyer_type: 'INDIVIDUAL',
@@ -238,6 +278,11 @@ const refusalMessage = computed(() => {
     : t('unavailable')
 })
 const hasDocument = computed(() => invoice.value?.status === 'ISSUED' && !!invoice.value.invoice_no)
+const needsReview = computed(
+  () =>
+    invoice.value?.status === 'UNKNOWN' &&
+    ['invoice_sales_empty', 'invoice_reconcile_required'].includes(invoice.value.error_code),
+)
 const canDownload = computed(() => state.value?.enabled && hasDocument.value)
 const canRetry = computed(
   () => !invoice.value && !!attemptedBuyer.value && state.value?.enabled && state.value.eligible,
@@ -248,6 +293,7 @@ const pending = computed(() =>
     : !!attemptedBuyer.value,
 )
 const statusText = computed(() => {
+  if (needsReview.value) return t('reviewStatus')
   if (!invoice.value || (invoice.value.status === 'ISSUED' && !hasDocument.value))
     return t('unconfirmed')
   return t(`status.${invoice.value.status}`)
@@ -385,17 +431,24 @@ async function submitInvoice() {
   }
 }
 
-// requestFile retrieves a fresh document link for a confirmed issued record when
-// invoicing remains enabled. The API validates navigation safety. Failed retrieval
-// preserves history and reports a safe message without exposing provider details.
+// requestFile asks for a new validated link on every click. Following the anchor
+// in the current tab avoids opening an empty popup during the provider lookup.
 async function requestFile() {
   if (disposed || busy.value || loading.value || !canDownload.value) return
   busy.value = true
   error.value = ''
+  clearTimeout(linkTimer)
   downloadURL.value = ''
   try {
     const reply = await taxInvoicesAPI.file(props.orderId, controller.signal)
-    if (!disposed) downloadURL.value = reply.data.url
+    if (disposed) return
+    downloadURL.value = reply.data.url
+    await nextTick()
+    if (disposed) return
+    documentLink.value?.click()
+    linkTimer = setTimeout(() => {
+      downloadURL.value = ''
+    }, FALLBACK_LINK_MS)
   } catch {
     if (!disposed) error.value = t('fileError')
   } finally {
@@ -420,6 +473,7 @@ onBeforeUnmount(() => {
   // promise completions cannot publish state or schedule work for a closed panel.
   disposed = true
   controller.abort()
+  clearTimeout(linkTimer)
   clearPoll()
   document.removeEventListener('visibilitychange', visibilityChanged)
 })

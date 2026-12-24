@@ -709,9 +709,11 @@ export default {
       invoiceCenterDescription:
         'Select an order to check invoice eligibility. Eligible orders can enter buyer details, and actual payment must exceed CNY 10.00.',
       selectForInvoice: 'Request invoice',
-      checkInvoiceEligibility: 'Check invoice eligibility',
+      completedPayments: 'Completed',
+      allPayments: 'All orders',
+      checkInvoiceEligibility: 'Invoice options',
       invoiceCenterHint:
-        'Select “Check invoice eligibility” on a completed order paid in CNY over ¥10.00. If eligible, enter your name or company name and the email address for delivery.',
+        'Request an invoice for a completed CNY payment over ¥10.00 or download an issued PDF.',
       noInvoiceEligibleOrders:
         'No orders on this page qualify. You can still view existing invoice records.',
       noInvoiceOrdersHint: 'Completed payment orders will appear here when available.',

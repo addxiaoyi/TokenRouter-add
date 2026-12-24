@@ -688,9 +688,10 @@ export default {
       invoiceCenterDescription:
         '选择订单核对开票资格。符合条件的订单可填写购方资料，实付金额必须高于 ¥10.00。',
       selectForInvoice: '申请开票',
-      checkInvoiceEligibility: '核对开票资格',
-      invoiceCenterHint:
-        '选择已完成且单笔实付超过 ¥10.00 的人民币订单，点击“核对开票资格”。通过后可填写个人或企业抬头及接收邮箱。',
+      completedPayments: '已完成订单',
+      allPayments: '全部订单',
+      checkInvoiceEligibility: '开票与下载',
+      invoiceCenterHint: '单笔人民币实付超过 ¥10.00 可申请开票。已开票的订单可直接下载 PDF。',
       noInvoiceEligibleOrders: '本页暂无符合条件的订单，您仍可查看已有开票记录。',
       noInvoiceOrdersHint: '完成支付后，订单会显示在这里。',
       loadingInvoiceOrders: '正在加载订单…',

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { useLocalStorage } from '@vueuse/core'
 import type { Toast, ToastType } from '@/types/ui'
 import type { PublicSettings } from '@/api/settings.types'
 import { getLocale, i18n } from '@/i18n'
@@ -21,9 +22,9 @@ import { getPublicSettings as fetchPublicSettingsAPI } from '@/api/auth'
 // consumers. Install Pinia before requesting the store; settings initialization and
 // remote loading remain separate actions controlled by application startup.
 export const useAppStore = defineStore('app', () => {
-  // Layout refs belong to the application shell; desktop starts in the slim ghost-rail
-  // mode that expands smoothly on pointer hover, freeing the canvas for gallery breathing room.
-  const sidebarCollapsed = ref<boolean>(true)
+  // Only explicit desktop pinning persists. Hover and mobile drawer visibility
+  // stay local to the current page so a reload restores the user's chosen width.
+  const sidebarCollapsed = useLocalStorage('sidebar:collapsed', false)
   const mobileOpen = ref<boolean>(false)
   const sidebarScrollTop = ref<number>(0)
   const loading = ref<boolean>(false)
@@ -208,11 +209,9 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  // reset restores sidebar collapse, loading count, and toast state to initial values.
-  // Public settings, version information, mobile visibility, and sidebar scroll position
-  // are retained for their separate consumers.
+  // reset clears transient loading and notification state across account changes.
+  // The desktop width preference belongs to this browser and survives logout.
   function reset(): void {
-    sidebarCollapsed.value = false
     loading.value = false
     loadingCount.value = 0
     toasts.value = []

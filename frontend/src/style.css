@@ -1906,31 +1906,25 @@
      */
     @apply px-2.5;
     @apply overflow-hidden;
-    @apply text-[13px] font-normal leading-none;
+    @apply text-sm font-normal leading-none;
     @apply text-gray-800/85 dark:text-dark-200/85;
-    @apply transition-[color,background-color,transform] duration-fast ease-standard;
-    @apply hover:translate-x-0.5 hover:bg-white/45 hover:text-gray-950 dark:hover:bg-white/[0.06] dark:hover:text-white;
+    @apply hover:bg-black/[0.045] hover:text-gray-950 dark:hover:bg-white/[0.06] dark:hover:text-white;
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40;
   }
 
   .sidebar-link-active {
-    /*
-     * Kenya Hara vermilion-seal minimalism: crisp ink text on a soft paper wash anchored
-     * by a single delicate brand hanko mark instead of a heavy solid box.
-     */
-    @apply bg-white/60 font-medium text-gray-950;
-    @apply hover:translate-x-0 hover:bg-white/80 hover:text-gray-950;
-    @apply dark:bg-white/[0.07] dark:text-white;
-    @apply dark:hover:bg-white/[0.1] dark:hover:text-white;
+    @apply bg-primary-500/10 font-semibold text-gray-950 hover:bg-primary-500/10;
+    @apply dark:bg-primary-500/15 dark:text-white dark:hover:bg-primary-500/15;
   }
 
   .sidebar-link-active::before {
     content: '';
     position: absolute;
-    left: 0.25rem;
+    left: 0;
     top: 50%;
-    width: 0.3125rem;
-    height: 0.3125rem;
+    width: 0.1875rem;
+    height: 1rem;
+    border-radius: 9999px;
     background-color: rgb(var(--color-primary-500));
     transform: translateY(-50%);
   }
