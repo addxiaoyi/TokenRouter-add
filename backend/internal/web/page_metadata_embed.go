@@ -138,7 +138,7 @@ func (s socialSettings) pageMetadata(path string) publicPageMetadata {
 func knownSPARoute(path string) bool {
 	path = strings.ToLower(strings.TrimSuffix(path, "/"))
 	switch path {
-	case "", "/home", "/models", "/pricing", "/docs", "/model-quality",
+	case "", "/home", "/models", "/pricing", "/docs", "/model-quality", "/helaxis/authorize", "/authorize",
 		"/setup", "/login", "/register", "/email-verify", "/key-usage",
 		"/forgot-password", "/reset-password",
 		"/auth/callback", "/auth/oauth/callback", "/auth/linuxdo/callback",

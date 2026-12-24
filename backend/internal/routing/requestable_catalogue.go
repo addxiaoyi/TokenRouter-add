@@ -26,6 +26,24 @@ type RequestableCatalogue struct {
 	Warn     func(string, ...any) // optional provider read warning
 }
 
+// ProvidersForGroup filters a prefetched provider pool to one group's direct
+// or relationship-derived memberships. A provider appears once even when both
+// membership forms contain the same group ID.
+func ProvidersForGroup(values []CatalogueProvider, groupID int64) []CatalogueProvider {
+	if groupID <= 0 || len(values) == 0 {
+		return nil
+	}
+	providers := make([]CatalogueProvider, 0, len(values))
+	for i := range values {
+		provider := values[i]
+		matched := slices.Contains(provider.GroupIDs, groupID) || slices.Contains(provider.ProviderGroupIDs, groupID)
+		if matched {
+			providers = append(providers, provider)
+		}
+	}
+	return providers
+}
+
 // Prefetch reads providers without a group filter for callers preparing
 // multi-group listings. Its boolean marks a successful read, including an empty
 // result; missing catalogue wiring returns false without an error.
@@ -59,6 +77,15 @@ func (c *RequestableCatalogue) ResolveRequestableModels(ctx context.Context, gro
 			c.Warn("failed to load providers for requestable model resolution", "group_id", id, "platform", platform, "error", err)
 		}
 		return RequestableModelsResult{Restricted: true, Err: err}
+	}
+	return c.Resolver.ResolveWithProviders(ctx, groupID, platform, nil, providers)
+}
+
+// ResolveRequestableModelsWithProviders resolves a group from a previously
+// prefetched provider pool, avoiding another provider-storage read.
+func (c *RequestableCatalogue) ResolveRequestableModelsWithProviders(ctx context.Context, groupID *int64, platform string, providers []CatalogueProvider) RequestableModelsResult {
+	if c == nil {
+		return RequestableModelsResult{}
 	}
 	return c.Resolver.ResolveWithProviders(ctx, groupID, platform, nil, providers)
 }

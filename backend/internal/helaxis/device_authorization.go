@@ -348,19 +348,26 @@ func (s *Service) pending(ctx context.Context, rawUserCode string, now time.Time
 
 // selectedGroup requires current personal group eligibility before returning model choices.
 func (s *Service) selectedGroup(ctx context.Context, userID int64, groupID int64, language string, protocolBaseURLs ProtocolBaseURLs) (GroupChoice, error) {
-	groups, err := s.groupChoices(ctx, userID, language, protocolBaseURLs)
+	group, err := s.Keys.GetAvailableGroupForScope(ctx, userID, "personal", groupID)
 	if err != nil {
 		return GroupChoice{}, err
 	}
-	for _, group := range groups {
-		if group.ID == groupID {
-			if !group.Available {
-				return GroupChoice{}, ErrGroupNoChatModels
-			}
-			return group, nil
-		}
+	if group.ClaudeCodeOnly {
+		return GroupChoice{}, apikey.ErrGroupNotAllowed
 	}
-	return GroupChoice{}, apikey.ErrGroupNotAllowed
+	rates, err := s.Keys.GetUserGroupRates(ctx, userID)
+	if err != nil {
+		return GroupChoice{}, err
+	}
+	resolved := s.Catalogue.ResolveRequestableModels(ctx, &group.ID, "")
+	if resolved.Err != nil {
+		return GroupChoice{}, resolved.Err
+	}
+	choice := newGroupChoice(*group, language, protocolBaseURLs, resolved, rates)
+	if !choice.Available {
+		return GroupChoice{}, ErrGroupNoChatModels
+	}
+	return choice, nil
 }
 
 // groupChoices resolves currently permitted groups and their configured client models.
@@ -373,48 +380,63 @@ func (s *Service) groupChoices(ctx context.Context, userID int64, language strin
 	if err != nil {
 		return nil, err
 	}
+	prefetched, prefetchedOK, prefetchErr := s.Catalogue.Prefetch(ctx)
+	if prefetchErr != nil {
+		prefetchedOK = false
+	}
 	choices := make([]GroupChoice, 0, len(groups))
 	for _, group := range groups {
 		if group.ClaudeCodeOnly {
 			continue
 		}
-		resolved := s.Catalogue.ResolveRequestableModels(ctx, &group.ID, "")
+		var resolved routing.RequestableModelsResult
+		if prefetchedOK {
+			providers := routing.ProvidersForGroup(prefetched, group.ID)
+			resolved = s.Catalogue.ResolveRequestableModelsWithProviders(ctx, &group.ID, "", providers)
+		} else {
+			resolved = s.Catalogue.ResolveRequestableModels(ctx, &group.ID, "")
+		}
 		if resolved.Err != nil {
 			return nil, resolved.Err
 		}
-		copy, _ := routing.GroupDisplay(&group, language)
-		name := copy.DisplayName
-		if name == "" {
-			name = group.Name
-		}
-		choice := GroupChoice{
-			ID: group.ID, Name: group.Name, DisplayName: name,
-			RateMultiplier: group.RateMultiplier, RoutingOnly: group.RoutingOnly,
-			Available:      true,
-			Models:         make([]string, 0, len(resolved.Models)),
-			ModelProtocols: make(map[string][]protocol.ProtocolID, len(resolved.Models)),
-		}
-		if rate, ok := rates[group.ID]; ok {
-			choice.UserRateMultiplier = &rate
-		}
-		for _, model := range resolved.Models {
-			modelProtocols := clientModelProtocols(model.Protocols, protocolBaseURLs)
-			if len(modelProtocols) == 0 {
-				continue
-			}
-			choice.Models = append(choice.Models, model.ID)
-			choice.ModelProtocols[model.ID] = modelProtocols
-		}
-		if len(choice.Models) == 0 {
-			choice.Available = false
-			choice.UnavailableReason = "no-chat-models"
-		}
-		choices = append(choices, choice)
+		choices = append(choices, newGroupChoice(group, language, protocolBaseURLs, resolved, rates))
 	}
 	return choices, nil
 }
 
-// clientModelProtocols returns protocols supported by both the native adapters
+// newGroupChoice converts one resolved catalogue into the browser-safe group
+// summary shared by review and selected-group authorization.
+func newGroupChoice(group routing.Group, language string, protocolBaseURLs ProtocolBaseURLs, resolved routing.RequestableModelsResult, rates map[int64]float64) GroupChoice {
+	localized, _ := routing.GroupDisplay(&group, language)
+	name := localized.DisplayName
+	if name == "" {
+		name = group.Name
+	}
+	choice := GroupChoice{
+		ID: group.ID, Name: group.Name, DisplayName: name,
+		RateMultiplier: group.RateMultiplier, RoutingOnly: group.RoutingOnly,
+		Available: true, Models: make([]string, 0, len(resolved.Models)),
+		ModelProtocols: make(map[string][]protocol.ProtocolID, len(resolved.Models)),
+	}
+	if rate, ok := rates[group.ID]; ok {
+		choice.UserRateMultiplier = &rate
+	}
+	for _, model := range resolved.Models {
+		modelProtocols := clientModelProtocols(model.Protocols, protocolBaseURLs)
+		if len(modelProtocols) == 0 {
+			continue
+		}
+		choice.Models = append(choice.Models, model.ID)
+		choice.ModelProtocols[model.ID] = modelProtocols
+	}
+	if len(choice.Models) == 0 {
+		choice.Available = false
+		choice.UnavailableReason = "no-chat-models"
+	}
+	return choice
+}
+
+// clientModelProtocols returns protocols supported by both the native adapter
 // and the configured deployment endpoints. Empty metadata remains unavailable.
 func clientModelProtocols(protocols []protocol.ProtocolID, protocolBaseURLs ProtocolBaseURLs) []protocol.ProtocolID {
 	available := make([]protocol.ProtocolID, 0, len(protocols))

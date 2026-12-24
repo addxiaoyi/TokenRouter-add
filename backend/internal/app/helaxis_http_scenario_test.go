@@ -163,7 +163,9 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	user.TokenVersionResolved = true
 	group := routing.Group{ID: 23, Name: "standard", DisplayName: "Standard models", RateMultiplier: 1, RoutingOnly: true, Status: routing.StatusActive}
 	keyRepository := &helaxisKeyRepository{}
-	groups := helaxisGroupRepository{groups: []routing.Group{group}}
+	emptyGroup := routing.Group{ID: 24, Name: "empty", RateMultiplier: 1, Status: routing.StatusActive}
+	claudeCodeGroup := routing.Group{ID: 25, Name: "claude-code", RateMultiplier: 1, Status: routing.StatusActive, ClaudeCodeOnly: true}
+	groups := helaxisGroupRepository{groups: []routing.Group{group, emptyGroup, claudeCodeGroup}}
 	keyService := apikey.NewAPIKeyService(
 		keyRepository,
 		helaxisUserRepository{user: user},
@@ -175,17 +177,29 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	)
 
 	groupID := group.ID
+	catalogueReads := 0
 	catalogueProvider := routing.CatalogueProvider{
 		ProviderSnapshot: provider.ProviderSnapshot{
 			ID: 7, Platform: capability.PlatformOpenAI, Type: capability.ProviderTypeAPIKey,
 			EnabledProtocols: []capability.ProtocolID{capability.ProtocolOpenAIResponses},
 		},
-		GroupIDs: []int64{groupID},
-		Rules:    helaxisCatalogueRules{models: []string{"gpt-scenario"}},
+		ProviderGroupIDs: []int64{groupID},
+		Rules:            helaxisCatalogueRules{models: []string{"gpt-scenario"}},
 	}
+	unrelatedProvider := catalogueProvider
+	unrelatedProvider.ID = 8
+	unrelatedProvider.ProviderGroupIDs = []int64{99}
+	unrelatedProvider.Rules = helaxisCatalogueRules{models: []string{"private-model"}}
 	catalogue := &routing.RequestableCatalogue{
-		Read: func(context.Context, *int64) ([]routing.CatalogueProvider, error) {
-			return []routing.CatalogueProvider{catalogueProvider}, nil
+		Read: func(_ context.Context, scope *int64) ([]routing.CatalogueProvider, error) {
+			catalogueReads++
+			if scope == nil {
+				return []routing.CatalogueProvider{catalogueProvider, unrelatedProvider}, nil
+			}
+			if *scope == groupID {
+				return []routing.CatalogueProvider{catalogueProvider}, nil
+			}
+			return nil, nil
 		},
 		Resolver: routing.RequestableResolver{
 			Attributes: &routing.ModelAttributeService{
@@ -235,6 +249,7 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	reviewed := httptest.NewRecorder()
 	router.ServeHTTP(reviewed, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/device/authorization?user_code="+userCode, "", accessToken))
 	require.Equal(t, http.StatusOK, reviewed.Code, reviewed.Body.String())
+	require.Equal(t, 1, catalogueReads)
 	require.Equal(t, userCode, gjson.Get(reviewed.Body.String(), "data.user_code").String())
 	require.Equal(t, "helAxis", gjson.Get(reviewed.Body.String(), "data.client_name").String())
 	require.Equal(t, int64(30), gjson.Get(reviewed.Body.String(), "data.key_lifetime_days").Int())
@@ -243,13 +258,25 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	require.True(t, gjson.Get(reviewed.Body.String(), "data.groups.0.routing_only").Bool())
 	require.Equal(t, "gpt-scenario", gjson.Get(reviewed.Body.String(), "data.groups.0.models.0").String())
 	require.Equal(t, string(protocol.ProtocolOpenAIResponses), gjson.Get(reviewed.Body.String(), "data.groups.0.model_protocols.gpt-scenario.0").String())
+	require.Equal(t, int64(2), gjson.Get(reviewed.Body.String(), "data.groups.#").Int())
+	require.Equal(t, "empty", gjson.Get(reviewed.Body.String(), "data.groups.1.name").String())
+	require.False(t, gjson.Get(reviewed.Body.String(), "data.groups.1.available").Bool())
+	require.Equal(t, "no-chat-models", gjson.Get(reviewed.Body.String(), "data.groups.1.unavailable_reason").String())
+	require.NotContains(t, reviewed.Body.String(), "private-model")
 	require.NotContains(t, reviewed.Body.String(), "device_code")
 	require.NotContains(t, reviewed.Body.String(), "access_token")
+
+	claudeCodeApproval := httptest.NewRecorder()
+	claudeCodeBody := "{\"user_code\":" + jsonString(t, userCode) + ",\"group_id\":25}"
+	router.ServeHTTP(claudeCodeApproval, helaxisAuthenticatedRequest(http.MethodPost, "/api/v1/helaxis/device/authorization", claudeCodeBody, accessToken))
+	require.Equal(t, http.StatusForbidden, claudeCodeApproval.Code, claudeCodeApproval.Body.String())
+	require.Equal(t, 1, catalogueReads)
 
 	approvalBody := "{\"user_code\":" + jsonString(t, userCode) + ",\"group_id\":23}"
 	approved := httptest.NewRecorder()
 	router.ServeHTTP(approved, helaxisAuthenticatedRequest(http.MethodPost, "/api/v1/helaxis/device/authorization", approvalBody, accessToken))
 	require.Equal(t, http.StatusOK, approved.Code, approved.Body.String())
+	require.Equal(t, 2, catalogueReads)
 	require.Equal(t, "approved", gjson.Get(approved.Body.String(), "data.status").String())
 	require.Equal(t, groupID, gjson.Get(approved.Body.String(), "data.group.id").Int())
 	require.NotContains(t, approved.Body.String(), "access_token")
@@ -261,6 +288,7 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 
 	credentialPoll := helaxisHTTPPost(router, "/api/v1/helaxis/device/status", pollBody, "")
 	require.Equal(t, http.StatusOK, credentialPoll.Code, credentialPoll.Body.String())
+	require.Equal(t, 3, catalogueReads)
 	require.Equal(t, "approved", gjson.Get(credentialPoll.Body.String(), "data.status").String())
 	require.NotEmpty(t, gjson.Get(credentialPoll.Body.String(), "data.credential.access_token").String())
 	require.Equal(t, "https://api.example.com/gateway/v1", gjson.Get(credentialPoll.Body.String(), "data.credential.base_url").String())

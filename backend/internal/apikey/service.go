@@ -2115,6 +2115,28 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 	return availableGroups, nil
 }
 
+// GetAvailableGroupForScope loads one active group and verifies that the payer
+// can bind it. The direct lookup keeps selected-group authorization independent
+// from the full listing used by configuration pages.
+func (s *APIKeyService) GetAvailableGroupForScope(ctx context.Context, userID int64, scope string, groupID int64) (*routing.Group, error) {
+	billingUserID, err := s.KeyBillingUserIDForScope(ctx, userID, scope)
+	if err != nil {
+		return nil, err
+	}
+	user, err := s.userRepo.GetByID(ctx, billingUserID)
+	if err != nil {
+		return nil, fmt.Errorf("get user: %w", err)
+	}
+	group, err := s.groupRepo.GetByID(ctx, groupID)
+	if err != nil {
+		return nil, fmt.Errorf("get group: %w", err)
+	}
+	if group == nil || !group.IsActive() || !s.KeyCanUserBindGroup(ctx, user, group) {
+		return nil, ErrGroupNotAllowed
+	}
+	return group, nil
+}
+
 // GetAvailableGroupsForScopeWithSubscription resolves the payer and intersects
 // its active permitted groups with the chosen subscription plan. Nil
 // subscription ID returns ordinary payer choices; invalid specified funding
