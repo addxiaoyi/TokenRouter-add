@@ -129,6 +129,12 @@ var requiredCSPDirectiveValues = []struct {
 	{"style-src", AliyunCaptchaStaticDomain},
 	{"script-src", StripeDomain},
 	{"frame-src", StripeDomain},
+	// The official page-pay frame starts on the gateway and redirects to
+	// the regional Alipay cashier. Its scripts execute inside that frame.
+	{"frame-src", "https://openapi.alipay.com"},
+	{"frame-src", "https://excashier.alipay.com"},
+	{"frame-src", "https://cashier.alipay.com"},
+	{"frame-src", "https://mapi.alipay.com"},
 	{"script-src", AirwallexStaticDomain},
 	{"script-src", AirwallexCheckoutDomain},
 	{"style-src", AirwallexStaticDomain},

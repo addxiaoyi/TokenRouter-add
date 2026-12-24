@@ -320,6 +320,11 @@ func (e *EasyPay) createAPIPayment(ctx context.Context, req payment.CreatePaymen
 		"return_url": returnURL, "name": req.Subject,
 		"money": req.Amount, "clientip": req.ClientIP,
 	}
+	// PerPay reads this signed EPay field before it creates the Alipay
+	// page-pay URL. The browser cannot change the display mode after signing.
+	if paymentType == payment.TypeAlipay && e.config["paymentMode"] == "qrcode" {
+		params["param"] = "tokenrouter.alipay.inline.v1"
+	}
 	if cid := e.resolveCID(paymentType); cid != "" {
 		params["cid"] = cid
 	}

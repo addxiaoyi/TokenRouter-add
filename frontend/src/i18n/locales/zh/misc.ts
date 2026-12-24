@@ -660,6 +660,7 @@ export default {
     qr: {
       scanToPay: '请扫码支付',
       scanAlipay: '支付宝扫码支付',
+      alipayFrameFallback: '看不到付款码？单独打开支付宝收银台',
       scanWxpay: '微信扫码支付',
       scanAlipayHint: '请使用手机打开支付宝，扫描二维码完成支付',
       scanWxpayHint: '请使用手机打开微信，扫描二维码完成支付',

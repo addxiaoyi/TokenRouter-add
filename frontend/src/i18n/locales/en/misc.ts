@@ -678,6 +678,7 @@ export default {
     qr: {
       scanToPay: 'Scan to Pay',
       scanAlipay: 'Alipay QR Payment',
+      alipayFrameFallback: 'QR code missing? Open Alipay checkout separately',
       scanWxpay: 'WeChat QR Payment',
       scanAlipayHint: 'Open Alipay on your phone and scan the QR code to pay',
       scanWxpayHint: 'Open WeChat on your phone and scan the QR code to pay',
