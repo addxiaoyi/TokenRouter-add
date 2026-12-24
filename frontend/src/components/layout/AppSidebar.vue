@@ -92,208 +92,162 @@
       </span>
     </div>
 
-    <!-- Scrollable Navigation -->
+    <!-- The workspace switch stays reachable while the destination list scrolls. -->
+    <div v-if="isAdmin && !tourActive" class="mx-2.5 mt-1 flex shrink-0 justify-center">
+      <button
+        v-if="sidebarCollapsed"
+        type="button"
+        class="sidebar-link sidebar-link-collapsed w-full"
+        :aria-label="t(showAdmin ? 'nav.sidebar.personal' : 'nav.sidebar.admin')"
+        :title="t(showAdmin ? 'nav.sidebar.personal' : 'nav.sidebar.admin')"
+        @click="selectWorkspace(!showAdmin)"
+      >
+        <Icon name="columns" size="md" />
+      </button>
+      <div v-else v-segmented class="segmented w-full">
+        <button
+          v-for="area in workspaces"
+          :key="area.key"
+          type="button"
+          class="segmented-item h-11 flex-1 text-[13px] lg:h-8"
+          :class="{ 'segmented-item-active': area.admin === showAdmin }"
+          :aria-pressed="area.admin === showAdmin"
+          @click="selectWorkspace(area.admin)"
+        >
+          {{ t('nav.sidebar.' + area.key) }}
+        </button>
+      </div>
+    </div>
+
     <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
-      <!-- Admin View: Semantic Codex groups followed by personal account destinations -->
-      <template v-if="isAdmin">
+      <template v-for="area in workspaces" :key="area.key">
         <div
-          v-for="(section, sectionIndex) in groupedAdminSections"
+          v-for="section in area.sections"
+          v-show="tourActive || area.admin === showAdmin"
           :key="section.key"
           class="sidebar-section"
-          :class="{ 'mt-0': sectionIndex === 0 }"
         >
-          <div
-            class="sidebar-section-title"
-            :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }"
-            :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
+          <div v-if="sidebarCollapsed" class="sidebar-divider" aria-hidden="true"></div>
+          <button
+            v-else
+            type="button"
+            class="sidebar-section-title w-full justify-between rounded-control hover:text-gray-950 focus-visible:ring-2 focus-visible:ring-primary-500/40 dark:hover:text-white"
+            :aria-expanded="isSectionOpen(section.key)"
+            :aria-controls="'sidebar-section-' + area.key + '-' + section.key"
+            :disabled="tourActive"
+            @click="toggleSection(section.key)"
           >
-            <span
-              class="sidebar-section-title-text"
-              :class="{ 'sidebar-section-title-text-collapsed': sidebarCollapsed }"
-            >
-              {{ section.label }}
-            </span>
-          </div>
+            <span class="truncate">{{ t('nav.sidebar.' + section.key) }}</span>
+            <Icon
+              :name="isSectionOpen(section.key) ? 'chevronDown' : 'chevronRight'"
+              size="xs"
+              :animate-on-hover="false"
+            />
+          </button>
+          <div
+            v-show="isSectionOpen(section.key)"
+            :id="'sidebar-section-' + area.key + '-' + section.key"
+          >
+            <template v-for="item in section.items" :key="item.path">
+              <!-- Collapsible group (has children) -->
+              <template v-if="item.children?.length">
+                <button
+                  type="button"
+                  class="sidebar-link mb-0.5 w-full"
+                  :class="{
+                    'sidebar-link-active': isGroupActive(item) && !isGroupExpanded(item),
+                    'sidebar-link-collapsed': sidebarCollapsed,
+                  }"
+                  :aria-label="item.label"
+                  :title="sidebarCollapsed ? item.label : undefined"
+                  :aria-expanded="!sidebarCollapsed && isGroupExpanded(item)"
+                  :aria-controls="`sidebar-group-${item.path}`"
+                  @click="handleGroupClick(item)"
+                >
+                  <Icon :name="item.icon ?? 'home'" size="md" class="shrink-0" />
+                  <span
+                    class="sidebar-label sidebar-label-flex flex-1"
+                    :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
+                    :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
+                  >
+                    <span class="min-w-0 truncate">{{ item.label }}</span>
+                    <Icon
+                      name="chevronDown"
+                      size="xs"
+                      :animate-on-hover="false"
+                      class="h-3.5 w-3.5 flex-shrink-0 opacity-60 transition-transform duration-normal"
+                      :class="isGroupExpanded(item) ? 'rotate-180' : ''"
+                    />
+                  </span>
+                </button>
+                <!-- Children -->
+                <Collapse
+                  :id="`sidebar-group-${item.path}`"
+                  :open="!sidebarCollapsed && isGroupExpanded(item)"
+                  unmount-on-hide
+                >
+                  <div
+                    class="mb-1 ml-3.5 border-l border-black/[0.08] pl-2 dark:border-white/[0.08]"
+                  >
+                    <router-link
+                      v-for="child in item.children"
+                      :key="child.path"
+                      :to="child.path"
+                      class="sidebar-link mb-0.5 h-8 py-1 text-xs"
+                      :class="{ 'sidebar-link-active': route.path === child.path }"
+                      @click="handleMenuItemClick(child.path)"
+                    >
+                      <Icon :name="child.icon ?? 'home'" size="sm" class="shrink-0 opacity-75" />
+                      <span class="min-w-0 truncate">{{ child.label }}</span>
+                    </router-link>
+                  </div>
+                </Collapse>
+              </template>
 
-          <template v-for="item in section.items" :key="item.path">
-            <!-- Collapsible group (has children) -->
-            <template v-if="item.children?.length">
-              <button
-                type="button"
-                class="sidebar-link mb-0.5 w-full"
+              <!-- Normal item (no children) -->
+              <router-link
+                v-else
+                :to="item.path"
+                class="sidebar-link mb-0.5"
                 :class="{
-                  'sidebar-link-active': isGroupActive(item) && !isGroupExpanded(item),
+                  'sidebar-link-active': isActive(item.path),
                   'sidebar-link-collapsed': sidebarCollapsed,
                 }"
+                :aria-label="item.label"
                 :title="sidebarCollapsed ? item.label : undefined"
-                :aria-expanded="!sidebarCollapsed && isGroupExpanded(item)"
-                :aria-controls="`sidebar-group-${item.path}`"
-                @click="handleGroupClick(item)"
+                :id="
+                  item.path === '/admin/providers'
+                    ? 'sidebar-channel-manage'
+                    : item.path === '/admin/groups'
+                      ? 'sidebar-group-manage'
+                      : item.path === '/admin/redeem'
+                        ? 'sidebar-wallet'
+                        : undefined
+                "
+                :data-tour="
+                  item.path === '/keys'
+                    ? 'sidebar-my-keys'
+                    : item.path === '/usage'
+                      ? 'sidebar-usage'
+                      : undefined
+                "
+                @click="handleMenuItemClick(item.path)"
               >
-                <Icon :name="item.icon ?? 'home'" size="sm" class="h-4 w-4 flex-shrink-0" />
                 <span
-                  class="sidebar-label sidebar-label-flex flex-1"
+                  v-if="item.iconSvg"
+                  class="flex-shrink-0 sidebar-svg-icon"
+                  v-html="sanitizeSvg(item.iconSvg)"
+                ></span>
+                <Icon v-else :name="item.icon ?? 'home'" size="md" class="shrink-0" />
+                <span
+                  class="sidebar-label"
                   :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
                   :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
+                  >{{ item.label }}</span
                 >
-                  <span class="min-w-0 truncate">{{ item.label }}</span>
-                  <Icon
-                    name="chevronDown"
-                    size="xs"
-                    :animate-on-hover="false"
-                    class="h-3.5 w-3.5 flex-shrink-0 opacity-60 transition-transform duration-normal"
-                    :class="isGroupExpanded(item) ? 'rotate-180' : ''"
-                  />
-                </span>
-              </button>
-              <!-- Children -->
-              <Collapse
-                :id="`sidebar-group-${item.path}`"
-                :open="!sidebarCollapsed && isGroupExpanded(item)"
-                unmount-on-hide
-              >
-                <div class="mb-1 ml-3.5 border-l border-black/[0.08] pl-2 dark:border-white/[0.08]">
-                  <router-link
-                    v-for="child in item.children"
-                    :key="child.path"
-                    :to="child.path"
-                    class="sidebar-link mb-0.5 h-8 py-1 text-xs"
-                    :class="{ 'sidebar-link-active': route.path === child.path }"
-                    @click="handleMenuItemClick(child.path)"
-                  >
-                    <Icon
-                      :name="child.icon ?? 'home'"
-                      size="xs"
-                      class="h-3.5 w-3.5 flex-shrink-0 opacity-75"
-                    />
-                    <span class="min-w-0 truncate">{{ child.label }}</span>
-                  </router-link>
-                </div>
-              </Collapse>
+              </router-link>
             </template>
-
-            <!-- Normal item (no children) -->
-            <router-link
-              v-else
-              :to="item.path"
-              class="sidebar-link mb-0.5"
-              :class="{
-                'sidebar-link-active': isActive(item.path),
-                'sidebar-link-collapsed': sidebarCollapsed,
-              }"
-              :title="sidebarCollapsed ? item.label : undefined"
-              :id="
-                item.path === '/admin/providers'
-                  ? 'sidebar-channel-manage'
-                  : item.path === '/admin/groups'
-                    ? 'sidebar-group-manage'
-                    : item.path === '/admin/redeem'
-                      ? 'sidebar-wallet'
-                      : undefined
-              "
-              @click="handleMenuItemClick(item.path)"
-            >
-              <span
-                v-if="item.iconSvg"
-                class="flex-shrink-0 sidebar-svg-icon"
-                v-html="sanitizeSvg(item.iconSvg)"
-              ></span>
-              <Icon v-else :name="item.icon ?? 'home'" size="sm" class="h-4 w-4 flex-shrink-0" />
-              <span
-                class="sidebar-label"
-                :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
-                :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
-                >{{ item.label }}</span
-              >
-            </router-link>
-          </template>
-        </div>
-
-        <!-- Personal account destinations for administrators. -->
-        <div class="sidebar-section">
-          <div
-            class="sidebar-section-title"
-            :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }"
-            :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
-          >
-            <span
-              class="sidebar-section-title-text"
-              :class="{ 'sidebar-section-title-text-collapsed': sidebarCollapsed }"
-            >
-              {{ t('nav.myAccount') }}
-            </span>
           </div>
-
-          <router-link
-            v-for="item in accountNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-0.5"
-            :class="{
-              'sidebar-link-active': isActive(item.path),
-              'sidebar-link-collapsed': sidebarCollapsed,
-            }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="
-              item.path === '/keys'
-                ? 'sidebar-my-keys'
-                : item.path === '/usage'
-                  ? 'sidebar-usage'
-                  : undefined
-            "
-            @click="handleMenuItemClick(item.path)"
-          >
-            <span
-              v-if="item.iconSvg"
-              class="flex-shrink-0 sidebar-svg-icon"
-              v-html="sanitizeSvg(item.iconSvg)"
-            ></span>
-            <Icon v-else :name="item.icon ?? 'home'" size="sm" class="h-4 w-4 flex-shrink-0" />
-            <span
-              class="sidebar-label"
-              :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
-              :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
-              >{{ item.label }}</span
-            >
-          </router-link>
-        </div>
-      </template>
-
-      <!-- Regular User View -->
-      <template v-else-if="!appStore.backendModeEnabled">
-        <div class="sidebar-section">
-          <router-link
-            v-for="item in accountNavItems"
-            :key="item.path"
-            :to="item.path"
-            class="sidebar-link mb-0.5"
-            :class="{
-              'sidebar-link-active': isActive(item.path),
-              'sidebar-link-collapsed': sidebarCollapsed,
-            }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="
-              item.path === '/keys'
-                ? 'sidebar-my-keys'
-                : item.path === '/usage'
-                  ? 'sidebar-usage'
-                  : undefined
-            "
-            @click="handleMenuItemClick(item.path)"
-          >
-            <span
-              v-if="item.iconSvg"
-              class="flex-shrink-0 sidebar-svg-icon"
-              v-html="sanitizeSvg(item.iconSvg)"
-            ></span>
-            <Icon v-else :name="item.icon ?? 'home'" size="sm" class="h-4 w-4 flex-shrink-0" />
-            <span
-              class="sidebar-label"
-              :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
-              :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
-              >{{ item.label }}</span
-            >
-          </router-link>
         </div>
       </template>
     </nav>
@@ -455,7 +409,7 @@ import UserAvatar from '@/components/common/UserAvatar.vue'
 import VersionBadge from '@/components/admin/system/VersionBadge.vue'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+import { useMediaQuery, useSessionStorage } from '@vueuse/core'
 import Icon from '@/components/icons/Icon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -468,6 +422,7 @@ import { usePageMeta } from '@/composables/usePageMeta'
 import { useTheme, type ThemePalette } from '@/composables/useTheme'
 import { useNavigationItems, type NavItem } from '@/components/layout/navigationItems'
 import { MEDIA_MIN_LG } from '@/constants/layout'
+import { vSegmented } from '@/directives/segmented'
 
 // AppSidebar.vue renders console navigation, branding, and account controls for
 // desktop rails and mobile drawers. Role-specific destinations come from the
@@ -618,54 +573,185 @@ const paletteOptions: Array<{ id: ThemePalette; label: string; swatch: string }>
   { id: 'indigo', label: '雾靛', swatch: '#5E6AD2' },
 ]
 
-// Semantic Codex section buckets keep the 20+ admin entries scannable without dropping any route.
-const OVERVIEW_PATHS = new Set(['/admin/dashboard', '/admin/ops', '/admin/profit'])
-const RESOURCE_PATHS = new Set([
-  '/admin/providers',
-  '/admin/groups',
-  '/admin/model-management',
-  '/admin/proxies',
-  '/admin/mcp',
-  '/admin/plugins',
-])
-const COMMERCE_PATHS = new Set([
-  '/admin/users',
-  '/admin/teams',
-  '/admin/subscriptions',
-  '/admin/orders',
-  '/admin/redeem',
-  '/admin/promo-codes',
-  '/admin/affiliates',
-  '/admin/risk-control',
-  '/admin/announcements',
-])
+// Section order follows common tasks. Paths refer only to the already filtered
+// catalog so a disabled feature or an uninstalled plugin leaves no placeholder.
+const personalLayout = {
+  workspace: ['/dashboard', '/keys', '/chat', '/creative', '/usage', '/task-history'],
+  billing: [
+    '/purchase',
+    '/subscriptions',
+    '/orders',
+    '/invoice-center',
+    '/ext/starpay.invoice',
+    '/redeem',
+  ],
+  models: [
+    '/models',
+    '/model-quality',
+    '/monitoring',
+    '/usage-ranking',
+    '/ext/helstare.freewatch',
+    '/ext/helstare.groupreports',
+    '/ext/helstare.fingerprint',
+    '/ext/helstare.intelligence',
+  ],
+  rewards: [
+    '/ext/tokenflux.checkin',
+    '/ext/helstare.lottery',
+    '/ext/helstare.exp',
+    '/affiliate',
+    '/ext/helstare.partner',
+    '/ext/helstare.partner/subscribe',
+  ],
+  account: [
+    '/profile',
+    '/team',
+    '/account/verification',
+    '/account/bindings',
+    '/support-tickets',
+    '/custom/legacy-faq',
+  ],
+}
+const adminLayout = {
+  overview: [
+    '/admin/dashboard',
+    '/admin/profit',
+    '/admin/ops',
+    '/admin/usage',
+    '/admin/requests',
+    '/admin/task-history',
+  ],
+  routing: [
+    '/admin/groups',
+    '/admin/providers',
+    '/admin/model-management',
+    '/admin/proxies',
+    '/admin/ext/helstare.freewatch/admin',
+    '/admin/ext/helstare.groupreports/admin',
+    '/admin/ext/helstare.channels',
+  ],
+  members: ['/admin/users', '/admin/teams', '/admin/support-tickets', '/admin/announcements'],
+  sales: [
+    '/admin/orders',
+    '/admin/subscriptions',
+    '/admin/redeem',
+    '/admin/promo-codes',
+    '/admin/affiliates',
+    '/admin/ext/helstare.partner',
+    '/admin/ext/helstare.lottery',
+    '/admin/ext/tokenflux.checkin',
+  ],
+  security: ['/admin/risk-control', '/admin/permissions', '/admin/audit-logs'],
+  system: [
+    '/admin/settings',
+    '/admin/plugins',
+    '/admin/mcp',
+    '/admin/ext/helstare.qqbot',
+    '/admin/ext/helstare.tgbot',
+  ],
+}
 
-const groupedAdminSections = computed(() => {
-  const overview: NavItem[] = []
-  const resources: NavItem[] = []
-  const commerce: NavItem[] = []
-  const system: NavItem[] = []
-
-  for (const item of adminNavItems.value) {
-    if (OVERVIEW_PATHS.has(item.path)) overview.push(item)
-    else if (RESOURCE_PATHS.has(item.path)) resources.push(item)
-    else if (COMMERCE_PATHS.has(item.path)) commerce.push(item)
-    else system.push(item)
+// groupDestinations places each available link once, including new plugin routes.
+// Unassigned links keep their catalog order in the final section. Empty sections
+// disappear when role or payment settings hide their last destination.
+function groupDestinations(items: NavItem[], layout: Record<string, string[]>) {
+  const remaining = new Map(items.map((item) => [item.path, item]))
+  const sections = []
+  for (const [key, paths] of Object.entries(layout)) {
+    const links: NavItem[] = []
+    for (const path of paths) {
+      const item = remaining.get(path)
+      if (!item) continue
+      links.push(item)
+      remaining.delete(path)
+    }
+    if (links.length) sections.push({ key, items: links })
   }
+  if (remaining.size) sections.push({ key: 'more', items: [...remaining.values()] })
+  return sections
+}
 
-  const zh = isZhLocale.value
+// Administrators can browse either menu without leaving their current page.
+// Both menus stay mounted for tours that move between management and personal links.
+const workspaces = computed(() => {
+  const personal = {
+    key: 'personal',
+    admin: false,
+    sections: groupDestinations(accountNavItems.value, personalLayout),
+  }
+  if (!isAdmin.value) return appStore.backendModeEnabled ? [] : [personal]
   return [
-    { key: 'overview', label: zh ? '概览' : 'Overview', items: overview },
-    { key: 'resources', label: zh ? '资源与路由' : 'Routing & Models', items: resources },
-    { key: 'commerce', label: zh ? '商业与风控' : 'Users & Billing', items: commerce },
-    { key: 'system', label: zh ? '审计与系统' : 'Audit & System', items: system },
-  ].filter((section) => section.items.length > 0)
+    personal,
+    { key: 'admin', admin: true, sections: groupDestinations(adminNavItems.value, adminLayout) },
+  ]
 })
+const tourActive = computed(() => Boolean(onboardingStore.getDriverInstance?.()))
+const workspaceOverride = ref<boolean | null>(null)
+const showAdmin = computed(
+  () =>
+    isAdmin.value &&
+    (workspaceOverride.value ??
+      (route.meta.requiresAdmin === true ||
+        isActive('/admin') ||
+        adminNavItems.value.some((item) => route.path === item.path))),
+)
+
+// The compact rail keeps every shortcut available. Returning to the full menu
+// restores the sections folded by the user before the rail collapsed.
+const foldedSections = useSessionStorage('sidebar:folded-sections', new Set<string>())
+
+// isSectionOpen exposes all onboarding targets throughout a guided tour.
+function isSectionOpen(key: string): boolean {
+  return sidebarCollapsed.value || tourActive.value || !foldedSections.value.has(key)
+}
+
+// toggleSection changes the visibility of one set of links.
+function toggleSection(key: string) {
+  if (foldedSections.value.has(key)) foldedSections.value.delete(key)
+  else foldedSections.value.add(key)
+}
+
+// selectWorkspace starts a newly selected menu at the top. The next page
+// navigation follows the destination's workspace, including links from global search.
+function selectWorkspace(admin: boolean) {
+  if (showAdmin.value === admin) return
+  workspaceOverride.value = admin
+  if (sidebarNavRef.value) sidebarNavRef.value.scrollTop = 0
+}
 
 const sidebarNavRef = ref<HTMLElement | null>(null)
 const accountMenuRef = ref<HTMLElement | null>(null)
 const accountMenuOpen = ref(false)
 const groupExpandOverrides = ref<Map<string, boolean>>(new Map())
+
+// Search, browser history and direct links can navigate into a section the user
+// folded earlier. Reveal the selected link and its parent when the path changes.
+watch(
+  () => route.path,
+  () => {
+    workspaceOverride.value = null
+  },
+)
+
+// A plugin may register its link after routing completes. Watch the matching
+// section as well as the path so late contributions can reveal their destination.
+const currentSection = computed(() => {
+  const area = workspaces.value.find((area) => area.admin === showAdmin.value)
+  return area?.sections.find((section) =>
+    section.items.some((item) => isGroupActive(item) || isActive(item.path)),
+  )
+})
+watch(
+  [() => route.path, () => currentSection.value?.key],
+  () => {
+    const section = currentSection.value
+    if (!section) return
+    foldedSections.value.delete(section.key)
+    const parent = section.items.find(isGroupActive)
+    if (parent) groupExpandOverrides.value.delete(parent.path)
+  },
+  { immediate: true },
+)
 
 // Breakpoint changes discard interaction state from the previous presentation,
 // preventing an open drawer or pointer overlay from carrying into another mode.
@@ -808,49 +894,27 @@ onBeforeUnmount(() => {
   padding-right: 0;
 }
 
+.sidebar-section {
+  margin-bottom: 0.75rem;
+}
+
 .sidebar-section-title {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 1.25rem;
-  overflow: hidden;
-  white-space: nowrap;
+  min-height: 2rem;
+  margin-bottom: 0.125rem;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
-.sidebar-section-title-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition:
-    opacity var(--motion-fast) var(--motion-ease),
-    transform var(--motion-fast) var(--motion-ease);
-}
-
-.sidebar-section-title::after {
-  content: '';
-  position: absolute;
-  left: 0.75rem;
-  right: 0.75rem;
-  top: 50%;
+.sidebar-divider {
   height: 1px;
-  background: rgb(229 231 235);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity var(--motion-fast) var(--motion-ease);
+  margin: 0 0.75rem 0.75rem;
+  background: rgb(127 127 127 / 0.2);
 }
 
-.dark .sidebar-section-title::after {
-  background: rgb(255 255 255 / 0.1);
-}
-
-.sidebar-section-title-text-collapsed {
-  opacity: 0;
-  transform: translateX(-4px);
-}
-
-.sidebar-section-title-collapsed::after {
-  opacity: 1;
+@media (max-width: 1023px) {
+  .sidebar-section-title {
+    min-height: 2.75rem;
+  }
 }
 
 .sidebar-label {
@@ -881,8 +945,8 @@ onBeforeUnmount(() => {
 }
 
 .sidebar-svg-icon {
-  width: 1rem;
-  height: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
   color: currentColor;
 }
 

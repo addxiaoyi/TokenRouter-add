@@ -47,6 +47,7 @@ import ExternalLinkIcon from './artwork/external-link'
 import EyeIcon from './artwork/eye'
 import EyeOffIcon from './artwork/eye-off'
 import FileTextIcon from './artwork/file-text'
+import FingerprintIcon from './artwork/fingerprint'
 import FlameIcon from './artwork/flame'
 import FlaskIcon from './artwork/flask'
 import FolderIcon from './artwork/folder'
@@ -176,6 +177,7 @@ export const icons = {
   userPlus: UserPlusIcon,
   users: UsersIcon,
   document: FileTextIcon,
+  fingerprint: FingerprintIcon,
   clipboard: ClipboardIcon,
   copy: CopyIcon,
   inbox: InboxIcon,

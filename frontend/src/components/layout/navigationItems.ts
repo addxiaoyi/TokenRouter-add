@@ -26,10 +26,14 @@ const contributedNavIcons: Readonly<Partial<Record<string, IconName>>> = {
   '/account/bindings': 'link',
   '/ext/helstare.intelligence': 'brain',
   '/ext/helstare.freewatch': 'server',
+  '/ext/helstare.groupreports': 'book',
+  '/ext/helstare.fingerprint': 'fingerprint',
   '/ext/helstare.lottery': 'sparkles',
   '/ext/tokenflux.checkin': 'calendar',
   '/ext/helstare.exp': 'crown',
   '/admin/ext/helstare.qqbot': 'mail',
+  '/admin/ext/helstare.freewatch/admin': 'modalityAudio',
+  '/admin/ext/helstare.groupreports/admin': 'edit',
   '/admin/ext/tokenflux.checkin': 'checkCircle',
 }
 
@@ -227,7 +231,7 @@ export function useNavigationItems(): NavigationItems {
   // because administrators see both sections together in the sidebar.
   const adminNavItems = computed((): NavItem[] => {
     const baseItems: NavItem[] = [
-      { path: '/admin/dashboard', label: t('nav.dashboard'), icon: 'dashboard' as const },
+      { path: '/admin/dashboard', label: t('nav.adminDashboard'), icon: 'dashboard' as const },
       { path: '/admin/profit', label: t('admin.profit.title'), icon: 'dollar' as const },
       ...(adminSettingsStore.opsMonitoringEnabled
         ? [{ path: '/admin/ops', label: t('nav.ops'), icon: 'cpu' as const }]
@@ -261,7 +265,7 @@ export function useNavigationItems(): NavigationItems {
           {
             path: '/admin/subscriptions',
             label: t('nav.userSubscriptions'),
-            icon: 'document' as const,
+            icon: 'inbox' as const,
           },
           // Payment settings control plan management while user subscription management
           // remains available in the same administrator group.
@@ -330,12 +334,12 @@ export function useNavigationItems(): NavigationItems {
                   label: t('nav.paymentDashboard'),
                   icon: 'calculator' as const,
                 },
-                { path: '/admin/orders', label: t('nav.orderManagement'), icon: 'order' as const },
+                { path: '/admin/orders', label: t('nav.orderList'), icon: 'order' as const },
               ],
             },
           ]
         : []),
-      { path: '/admin/usage', label: t('nav.usage'), icon: 'chartBar' as const },
+      { path: '/admin/usage', label: t('nav.platformUsage'), icon: 'database' as const },
       { path: '/admin/requests', label: t('requests.title'), icon: 'search' as const },
       { path: '/admin/task-history', label: t('taskHistory.adminTitle'), icon: 'clock' as const },
       { path: '/admin/audit-logs', label: t('nav.auditLogs'), icon: 'shield' as const },
