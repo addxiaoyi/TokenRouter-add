@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -1659,3 +1660,27 @@ func newEasyPayMapiStub(t *testing.T, basePath, body string) (*EasyPay, string) 
 	}
 	return provider, server.URL
 }
+
+// TestResolveAlipayQRCodeExtractsNativePayload verifies the cashier page's
+// hidden QR payload is returned for local canvas rendering.
+func TestResolveAlipayQRCodeExtractsNativePayload(t *testing.T) {
+	transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, "openapi.alipay.com", req.URL.Host)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`<input name="qrCode" type="hidden" value="https://qr.alipay.com/test123" id="J_qrCode"/>`)),
+			Header:     make(http.Header),
+		}, nil
+	})
+	provider := &EasyPay{httpClient: &http.Client{Transport: transport}}
+	payURL := "https://openapi.alipay.com/gateway.do?method=alipay.trade.page.pay&biz_content=" +
+		url.QueryEscape(`{"qr_pay_mode":"4","qrcode_width":"200"}`)
+	require.Equal(t, "https://qr.alipay.com/test123", provider.resolveAlipayQRCode(context.Background(), payURL))
+	require.Empty(t, provider.resolveAlipayQRCode(context.Background(), "https://example.com/gateway.do"))
+}
+
+// roundTripFunc adapts a function to http.RoundTripper for cashier fixtures.
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+// RoundTrip delegates to the wrapped function.
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

@@ -363,6 +363,13 @@ func (e *EasyPay) createAPIPayment(ctx context.Context, req payment.CreatePaymen
 		payURL = resp.PayURL2
 	}
 	base := e.apiBase()
+	qrCode := resolveEasyPayReturnedRef(base, resp.QRCode)
+	// The Alipay page-pay cashier renders blank inside a cross-origin frame,
+	// so resolve its native QR payload server-side and let the checkout
+	// canvas draw it. Failure keeps the signed cashier URL as the fallback.
+	if qrCode == "" && paymentType == payment.TypeAlipay && e.config["paymentMode"] == "qrcode" {
+		qrCode = e.resolveAlipayQRCode(ctx, resolveEasyPayReturnedRef(base, payURL))
+	}
 	tradeNo := resp.TradeNo
 	if e.config[payment.ConfigEasyPayAllowMerchantOrderNoAsTradeNo] == "true" && tradeNo == req.OrderID {
 		// An echoed merchant number cannot bind a provider transaction. Leave the
@@ -372,8 +379,57 @@ func (e *EasyPay) createAPIPayment(ctx context.Context, req payment.CreatePaymen
 	return &payment.CreatePaymentResponse{
 		TradeNo: tradeNo,
 		PayURL:  resolveEasyPayReturnedRef(base, payURL),
-		QRCode:  resolveEasyPayReturnedRef(base, resp.QRCode),
+		QRCode:  qrCode,
 	}, nil
+}
+
+var alipayQRCodePattern = regexp.MustCompile(`id="J_qrCode"[^>]*value="(https://qr\.alipay\.com/[^"]+)"|value="(https://qr\.alipay\.com/[^"]+)"[^>]*id="J_qrCode"`)
+
+// resolveAlipayQRCode follows a signed Alipay page-pay URL to its cashier
+// page and extracts the native QR payload. Only the official gateway with
+// the embedded QR variant is fetched; any failure returns empty so checkout
+// falls back to opening the cashier separately.
+func (e *EasyPay) resolveAlipayQRCode(ctx context.Context, payURL string) string {
+	target, err := url.Parse(strings.TrimSpace(payURL))
+	if err != nil || target.Scheme != "https" || target.Host != "openapi.alipay.com" ||
+		target.Path != "/gateway.do" || target.Query().Get("method") != "alipay.trade.page.pay" {
+		return ""
+	}
+	var biz struct {
+		QRPayMode string `json:"qr_pay_mode"`
+	}
+	if json.Unmarshal([]byte(target.Query().Get("biz_content")), &biz) != nil || biz.QRPayMode != "4" {
+		return ""
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, payURL, nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36")
+	client := e.httpClient
+	if client == nil {
+		client = &http.Client{Timeout: easypayHTTPTimeout}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxEasypayResponseSize))
+	if err != nil {
+		return ""
+	}
+	match := alipayQRCodePattern.FindSubmatch(body)
+	if match == nil {
+		return ""
+	}
+	if len(match[1]) > 0 {
+		return string(match[1])
+	}
+	return string(match[2])
 }
 
 // resolveEasyPayReturnedRef resolves slash-prefixed response references

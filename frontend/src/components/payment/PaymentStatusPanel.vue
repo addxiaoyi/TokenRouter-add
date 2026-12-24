@@ -118,7 +118,7 @@
 
     <!-- QR payment instructions. -->
     <div
-      v-else-if="showQRCode || alipayFrame"
+      v-else-if="showQRCode"
       class="card overflow-hidden"
       :data-test="isMobileAlipayDeepLink ? 'alipay-qr-fallback' : undefined"
     >
@@ -127,28 +127,15 @@
         <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900 dark:text-white">
           {{ displayPaymentAmount }}
         </p>
-        <!-- Alipay renders the live code itself. The signed gateway URL is a
-             checkout page, not a QR payload suitable for the local canvas. -->
+        <!-- The backend resolves the native Alipay QR payload; the signed
+             cashier page itself renders blank inside a cross-origin frame. -->
         <div
-          v-if="alipayFrame"
-          class="mx-auto mt-4 w-fit max-w-full overflow-hidden rounded-control border border-[#00AEEF]/40 bg-white p-2"
-        >
-          <iframe
-            :title="t('payment.qr.scanAlipay')"
-            :src="alipayFrame"
-            referrerpolicy="no-referrer"
-            sandbox="allow-scripts allow-forms allow-same-origin"
-            class="block h-[224px] w-[224px] max-w-full border-0"
-          ></iframe>
-        </div>
-        <div
-          v-else
           :class="[
             'relative mx-auto mt-5 inline-block max-w-full rounded-control border bg-white p-3',
             qrBorderClass,
           ]"
         >
-          <canvas ref="qrCanvas" class="mx-auto !h-auto !max-w-full"></canvas>
+          <canvas ref="qrCanvas" class="mx-auto block !h-auto !max-w-full"></canvas>
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
               <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />
@@ -192,15 +179,9 @@
           <p v-if="scanHint" class="mt-4 text-sm text-gray-500 dark:text-dark-400">{{
             scanHint
           }}</p>
-          <button
-            v-if="alipayFrame"
-            type="button"
-            class="text-link mt-3 text-sm"
-            @click="reopenPopup"
-          >
+          <button v-if="payUrl" type="button" class="text-link mt-3 text-sm" @click="reopenPopup">
             {{ t('payment.qr.alipayFrameFallback') }}
           </button>
-          <button v-else-if="payUrl" class="btn btn-secondary mt-4 text-sm" @click="reopenPopup">
             <Icon name="externalLink" size="sm" />{{ t('payment.qr.openCashier') }}
           </button>
         </template>
@@ -505,30 +486,6 @@ const isMobileAlipayDeepLink = computed(
 )
 const showQRCode = computed(() => !!qrUrl.value)
 
-// Render only the official, signed page-pay QR variant. Native precreate
-// payloads take precedence. Older full-page and WAP orders retain their
-// original checkout destination when the customer resumes a payment.
-const alipayFrame = computed(() => {
-  if (!isAlipay.value || showQRCode.value || !props.payUrl) return ''
-  try {
-    const target = new URL(props.payUrl)
-    if (
-      target.origin !== 'https://openapi.alipay.com' ||
-      target.pathname !== '/gateway.do' ||
-      target.username ||
-      target.password ||
-      target.hash ||
-      target.searchParams.get('method') !== 'alipay.trade.page.pay' ||
-      !target.searchParams.get('sign')
-    )
-      return ''
-    const fields = JSON.parse(target.searchParams.get('biz_content') || 'null')
-    return fields?.qr_pay_mode === '4' ? props.payUrl : ''
-  } catch {
-    // A non-page-pay URL still belongs to its provider's checkout flow.
-    return ''
-  }
-})
 
 const qrBorderClass = computed(() => {
   if (isAlipay.value) return 'border-[#00AEEF]/40'
