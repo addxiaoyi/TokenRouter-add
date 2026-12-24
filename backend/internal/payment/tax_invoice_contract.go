@@ -6,10 +6,10 @@ import (
 )
 
 // tax_invoice_contract.go defines durable buyer applications and their payment
-// association for Chinese digital invoices. A recharge is not automatically an
-// invoiceable sale: a trusted financial approval is required for each order.
-// Buyer fields, the confirmed platform trade number, collected CNY amount and
-// merchant binding are captured before contacting the invoicing platform.
+// association for Chinese digital invoices. Deployments can require a trusted
+// financial approval for each order or enable customer self-service for matching
+// completed payments. Buyer fields, the confirmed platform trade number, collected
+// CNY amount and merchant binding are captured before contacting the invoicing platform.
 //
 // Storage owns the order lock, unique application and worker lease. The gateway
 // owns transport authentication and returns observations for the original request.
@@ -18,18 +18,23 @@ import (
 // credentials, platform identities and internal lease fields while preserving
 // the buyer's own saved details for review.
 
-// TaxInvoiceConfig binds one approved payment source to its invoicing merchant.
+// TaxInvoiceConfig binds approved checkout instances to one invoicing merchant.
 type TaxInvoiceConfig struct {
 	// Enabled permits creation, synchronization and file retrieval. False leaves
 	// existing owned applications readable without constructing an authenticated gateway.
 	Enabled bool // explicit deployment activation flag
-	// Endpoint, MerchantID, EpayPID and ProviderInstanceID bind an invoice merchant
-	// to one checkout source. Applications capture all four and recovery requires
-	// exact equality with the active deployment binding before contacting upstream.
+	// SelfServiceEnabled admits matching completed orders without a separate
+	// per-order financial approval. Payment identity and amount checks still apply.
+	SelfServiceEnabled bool // deployment policy for customer-initiated applications
+	// Endpoint, MerchantID and EpayPID identify the seller. ProviderInstanceID and
+	// StarPayInstanceID select the original checkout instance for each payment rail.
 	Endpoint           string // complete HTTPS API prefix
 	MerchantID         string // main-site merchant identity
 	EpayPID            string // expected payment merchant identity
-	ProviderInstanceID string // expected checkout instance identity
+	ProviderInstanceID string // EasyPay checkout instance identity
+	// StarPayInstanceID enables balance invoicing only with a compatible PerPay
+	// ledger. Empty leaves those orders available for viewing their history.
+	StarPayInstanceID string // StarPAY balance instance identity
 }
 
 // TaxInvoiceBuyer contains the immutable customer supplied invoice delivery details.
@@ -47,12 +52,13 @@ type TaxInvoice struct {
 	// ID, OrderID, UserID, RequestID, TradeNo and AmountCents are reserved together
 	// before network dispatch. Recovery preserves this association so a lost
 	// response cannot attach a new request or payment to the original buyer.
-	ID          string `json:"id"`           // local application UUID identity
-	OrderID     int64  `json:"-"`            // owned business order identity
-	UserID      int64  `json:"-"`            // authenticated purchasing account identity
-	RequestID   string `json:"-"`            // persistent upstream idempotency identity
-	TradeNo     string `json:"-"`            // confirmed platform payment number
-	AmountCents int64  `json:"amount_cents"` // CNY minor units
+	ID              string `json:"id"`           // local application UUID identity
+	OrderID         int64  `json:"-"`            // owned business order identity
+	UserID          int64  `json:"-"`            // authenticated purchasing account identity
+	RequestID       string `json:"-"`            // persistent upstream idempotency identity
+	TradeNo         string `json:"-"`            // canonical PerPay main-ledger payment number
+	PlatformTradeNo string `json:"-"`            // payment adapter reference retained for identity checks
+	AmountCents     int64  `json:"amount_cents"` // CNY minor units
 	// BuyerType, Title, TaxID and Email retain the customer's first accepted
 	// submission. Apply rejects changed values instead of replacing buyer details
 	// on an application that may already have reached the issuer.
@@ -67,6 +73,7 @@ type TaxInvoice struct {
 	MerchantID         string `json:"-"` // captured main-site merchant identity
 	EpayPID            string `json:"-"` // captured payment merchant identity
 	ProviderInstanceID string `json:"-"` // captured payment instance identity
+	SelfServiceEnabled bool   `json:"-"` // deployment policy captured for reservation
 	// Status starts as UNKNOWN. UNKNOWN, PROCESSING and REVERSING are synchronized;
 	// ISSUED, FAILED and REVERSED stop automatic observation in the business worker.
 	Status string `json:"status"` // latest confirmed workflow status
@@ -91,9 +98,32 @@ type TaxInvoice struct {
 // TaxInvoiceOrder combines payment facts with a trusted financial eligibility decision.
 type TaxInvoiceOrder struct {
 	Order *Order // current persisted payment observation
-	// Approved comes from a trusted sale approval, not payment completion alone;
-	// new applications require this decision alongside confirmed payment and refund checks.
+	// Approved records an active sale approval. Deployments requiring individual
+	// review check this flag again while holding the order lock.
 	Approved bool // active trusted financial approval
+}
+
+// TaxInvoicePaymentIdentity is a fresh signed-provider observation used to map
+// a local StarPAY platform order to the PerPay main-ledger trade number.
+type TaxInvoicePaymentIdentity struct {
+	PlatformOrderID    string // stored payment adapter reference
+	TradeNo            string // canonical invoice ledger reference
+	MerchantOrderID    string // TokenRouter checkout order number
+	ReceiverMerchantID int64  // EPay receiving merchant number
+	AmountCents        int64  // CNY minor units
+	Status             string // confirmed payment state
+}
+
+// TaxInvoiceIdentityProvider queries the configured provider account for the
+// canonical invoice identity of one saved payment reference.
+type TaxInvoiceIdentityProvider interface {
+	TaxInvoicePaymentIdentity(context.Context, string) (*TaxInvoicePaymentIdentity, error)
+}
+
+// TaxInvoicePaymentIdentityResolver resolves the pinned payment adapter for a
+// saved order and returns its verified canonical invoice payment identity.
+type TaxInvoicePaymentIdentityResolver interface {
+	ResolveTaxInvoicePaymentIdentity(context.Context, *Order) (*TaxInvoicePaymentIdentity, error)
 }
 
 // TaxInvoiceView exposes eligibility and the buyer's existing application together.
@@ -151,6 +181,13 @@ type TaxInvoiceStore interface {
 	// binding predicate must precede pagination so suspended accounts cannot occupy
 	// every slot; workers still call Claim before any gateway request.
 	Due(context.Context, TaxInvoiceConfig, time.Time, int) ([]*TaxInvoice, error)
+}
+
+// TaxInvoiceReadiness checks the seller before collecting or reserving buyer details.
+type TaxInvoiceReadiness interface {
+	// CanRequest reads current issuance authorization through the merchant API.
+	// Failure leaves the order unreserved so the buyer can try again later.
+	CanRequest(context.Context) (bool, error)
 }
 
 // TaxInvoiceGateway authenticates commands to one configured upstream merchant account.

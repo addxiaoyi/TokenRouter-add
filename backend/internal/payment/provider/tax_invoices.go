@@ -55,6 +55,7 @@ type perPayInvoiceReply struct {
 	// MerchantID must match the configured account before either invoice state
 	// or a document link can leave the authenticated transport boundary.
 	MerchantID string `json:"merchantId"` // authenticated account response association
+	CanRequest bool   `json:"canRequest"` // merchant issuance authorization decision
 	// Invoice supplies create and query observations. Files responses omit it;
 	// callers still validate a returned observation against the persisted application.
 	Invoice *payment.TaxInvoiceRemote `json:"invoice"` // original invoice record observation
@@ -77,6 +78,16 @@ func NewPerPayInvoices(endpoint, merchantID, apiID, secret string, transport htt
 	return &PerPayInvoices{base: base, merchantID: merchantID, apiID: apiID, secret: secret, client: &http.Client{Timeout: 30 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
+// CanRequest reads the seller's current ability to issue customer invoices.
+// The merchant API checks seller authorization and permanent or subscription
+// access without receiving an order reference or any buyer information.
+func (p *PerPayInvoices) CanRequest(ctx context.Context) (bool, error) {
+	reply, err := p.post(ctx, "readiness", map[string]string{
+		"operation": "starpay.invoice.readiness.v1", "merchantId": p.merchantID,
+	})
+	return reply.CanRequest, err
+}
+
 // Create submits exactly the persisted buyer and platform order identity.
 // It does not accept amount or seller overrides in the signed application.
 // Recovery calls reuse the caller's original request ID and immutable buyer fields.
@@ -95,11 +106,11 @@ func (p *PerPayInvoices) Create(ctx context.Context, invoice *payment.TaxInvoice
 	return reply.Invoice, err
 }
 
-// Query retrieves the original remote invoice record without initiating issuance.
-// The payment service subsequently compares its stored identities and amount.
-// A missing or malformed response remains unresolved and does not permit replacement.
+// Query refreshes the original invoice against the tax platform before returning it.
+// Recovery must observe current issuance state because the local PerPay record can
+// remain UNKNOWN until this signed operation queries the provider.
 func (p *PerPayInvoices) Query(ctx context.Context, id string) (*payment.TaxInvoiceRemote, error) {
-	reply, err := p.post(ctx, "query", map[string]any{"operation": "starpay.invoice.query.v1", "merchantId": p.merchantID, "invoiceId": id})
+	reply, err := p.post(ctx, "refresh", map[string]any{"operation": "starpay.invoice.refresh.v1", "merchantId": p.merchantID, "invoiceId": id})
 	return reply.Invoice, err
 }
 

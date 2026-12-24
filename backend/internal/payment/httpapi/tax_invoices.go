@@ -22,7 +22,8 @@ import (
 
 // GetTaxInvoice returns saved invoice state and current eligibility for one order.
 // Authentication and ownership failures retain the shared HTTP error policy.
-// This read does not contact the provider or initiate a new invoice application.
+// New applications check seller readiness and the original payment reference.
+// Reading a saved invoice uses the local observation maintained by the worker.
 func (h *PaymentHandler) GetTaxInvoice(c *gin.Context) {
 	order, user, ok := h.taxInvoiceIdentity(c)
 	if !ok {

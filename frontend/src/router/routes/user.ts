@@ -249,6 +249,18 @@ export const userRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/invoice-center',
+    name: 'InvoiceCenter',
+    component: () => import('@/views/user/InvoiceCenterView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      titleKey: 'payment.orders.invoiceCenter',
+      descriptionKey: 'payment.orders.invoiceCenterDescription',
+      requiresPayment: true,
+    },
+  },
+  {
     path: '/payment/qrcode',
     name: 'PaymentQRCode',
     component: () => import('@/views/user/PaymentQRCodeView.vue'),

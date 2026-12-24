@@ -18,9 +18,8 @@ import (
 
 // payment_tax_invoices.go assembles optional digital invoicing and its recovery
 // worker. The deployment switch defaults to false and credentials belong to a
-// main-site invoice API account rather than the EasyPay payment account. Enabling
-// the transport does not approve recharge orders: the payment service also requires
-// a trusted financial eligibility record for each individual sale.
+// main-site invoice API account rather than the EasyPay payment account. When the
+// transport is enabled, matching completed orders can use customer self-service.
 //
 // Startup registers one cancellable worker before serving the corresponding HTTP
 // handlers. Each pass processes a bounded page using database leases, making
@@ -47,7 +46,22 @@ func provideTaxInvoices(db *sql.DB, manager *lifecycle.Manager) (*payment.TaxInv
 		}
 		enabled = parsed
 	}
-	cfg := payment.TaxInvoiceConfig{Enabled: enabled, Endpoint: strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_ENDPOINT")), MerchantID: strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_MERCHANT_ID")), EpayPID: strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_EPAY_PID")), ProviderInstanceID: strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_PROVIDER_INSTANCE_ID"))}
+	selfServiceEnabled := enabled
+	if value := strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_SELF_SERVICE_ENABLED")); value != "" {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return nil, errors.New("TOKENROUTER_TAX_INVOICE_SELF_SERVICE_ENABLED must be a boolean")
+		}
+		selfServiceEnabled = parsed
+	}
+	cfg := payment.TaxInvoiceConfig{
+		Enabled: enabled, SelfServiceEnabled: selfServiceEnabled,
+		Endpoint:           strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_ENDPOINT")),
+		MerchantID:         strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_MERCHANT_ID")),
+		EpayPID:            strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_EPAY_PID")),
+		ProviderInstanceID: strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_PROVIDER_INSTANCE_ID")),
+		StarPayInstanceID:  strings.TrimSpace(os.Getenv("TOKENROUTER_TAX_INVOICE_STARPAY_INSTANCE_ID")),
+	}
 	var gateway payment.TaxInvoiceGateway
 	if enabled {
 		var err error

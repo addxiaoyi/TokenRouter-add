@@ -1,13 +1,13 @@
 # 自营订单数电开票
 
-本功能接入 PerPay 商户签名开票接口，处理经财务确认可开票的微信自营订单。支付和权益规则见[支付与权益](../domains/payments_and_entitlements.md)，部署迁移遵循[迁移执行](deployment_and_migrations.md#migration_execution)。
+用户登录后可在「开票中心」(`/invoice-center`) 选择本人已完成的微信、支付宝或 StarPAY 余额支付订单，填写个人或企业购方资料。单笔人民币实付金额必须严格高于 ¥10.00。支付和权益规则见[支付与权益](../domains/payments_and_entitlements.md)，部署迁移遵循[迁移执行](deployment_and_migrations.md#migration_execution)。
 
 ## 启用条件
 
 1. 发票渠道已正式开通，销方、税号、税目、税率和开票员经财务确认。微信商户登录或 OAuth 授权本身不代表这些条件齐备。
-2. PerPay 已提供 `/pay/epay/tax-invoices/{applications,query,files}`，公开 nginx 路由能命中对应服务。配置主站商户 HMAC 凭据，不能复用 EasyPay pid/MD5 密钥。
-3. 业务库已应用 migration 319。服务默认关闭；关闭时保留本人历史申请查询，停止新申请、后台恢复和文件获取。
-4. 财务在受信数据库管理会话为每笔订单记录资格。用户接口只接收购方资料，不能自认资格、指定金额、销方或税率。
+2. 对外代理需转发 `/pay/epay/tax-invoices/{readiness,applications,refresh,files}`。后端使用主站商户 HMAC 凭据签名。商户资格由 `readiness` 返回，服务商的税务登录状态还需单独核对。
+3. 业务库已应用 `332_tax_invoice_self_service_minimum.sql`。服务默认关闭。关闭后用户仍可查看自己的历史申请，新申请、后台恢复和文件获取暂停。
+4. `TOKENROUTER_TAX_INVOICE_SELF_SERVICE_ENABLED=true` 时，用户可对符合支付归属、完成状态、退款、CNY、收款 PID 和支付实例约束的本人订单自助申请。设为 `false` 时，仍要求财务逐笔登记资格。用户接口只接收购方资料，不能指定金额、销方或税率。
 
 ## 部署配置
 
@@ -15,21 +15,23 @@
 
 ```dotenv
 TOKENROUTER_TAX_INVOICE_ENABLED=false
+TOKENROUTER_TAX_INVOICE_SELF_SERVICE_ENABLED=true
 TOKENROUTER_TAX_INVOICE_ENDPOINT=https://star-web.top/pay/epay/tax-invoices/
 TOKENROUTER_TAX_INVOICE_MERCHANT_ID=<主站商户ID>
 TOKENROUTER_TAX_INVOICE_API_ID=<主站HMAC API ID>
 TOKENROUTER_TAX_INVOICE_API_SECRET=<服务端密钥>
 TOKENROUTER_TAX_INVOICE_EPAY_PID=<实际收款pid>
-TOKENROUTER_TAX_INVOICE_PROVIDER_INSTANCE_ID=<本业务支付实例ID>
+TOKENROUTER_TAX_INVOICE_PROVIDER_INSTANCE_ID=<EasyPay支付实例ID>
+TOKENROUTER_TAX_INVOICE_STARPAY_INSTANCE_ID=<StarPAY余额支付实例ID>
 ```
 
-开启时缺失或无效配置使服务初始化失败。密钥仅由后端读取，不进入前端构建、订单快照或日志。当前通道支持微信订单；支付宝订单不会进入申请流程。
+微信和支付宝共用 EasyPay 实例。StarPAY 余额支付使用独立实例，需先在 PerPay 完成迁移 76 并启用余额订单开票。余额实例留空时，仅 EasyPay 订单可申请。两个实例填入相同 ID 会导致服务启动失败。密钥仅由后端读取。
 
-## 财务确认与历史订单
+## 订单范围与历史订单
 
 1. 核对真实自营交易、开票时点、实际商品服务、合同或消费依据。余额充值成功不等于消费完成；按消费或月结开票需要独立的消费归集模型，本功能不实现该资格计算。
-2. 核对 `payment_orders` 的归属、`COMPLETED`、`paid_at`、退款字段、实际 CNY `pay_amount`、回调确认的 `payment_trade_no`、EasyPay 实例和 pid。发票金额固定为整笔实际人民币收款，不采用页面 USD 余额。
-3. 由受信运维/财务在数据库记录 `payment_tax_invoice_eligibility`：`order_id`、可追溯的 `reference`、真实 `approved_by`。以下参数必须由实际核验资料填写，不可批量给所有充值授权。
+2. 核对 `payment_orders` 的归属、`COMPLETED`、`paid_at`、退款字段、实际 CNY `pay_amount`、支付实例和收款 PID。微信和支付宝的 `payment_trade_no` 直接对应 PerPay 流水。余额订单使用平台订单 ID 查询 PerPay，核对 `tradeNo`、业务订单号、收款商户、支付状态和金额。开票金额为整笔实际人民币收款。
+3. 默认自助模式不需要逐笔写入 `payment_tax_invoice_eligibility`。若部署将自助模式关闭，受信运维/财务需在数据库记录每笔订单的 `order_id`、可追溯 `reference` 和真实 `approved_by`。
 
 ```sql
 INSERT INTO payment_tax_invoice_eligibility (order_id, reference, approved_by)
@@ -44,11 +46,11 @@ VALUES ($1, $2, $3);
 
 | 接口 | 返回或效果 |
 | --- | --- |
-| `GET /api/v1/payment/orders/:id/tax-invoice` | 登录用户所属订单的资格和本地发票状态，不调用上游 |
+| `GET /api/v1/payment/orders/:id/tax-invoice` | 已有申请返回本地状态。新申请先核对本人订单，符合条件时查询商户资格，余额订单另核对支付流水 |
 | `POST /api/v1/payment/orders/:id/tax-invoice` | 接受 `buyer_type/title/tax_id/email`，持久保存原申请后提交 |
 | `GET /api/v1/payment/orders/:id/tax-invoice/file` | 仅启用状态且已开票时获取新的临时 HTTPS 文件链接 |
 
-个人税号为空，企业需要税号；抬头与邮箱必填。申请创建后购方、订单、金额、渠道和资格快照不可修改。重复提交相同资料返回原记录，冲突资料被拒绝。
+个人税号为空，企业需要税号；抬头与邮箱必填。申请创建后购方、订单、金额、渠道和资格策略快照不可修改。重复提交相同资料返回原记录，冲突资料被拒绝。实付金额 ¥10.00 及以下不显示可申请入口，后端也会拒绝直接申请。
 
 后台每 30 秒处理当前入口、主站商户、支付 pid 和支付实例下最多 20 笔到期 UNKNOWN/PROCESSING/REVERSING，以数据库租约避免并发覆盖。旧绑定申请保留在库，恢复原绑定后继续处理，不占用当前绑定的批次。未收到平台发票 ID 时，恢复复用原 requestId 和原正文；已收到 ID 后只查询原记录。超时、503、响应身份/金额不一致和未知失败码保留不确定状态。只有 ISSUED 且带发票号才显示已开票。
 
@@ -58,7 +60,7 @@ VALUES ($1, $2, $3);
 
 UNKNOWN/PROCESSING/ISSUED/REVERSING 与退款在同一订单行上互斥。已核验的 FAILED（未发送、明确参数/权限拒绝或微信 ISSUE_FAILED）和 REVERSED 允许退款；传输失败不能转为 FAILED 来解锁。
 
-当前不发起红冲。PerPay 签名 `/query` 读取平台本地状态，不等于即时向税局核验；平台文件接口会再核查已开票状态。外部红冲需在平台受控刷新并同步业务记录后才能解除业务退款锁，当前没有业务侧自动红冲同步闭环。不得直接删申请或手工将未知结果改成 FAILED。
+后台通过 PerPay 签名接口 `/refresh` 刷新已有申请，下载文件时平台再次核查开票状态。红冲由外部平台处理，确认红冲结果并同步业务记录后才能解除退款锁。对结果未知的申请，保留原记录并继续核对。
 
 ## 验收范围
 

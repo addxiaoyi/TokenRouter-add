@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/payment"
@@ -14,8 +15,8 @@ import (
 
 // tax_invoices.go persists one buyer application per payment order and leases
 // recovery work without keeping database transactions open during provider calls.
-// Reservation locks the owned payment row before checking current financial
-// approval and inserting its immutable snapshot. Concurrent identical submissions
+// Reservation locks the owned payment row before checking current eligibility
+// and inserting its immutable snapshot. Concurrent identical submissions
 // return that original record, while changed buyer or merchant details fail.
 // The migration's order trigger shares this lock with refund transitions.
 //
@@ -28,10 +29,10 @@ import (
 const (
 	// These column lists keep scan order shared across reads and claim returns,
 	// while explicit projections prevent schema additions from changing decoding.
-	taxInvoiceColumns = `id,order_id,user_id,request_id,trade_no,amount_cents,buyer_type,title,tax_id,email,
+	taxInvoiceColumns = `id,order_id,user_id,request_id,trade_no,platform_trade_no,amount_cents,buyer_type,title,tax_id,email,
 		endpoint,merchant_id,epay_pid,provider_instance_id,status,remote_id,invoice_no,error_code,
 		updated_at,next_sync_at,lease_until`
-	taxInvoiceOrderSQL = `SELECT p.id,p.user_id,p.pay_amount,p.payment_type,p.payment_trade_no,p.provider_instance_id,
+	taxInvoiceOrderSQL = `SELECT p.id,p.user_id,p.pay_amount,p.payment_type,p.payment_trade_no,p.out_trade_no,p.provider_instance_id,
 		p.provider_key,p.provider_snapshot,p.status,p.refund_amount,p.refund_at,p.refund_requested_at,p.paid_at,
 		EXISTS(SELECT 1 FROM payment_tax_invoice_eligibility e WHERE e.order_id=p.id AND e.revoked_at IS NULL)
 		FROM payment_orders p WHERE p.id=$1 AND p.user_id=$2`
@@ -109,14 +110,18 @@ func (s *TaxInvoiceStore) Reserve(ctx context.Context, invoice *payment.TaxInvoi
 	if err = validate(order); err != nil {
 		return nil, err
 	}
-	// The trigger freezes the approval reference under the same order lock and
-	// independently rejects refund or ownership changes before this reservation commits.
+	// The trigger freezes a finance approval or the self-service policy under the
+	// same order lock, and rechecks payment and refund state before commit.
+	_, err = tx.ExecContext(ctx, "SELECT set_config('tokenrouter.tax_invoice_self_service',$1,true)", strconv.FormatBool(invoice.SelfServiceEnabled))
+	if err != nil {
+		return nil, fmt.Errorf("set tax invoice application policy: %w", err)
+	}
 	reserved, err := scanTaxInvoice(tx.QueryRowContext(ctx, `INSERT INTO payment_tax_invoices
-		(id,order_id,user_id,request_id,trade_no,amount_cents,buyer_type,title,tax_id,email,
+		(id,order_id,user_id,request_id,trade_no,platform_trade_no,amount_cents,buyer_type,title,tax_id,email,
 		endpoint,merchant_id,epay_pid,provider_instance_id,status,updated_at,next_sync_at)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'UNKNOWN',$15,$15)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'UNKNOWN',$16,$16)
 		RETURNING `+taxInvoiceColumns,
-		invoice.ID, invoice.OrderID, invoice.UserID, invoice.RequestID, invoice.TradeNo, invoice.AmountCents,
+		invoice.ID, invoice.OrderID, invoice.UserID, invoice.RequestID, invoice.TradeNo, invoice.PlatformTradeNo, invoice.AmountCents,
 		invoice.BuyerType, invoice.Title, invoice.TaxID, invoice.Email, invoice.Endpoint, invoice.MerchantID,
 		invoice.EpayPID, invoice.ProviderInstanceID, invoice.UpdatedAt.UTC().Truncate(time.Microsecond)))
 	if err != nil {
@@ -168,12 +173,12 @@ func (s *TaxInvoiceStore) Save(ctx context.Context, invoice *payment.TaxInvoice)
 	updated, err := s.db.ExecContext(ctx, `UPDATE payment_tax_invoices SET
 		status=$2,remote_id=$3,invoice_no=$4,error_code=$5,updated_at=$6,next_sync_at=$7,lease_until='epoch'
 		WHERE id=$1 AND lease_until=$8 AND lease_until>clock_timestamp()
-		AND order_id=$9 AND user_id=$10 AND request_id=$11 AND trade_no=$12 AND amount_cents=$13
-		AND buyer_type=$14 AND title=$15 AND tax_id=$16 AND email=$17 AND endpoint=$18
-		AND merchant_id=$19 AND epay_pid=$20 AND provider_instance_id=$21`,
+		AND order_id=$9 AND user_id=$10 AND request_id=$11 AND trade_no=$12 AND platform_trade_no=$13 AND amount_cents=$14
+		AND buyer_type=$15 AND title=$16 AND tax_id=$17 AND email=$18 AND endpoint=$19
+		AND merchant_id=$20 AND epay_pid=$21 AND provider_instance_id=$22`,
 		invoice.ID, invoice.Status, invoice.RemoteID, invoice.InvoiceNo, invoice.ErrorCode,
 		invoice.UpdatedAt.UTC(), invoice.NextSyncAt.UTC(), invoice.LeaseUntil.UTC(),
-		invoice.OrderID, invoice.UserID, invoice.RequestID, invoice.TradeNo, invoice.AmountCents,
+		invoice.OrderID, invoice.UserID, invoice.RequestID, invoice.TradeNo, invoice.PlatformTradeNo, invoice.AmountCents,
 		invoice.BuyerType, invoice.Title, invoice.TaxID, invoice.Email, invoice.Endpoint,
 		invoice.MerchantID, invoice.EpayPID, invoice.ProviderInstanceID)
 	if err != nil {
@@ -199,8 +204,11 @@ func (s *TaxInvoiceStore) Due(ctx context.Context, binding payment.TaxInvoiceCon
 	}
 	rows, err := s.db.QueryContext(ctx, "SELECT "+taxInvoiceColumns+` FROM payment_tax_invoices
 		WHERE status IN ('UNKNOWN','PROCESSING','REVERSING') AND next_sync_at<=$1 AND lease_until<=$1
-		AND endpoint=$2 AND merchant_id=$3 AND epay_pid=$4 AND provider_instance_id=$5
-		ORDER BY next_sync_at,id LIMIT $6`, now.UTC(), binding.Endpoint, binding.MerchantID, binding.EpayPID, binding.ProviderInstanceID, limit)
+		AND endpoint=$2 AND merchant_id=$3 AND epay_pid=$4
+		AND ((provider_instance_id=$5 AND platform_trade_no IN ('',trade_no))
+			OR ($6<>'' AND provider_instance_id=$6 AND platform_trade_no NOT IN ('',trade_no)))
+		ORDER BY next_sync_at,id LIMIT $7`, now.UTC(), binding.Endpoint, binding.MerchantID,
+		binding.EpayPID, binding.ProviderInstanceID, binding.StarPayInstanceID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read due tax invoices: %w", err)
 	}
@@ -230,7 +238,7 @@ func (s *TaxInvoiceStore) Due(ctx context.Context, binding payment.TaxInvoiceCon
 // application from a failure that must stop dispatch or publication.
 func scanTaxInvoice(row taxInvoiceScanner) (*payment.TaxInvoice, error) {
 	invoice := &payment.TaxInvoice{}
-	err := row.Scan(&invoice.ID, &invoice.OrderID, &invoice.UserID, &invoice.RequestID, &invoice.TradeNo,
+	err := row.Scan(&invoice.ID, &invoice.OrderID, &invoice.UserID, &invoice.RequestID, &invoice.TradeNo, &invoice.PlatformTradeNo,
 		&invoice.AmountCents, &invoice.BuyerType, &invoice.Title, &invoice.TaxID, &invoice.Email,
 		&invoice.Endpoint, &invoice.MerchantID, &invoice.EpayPID, &invoice.ProviderInstanceID,
 		&invoice.Status, &invoice.RemoteID, &invoice.InvoiceNo, &invoice.ErrorCode,
@@ -248,7 +256,7 @@ func scanTaxInvoiceOrder(row taxInvoiceScanner) (*payment.TaxInvoiceOrder, error
 	order := &payment.Order{}
 	var snapshot []byte
 	var approved bool
-	err := row.Scan(&order.ID, &order.UserID, &order.PayAmount, &order.PaymentType, &order.PaymentTradeNo,
+	err := row.Scan(&order.ID, &order.UserID, &order.PayAmount, &order.PaymentType, &order.PaymentTradeNo, &order.OutTradeNo,
 		&order.ProviderInstanceID, &order.ProviderKey, &snapshot, &order.Status, &order.RefundAmount,
 		&order.RefundAt, &order.RefundRequestedAt, &order.PaidAt, &approved)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -269,7 +277,13 @@ func scanTaxInvoiceOrder(row taxInvoiceScanner) (*payment.TaxInvoiceOrder, error
 // Candidate local and request IDs are intentionally excluded: a second browser
 // submission receives the first persisted identity when all business facts match.
 func sameTaxInvoiceApplication(a, b *payment.TaxInvoice) bool {
-	return a.OrderID == b.OrderID && a.UserID == b.UserID && a.TradeNo == b.TradeNo &&
+	platformTradeNo := a.PlatformTradeNo
+	// Earlier EasyPay applications saved one reference. Compare that reference
+	// with both fields on a repeated application without changing the stored row.
+	if platformTradeNo == "" {
+		platformTradeNo = a.TradeNo
+	}
+	return a.OrderID == b.OrderID && a.UserID == b.UserID && a.TradeNo == b.TradeNo && platformTradeNo == b.PlatformTradeNo &&
 		a.AmountCents == b.AmountCents && a.BuyerType == b.BuyerType && a.Title == b.Title &&
 		a.TaxID == b.TaxID && a.Email == b.Email && a.Endpoint == b.Endpoint &&
 		a.MerchantID == b.MerchantID && a.EpayPID == b.EpayPID && a.ProviderInstanceID == b.ProviderInstanceID

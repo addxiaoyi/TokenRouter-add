@@ -1,0 +1,191 @@
+<template>
+  <section class="space-y-5" :aria-busy="loading">
+    <header
+      class="flex flex-wrap items-end justify-between gap-4 border-b border-black/[0.08] pb-4 dark:border-white/[0.08]"
+    >
+      <div>
+        <h1 class="page-title">{{ t('payment.orders.invoiceCenter') }}</h1>
+        <p class="mt-2 text-sm text-gray-600 dark:text-dark-300">
+          {{ t('payment.orders.invoiceCenterHint') }}
+        </p>
+      </div>
+      <button type="button" class="btn btn-secondary" :disabled="loading" @click="loadOrders">
+        {{ t('common.refresh') }}
+      </button>
+    </header>
+
+    <p class="text-sm text-gray-600 dark:text-dark-300">
+      {{ t('payment.orders.invoiceEligibilityRule') }}
+    </p>
+    <div
+      v-if="error"
+      role="alert"
+      class="card flex flex-wrap items-center justify-between gap-3 p-4 text-sm text-red-600 dark:text-red-400"
+    >
+      <p>{{ error }}</p>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" @click="loadOrders">
+        {{ t('common.retry') }}
+      </button>
+    </div>
+    <div
+      v-if="loading && !orders.length"
+      role="status"
+      class="card p-5 text-sm text-gray-500 dark:text-dark-300"
+    >
+      {{ t('payment.orders.loadingInvoiceOrders') }}
+    </div>
+    <div v-else-if="!error && !orders.length" class="card p-6">
+      <h2 class="text-base font-semibold">{{ t('payment.orders.empty') }}</h2>
+      <p class="mt-2 text-sm text-gray-600 dark:text-dark-300">
+        {{ t('payment.orders.noInvoiceOrdersHint') }}
+      </p>
+    </div>
+    <template v-else-if="orders.length">
+      <p
+        v-if="!loading && !candidateOrders.length"
+        role="status"
+        class="text-sm text-gray-600 dark:text-dark-300"
+      >
+        {{ t('payment.orders.noInvoiceEligibleOrders') }}
+      </p>
+      <OrderTable :orders="orders" :loading="loading">
+        <template #actions="{ row }">
+          <button
+            type="button"
+            class="btn btn-sm"
+            :class="isInvoiceCandidate(row) ? 'btn-primary' : 'btn-secondary'"
+            @click="selectOrder(row)"
+          >
+            {{
+              isInvoiceCandidate(row)
+                ? t('payment.orders.checkInvoiceEligibility')
+                : t('payment.orders.viewInvoiceRecord')
+            }}
+          </button>
+        </template>
+      </OrderTable>
+    </template>
+
+    <fieldset v-if="pagination.total > 0" :disabled="loading">
+      <Pagination
+        :page="pagination.page"
+        :total="pagination.total"
+        :page-size="pagination.pageSize"
+        @update:page="changePage"
+        @update:pageSize="changePageSize"
+      />
+    </fieldset>
+
+    <BaseDialog
+      :show="!!selectedOrder"
+      :title="selectedOrder ? `${t('payment.orders.orderId')} #${selectedOrder.id}` : ''"
+      @close="closeOrder"
+    >
+      <div v-if="selectedOrder" class="space-y-4">
+        <dl class="space-y-2 text-sm">
+          <div class="flex flex-wrap justify-between gap-2">
+            <dt class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.orderNo') }}</dt>
+            <dd class="break-all font-mono">{{ selectedOrder.out_trade_no }}</dd>
+          </div>
+          <div class="flex flex-wrap justify-between gap-2">
+            <dt class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.payAmount') }}</dt>
+            <dd>{{ formatPaymentAmount(selectedOrder.pay_amount, selectedOrder.currency) }}</dd>
+          </div>
+        </dl>
+        <TaxInvoicePanel :key="selectedOrder.id" :order-id="selectedOrder.id" />
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="closeOrder">
+          {{ t('common.close') }}
+        </button>
+      </template>
+    </BaseDialog>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { paymentAPI } from '@/api/payment'
+import type { PaymentOrder } from '@/api/payment.types'
+import BaseDialog from '@/components/common/BaseDialog.vue'
+import Pagination from '@/components/common/Pagination.vue'
+import OrderTable from '@/components/payment/OrderTable.vue'
+import TaxInvoicePanel from '@/components/payment/TaxInvoicePanel.vue'
+import { extractI18nErrorMessage } from '@/utils/apiError'
+import { formatPaymentAmount } from '@/utils/payment/currency'
+
+const MIN_INVOICE_PAYMENT_CNY = 10
+const { t } = useI18n()
+const orders = ref<PaymentOrder[]>([])
+const loading = ref(false)
+const error = ref('')
+const selectedOrder = ref<PaymentOrder | null>(null)
+const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
+const candidateOrders = computed(() => orders.value.filter(isInvoiceCandidate))
+let disposed = false
+
+// Every owned order retains access to its saved application, including refunded orders.
+// The server decides merchant, provider and new-application eligibility when opened.
+function isInvoiceCandidate(order: PaymentOrder): boolean {
+  return (
+    order.status === 'COMPLETED' &&
+    (order.currency || '').trim().toUpperCase() === 'CNY' &&
+    order.pay_amount > MIN_INVOICE_PAYMENT_CNY
+  )
+}
+
+async function loadOrders(): Promise<void> {
+  if (loading.value || disposed) return
+  loading.value = true
+  error.value = ''
+  try {
+    const reply = await paymentAPI.getMyOrders({
+      page: pagination.page,
+      page_size: pagination.pageSize,
+    })
+    if (disposed) return
+    orders.value = reply.data.items || []
+    pagination.total = reply.data.total || 0
+  } catch (failure) {
+    if (!disposed) {
+      error.value = extractI18nErrorMessage(
+        failure,
+        t,
+        'payment.errors',
+        t('payment.orders.loadInvoiceOrdersFailed'),
+      )
+    }
+  } finally {
+    if (!disposed) loading.value = false
+  }
+}
+
+function changePage(page: number): void {
+  if (loading.value) return
+  pagination.page = page
+  orders.value = []
+  void loadOrders()
+}
+
+function changePageSize(pageSize: number): void {
+  if (loading.value) return
+  pagination.pageSize = pageSize
+  pagination.page = 1
+  orders.value = []
+  void loadOrders()
+}
+
+function selectOrder(order: PaymentOrder): void {
+  selectedOrder.value = order
+}
+
+function closeOrder(): void {
+  selectedOrder.value = null
+}
+
+onMounted(loadOrders)
+onBeforeUnmount(() => {
+  disposed = true
+})
+</script>

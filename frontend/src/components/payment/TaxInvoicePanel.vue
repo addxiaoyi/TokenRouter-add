@@ -150,7 +150,9 @@
     </form>
 
     <div v-else class="space-y-2">
-      <p v-if="!error" class="text-sm text-gray-500 dark:text-gray-400">{{ t('unavailable') }}</p>
+      <p v-if="!error" role="status" class="text-sm text-gray-500 dark:text-gray-400">
+        {{ refusalMessage }}
+      </p>
       <button class="btn btn-secondary" :disabled="loading" @click="refreshInvoice">{{
         t('refresh')
       }}</button>
@@ -165,6 +167,7 @@ import { taxInvoicesAPI } from '@/api/taxInvoices'
 import type { TaxInvoiceBuyer, TaxInvoiceState } from '@/api/taxInvoices.types'
 import en from '@/i18n/locales/en/taxInvoice'
 import zh from '@/i18n/locales/zh/taxInvoice'
+import { extractApiErrorCode } from '@/utils/apiError'
 
 // TaxInvoicePanel.vue collects buyer details and follows one order's original tax
 // invoice application. The backend owns eligibility, invoice amounts, and seller
@@ -215,7 +218,7 @@ const controller = new AbortController()
 let disposed = false
 let polls = 0
 let pollTimer: ReturnType<typeof setTimeout> | undefined
-// rejectedSubmission records a known validation rejection until an authoritative
+// rejectedSubmission records a known application rejection until an authoritative
 // empty read confirms that unlocking buyer editing cannot replace a stored snapshot.
 let rejectedSubmission = false
 
@@ -223,7 +226,17 @@ let rejectedSubmission = false
 // creation is enabled and requires both issuance status and a document number.
 const invoice = computed(() => state.value?.invoice)
 const savedBuyer = computed(() => invoice.value || attemptedBuyer.value)
-const visible = computed(() => !!(state.value?.enabled || savedBuyer.value || error.value))
+const visible = computed(
+  () => !!(state.value?.enabled || state.value?.reason || savedBuyer.value || error.value),
+)
+const refusalMessage = computed(() => {
+  // Only expose known, localized reasons. Older servers may omit the reason or
+  // return a code from a newer version of the eligibility rules.
+  const code = state.value?.reason
+  return code && Object.prototype.hasOwnProperty.call(en.refusal, code)
+    ? t(`refusal.${code}`)
+    : t('unavailable')
+})
 const hasDocument = computed(() => invoice.value?.status === 'ISSUED' && !!invoice.value.invoice_no)
 const canDownload = computed(() => state.value?.enabled && hasDocument.value)
 const canRetry = computed(
@@ -298,11 +311,27 @@ async function refreshInvoice() {
   }
 }
 
+// rejectedBeforeSubmission reports whether an application failed before storage.
+// A generic conflict can also mean the order already has an application, so only
+// these specific eligibility refusals permit edits after an empty status read.
+function rejectedBeforeSubmission(failure: unknown): boolean {
+  if (!failure || typeof failure !== 'object' || !('status' in failure)) return false
+  if (failure.status === 400) return true
+  if (failure.status !== 409) return false
+  const code = extractApiErrorCode(failure)
+  return (
+    code === 'TAX_INVOICE_PAYMENT_MAPPING' ||
+    code === 'TAX_INVOICE_CHANNEL' ||
+    code === 'TAX_INVOICE_INELIGIBLE' ||
+    code === 'TAX_INVOICE_DISABLED'
+  )
+}
+
 // submitInvoice submits or explicitly retries one immutable buyer snapshot.
 // Existing applications remain read-only because the backend worker recovers
 // unknown results using their original request identities. A network error may
 // arrive after issuance began, so the customer can only retry the unchanged
-// snapshot until a stored application is found. A validation rejection permits
+// snapshot until a stored application is found. A confirmed rejection permits
 // editing after a successful empty read. Backend idempotency remains authoritative
 // across reloads; the browser never generates a replacement request identity.
 async function submitInvoice() {
@@ -340,15 +369,13 @@ async function submitInvoice() {
     if (!disposed) state.value = reply.data
   } catch (failure) {
     if (!disposed) {
-      const wasRejected =
-        typeof failure === 'object' &&
-        failure !== null &&
-        'status' in failure &&
-        failure.status === 400
-      rejectedSubmission = wasRejected
+      rejectedSubmission = rejectedBeforeSubmission(failure)
       await refreshInvoice()
-      if (!disposed && !invoice.value)
-        error.value = t(wasRejected && !attemptedBuyer.value ? 'submitRejected' : 'submitError')
+      if (disposed || invoice.value) return
+      // An empty read after an explicit refusal restores the draft. If eligibility
+      // has changed, display the current reason in place of a generic submission error.
+      if (attemptedBuyer.value) error.value = t('submitError')
+      else if (state.value?.eligible) error.value = t('submitRejected')
     }
   } finally {
     if (!disposed) {

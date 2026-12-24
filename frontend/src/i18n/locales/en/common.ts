@@ -221,6 +221,7 @@ export default {
     buySubscription: 'Top Up / Plans',
     docs: 'Docs',
     myOrders: 'My Orders',
+    invoiceCenter: 'Invoices',
     orderManagement: 'Orders',
     paymentDashboard: 'Overview',
     paymentConfig: 'Payment Config',

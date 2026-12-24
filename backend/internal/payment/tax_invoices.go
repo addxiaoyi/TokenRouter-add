@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -18,10 +19,10 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 )
 
-// tax_invoices.go admits financially approved orders and recovers their original
+// tax_invoices.go admits eligible completed orders and recovers their original
 // invoice applications. Buyer ownership and payment snapshots are checked before
 // storage reserves the application under the payment order lock. That reservation
-// supplies a stable request identity before any network operation, allowing the
+// supplies a stable request identity before sending buyer details, allowing the
 // same request to survive browser cancellation, process restart and an upstream
 // response that was lost after the tax invoice was issued.
 //
@@ -34,16 +35,19 @@ import (
 // These bounds limit one recovery pass and prevent frequent queries from moving
 // unresolved applications ahead of older work indefinitely.
 const (
-	taxInvoiceBatch = 20
-	taxInvoiceDelay = 30 * time.Second
+	taxInvoiceBatch              = 20
+	taxInvoiceDelay              = 30 * time.Second
+	taxInvoiceMinimumAmountCents = 1000
 )
 
 // Invoice identifiers and buyer values follow the existing merchant API contract;
 // validating them locally prevents persistently unprocessable applications.
 var (
-	taxInvoiceIdentity = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
-	taxInvoiceTrade    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	taxInvoiceTaxID    = regexp.MustCompile(`^[A-Z0-9]{15,20}$`)
+	taxInvoiceIdentity       = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)
+	taxInvoiceTrade          = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	taxInvoiceCanonicalTrade = regexp.MustCompile(`^[a-f0-9]{32}$`)
+	taxInvoicePlatformTrade  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+	taxInvoiceTaxID          = regexp.MustCompile(`^[A-Z0-9]{15,20}$`)
 )
 
 // TaxInvoices owns admission and recovery for one configured invoicing merchant.
@@ -52,8 +56,9 @@ type TaxInvoices struct {
 	store  TaxInvoiceStore  // durable order and application persistence
 	// gateway may be nil only in disabled deployments. Entry points check
 	// enablement before creation, synchronization or file retrieval can use it.
-	gateway TaxInvoiceGateway // authenticated invoice transport boundary
-	clock   func() time.Time  // current UTC observation clock
+	gateway          TaxInvoiceGateway                 // authenticated invoice transport boundary
+	identityResolver TaxInvoicePaymentIdentityResolver // pinned provider identity lookup
+	clock            func() time.Time                  // current UTC observation clock
 }
 
 // NewTaxInvoices validates enabled deployment identity before accepting work.
@@ -71,20 +76,33 @@ func NewTaxInvoices(config TaxInvoiceConfig, store TaxInvoiceStore, gateway TaxI
 		if gateway == nil || !taxInvoiceIdentity.MatchString(config.MerchantID) || !taxInvoiceIdentity.MatchString(config.EpayPID) || !taxInvoiceIdentity.MatchString(config.ProviderInstanceID) {
 			return nil, errors.New("complete tax invoice merchant binding is required")
 		}
+		if config.StarPayInstanceID != "" && (!taxInvoiceIdentity.MatchString(config.StarPayInstanceID) || config.StarPayInstanceID == config.ProviderInstanceID) {
+			return nil, errors.New("StarPAY invoicing requires a distinct balance payment instance")
+		}
 	}
 	return &TaxInvoices{config: config, store: store, gateway: gateway, clock: time.Now}, nil
 }
 
-// View returns an owned application's saved state and current admission reason.
-// It performs no upstream request, so polling remains bounded by the background
-// worker schedule and disabled deployments can still display saved buyer records.
+// SetIdentityResolver connects the pinned StarPAY provider during application
+// assembly. Set it before serving requests so balance orders can be matched
+// against the receiving merchant's ledger.
+func (s *TaxInvoices) SetIdentityResolver(resolver TaxInvoicePaymentIdentityResolver) {
+	s.identityResolver = resolver
+}
+
+// View returns an owned application's saved state or checks a new application.
+// Reading an existing application stays local so polling can show progress
+// even while the seller service is unavailable.
 func (s *TaxInvoices) View(ctx context.Context, orderID, userID int64) (*TaxInvoiceView, error) {
 	order, invoice, err := s.store.Read(ctx, orderID, userID)
 	if err != nil {
 		return nil, err
 	}
-	reason := s.refusal(order)
-	return &TaxInvoiceView{Enabled: s.config.Enabled, Eligible: reason == "", Reason: reason, Invoice: invoice}, nil
+	if invoice != nil {
+		return &TaxInvoiceView{Enabled: s.config.Enabled && s.sameBinding(invoice), Invoice: invoice}, nil
+	}
+	_, reason := s.admission(ctx, order)
+	return &TaxInvoiceView{Enabled: s.config.Enabled, Eligible: reason == "", Reason: reason}, nil
 }
 
 // Apply reserves immutable buyer details and attempts the original invoice request.
@@ -116,19 +134,33 @@ func (s *TaxInvoices) Apply(ctx context.Context, orderID, userID int64, buyer Ta
 		}
 		return s.View(ctx, orderID, userID)
 	}
-	if reason := s.refusal(order); reason != "" {
+	identity, reason := s.admission(ctx, order)
+	switch reason {
+	case "invoice_channel_unavailable":
+		return nil, apperror.Conflict("TAX_INVOICE_CHANNEL", "The invoice channel is temporarily unavailable")
+	case "payment_mapping_missing":
+		return nil, apperror.Conflict("TAX_INVOICE_PAYMENT_MAPPING", "The payment could not be matched to the invoice ledger")
+	case "":
+		// Only a matched payment and an authorized seller can reserve the buyer's first application.
+	default:
 		return nil, apperror.Conflict("TAX_INVOICE_INELIGIBLE", "This order is not approved for invoicing")
 	}
-	amount, _ := taxInvoiceCents(order.Order.PayAmount)
+	now := s.clock().UTC()
 	invoice := &TaxInvoice{
-		ID: uuid.NewString(), RequestID: uuid.NewString(), OrderID: orderID, UserID: userID, TradeNo: order.Order.PaymentTradeNo, AmountCents: amount,
-		BuyerType: buyer.BuyerType, Title: buyer.Title, TaxID: buyer.TaxID, Email: buyer.Email, Endpoint: s.config.Endpoint, MerchantID: s.config.MerchantID, EpayPID: s.config.EpayPID, ProviderInstanceID: s.config.ProviderInstanceID, Status: "UNKNOWN", UpdatedAt: s.clock().UTC(), NextSyncAt: s.clock().UTC(),
+		ID: uuid.NewString(), RequestID: uuid.NewString(), OrderID: orderID, UserID: userID,
+		TradeNo: identity.TradeNo, PlatformTradeNo: identity.PlatformOrderID, AmountCents: identity.AmountCents,
+		BuyerType: buyer.BuyerType, Title: buyer.Title, TaxID: buyer.TaxID, Email: buyer.Email,
+		Endpoint: s.config.Endpoint, MerchantID: s.config.MerchantID, EpayPID: s.config.EpayPID,
+		ProviderInstanceID: *order.Order.ProviderInstanceID, SelfServiceEnabled: s.config.SelfServiceEnabled,
+		Status: "UNKNOWN", UpdatedAt: now, NextSyncAt: now,
 	}
 	// Reserve repeats admission against the locked order so an intervening refund
 	// or eligibility revocation cannot race this initial durable application.
 	saved, err := s.store.Reserve(ctx, invoice, func(current *TaxInvoiceOrder) error {
 		cents, valid := taxInvoiceCents(current.Order.PayAmount)
-		if s.refusal(current) != "" || !valid || cents != amount || current.Order.PaymentTradeNo != invoice.TradeNo {
+		if s.refusal(current) != "" || !valid || cents != invoice.AmountCents ||
+			current.Order.PaymentTradeNo != invoice.PlatformTradeNo || current.Order.OutTradeNo != identity.MerchantOrderID ||
+			current.Order.PaymentType != order.Order.PaymentType || *current.Order.ProviderInstanceID != invoice.ProviderInstanceID {
 			return apperror.Conflict("TAX_INVOICE_INELIGIBLE", "Order eligibility changed before invoicing")
 		}
 		return nil
@@ -140,6 +172,70 @@ func (s *TaxInvoices) Apply(ctx context.Context, orderID, userID int64, buyer Ta
 		return nil, err
 	}
 	return s.View(ctx, orderID, userID)
+}
+
+// admission checks the same seller and payment facts when opening a buyer form
+// and before submitting it. Only locally eligible orders reach the signed
+// readiness endpoint. The merchant check sends no buyer or order information.
+//
+// A failed lookup returns a public refusal reason and leaves the order available
+// for a later read. Reserve repeats local checks under the order lock, keeping
+// both network queries outside the transaction that competes with refunds.
+func (s *TaxInvoices) admission(ctx context.Context, order *TaxInvoiceOrder) (*TaxInvoicePaymentIdentity, string) {
+	if reason := s.refusal(order); reason != "" {
+		return nil, reason
+	}
+	seller, ok := s.gateway.(TaxInvoiceReadiness)
+	if !ok {
+		return nil, "invoice_channel_unavailable"
+	}
+	ready, err := seller.CanRequest(ctx)
+	if err != nil || !ready {
+		return nil, "invoice_channel_unavailable"
+	}
+	identity, err := s.resolvePaymentIdentity(ctx, order.Order)
+	if err != nil {
+		return nil, "payment_mapping_missing"
+	}
+	return identity, ""
+}
+
+// resolvePaymentIdentity selects the PerPay ledger reference for a completed
+// payment. EasyPay callbacks already carry that reference for both WeChat Pay
+// and Alipay. A balance callback carries a separate StarPAY platform order ID.
+//
+// Query the pinned account and require the same local business number, platform
+// ID, receiving merchant, paid state and amount before using the returned ledger
+// number. A mismatch keeps the buyer's order available for reconciliation.
+func (s *TaxInvoices) resolvePaymentIdentity(ctx context.Context, order *Order) (*TaxInvoicePaymentIdentity, error) {
+	if order == nil {
+		return nil, errors.New("payment order is missing")
+	}
+	amount, valid := taxInvoiceCents(order.PayAmount)
+	if !valid {
+		return nil, errors.New("invalid payment amount")
+	}
+	if order.PaymentType != TypeStarPay {
+		return &TaxInvoicePaymentIdentity{
+			PlatformOrderID: order.PaymentTradeNo, TradeNo: order.PaymentTradeNo,
+			MerchantOrderID: order.OutTradeNo, AmountCents: amount, Status: ProviderStatusPaid,
+		}, nil
+	}
+	if s.identityResolver == nil {
+		return nil, errors.New("starpay invoice identity resolver is unavailable")
+	}
+	identity, err := s.identityResolver.ResolveTaxInvoicePaymentIdentity(ctx, order)
+	if err != nil || identity == nil || identity.PlatformOrderID != order.PaymentTradeNo || identity.MerchantOrderID != order.OutTradeNo || identity.Status != ProviderStatusPaid {
+		return nil, errors.New("starpay invoice identity does not match the payment order")
+	}
+	if identity.AmountCents != amount || !taxInvoiceCanonicalTrade.MatchString(identity.TradeNo) || identity.TradeNo == order.PaymentTradeNo {
+		return nil, errors.New("starpay invoice identity amount or trade number is invalid")
+	}
+	pid, parseErr := strconv.ParseInt(s.config.EpayPID, 10, 64)
+	if parseErr != nil || identity.ReceiverMerchantID != pid {
+		return nil, errors.New("starpay invoice merchant identity differs")
+	}
+	return identity, nil
 }
 
 // Sync processes one bounded page of due applications using their original IDs.
@@ -241,17 +337,21 @@ func (s *TaxInvoices) syncOne(ctx context.Context, invoice *TaxInvoice) error {
 
 // sameBinding reports whether recovery still targets the captured seller account.
 func (s *TaxInvoices) sameBinding(invoice *TaxInvoice) bool {
-	return invoice.Endpoint == s.config.Endpoint && invoice.MerchantID == s.config.MerchantID && invoice.EpayPID == s.config.EpayPID && invoice.ProviderInstanceID == s.config.ProviderInstanceID
+	instanceID := s.config.ProviderInstanceID
+	if invoice.PlatformTradeNo != "" && invoice.PlatformTradeNo != invoice.TradeNo {
+		instanceID = s.config.StarPayInstanceID
+	}
+	return instanceID != "" && invoice.Endpoint == s.config.Endpoint && invoice.MerchantID == s.config.MerchantID && invoice.EpayPID == s.config.EpayPID && invoice.ProviderInstanceID == instanceID
 }
 
-// refusal derives admission from finance approval and verified payment facts.
+// refusal derives admission from the configured policy and verified payment facts.
 // Missing snapshot values are rejected rather than assigned compatibility defaults.
-// A completed recharge alone is insufficient because its taxable sale timing has
-// to be confirmed independently by the trusted approval record.
+// Self-service skips only separate per-order approval. It still requires one
+// completed payment with matching merchant identity, refund state, and amount.
 //
-// The method also requires the configured EasyPay instance, PID and CNY currency.
-// This prevents a payment processed by another account from being sent to the
-// configured seller, even if its visible method is also called WeChat Pay.
+// Both payment rails must match the merchant and currency captured at checkout.
+// EasyPay stores the invoice ledger number directly. StarPAY stores a platform
+// order ID that the pinned balance provider resolves before reservation.
 func (s *TaxInvoices) refusal(observation *TaxInvoiceOrder) string {
 	if !s.config.Enabled {
 		return "disabled"
@@ -266,27 +366,45 @@ func (s *TaxInvoices) refusal(observation *TaxInvoiceOrder) string {
 	if o.RefundAmount != 0 || o.RefundAt != nil || o.RefundRequestedAt != nil {
 		return "refund_conflict"
 	}
-	if !observation.Approved {
+	if !observation.Approved && !s.config.SelfServiceEnabled {
 		return "financial_approval_required"
 	}
 	snapshot := PsOrderProviderSnapshot(o)
-	if GetBasePaymentType(o.PaymentType) != TypeWxpay || snapshot == nil || snapshot.ProviderKey != TypeEasyPay {
+	providerType := GetBasePaymentType(o.PaymentType)
+	if snapshot == nil || (providerType != TypeAlipay && providerType != TypeWxpay && providerType != TypeStarPay) ||
+		((providerType == TypeAlipay || providerType == TypeWxpay) && snapshot.ProviderKey != TypeEasyPay) ||
+		(providerType == TypeStarPay && snapshot.ProviderKey != TypeStarPay) {
 		return "payment_source_unsupported"
 	}
-	if o.ProviderKey == nil || *o.ProviderKey != TypeEasyPay || o.ProviderInstanceID == nil || *o.ProviderInstanceID != s.config.ProviderInstanceID {
+	expectedInstanceID := s.config.ProviderInstanceID
+	if providerType == TypeStarPay {
+		expectedInstanceID = s.config.StarPayInstanceID
+	}
+	if expectedInstanceID == "" || o.ProviderKey == nil || o.ProviderInstanceID == nil || *o.ProviderInstanceID != expectedInstanceID {
 		return "payment_merchant_mismatch"
 	}
-	if snapshot.ProviderInstanceID != s.config.ProviderInstanceID || snapshot.MerchantID != s.config.EpayPID {
+	if ((providerType == TypeAlipay || providerType == TypeWxpay) && *o.ProviderKey != TypeEasyPay) || (providerType == TypeStarPay && *o.ProviderKey != TypeStarPay) {
+		return "payment_merchant_mismatch"
+	}
+	if snapshot.ProviderInstanceID != expectedInstanceID || snapshot.MerchantID != s.config.EpayPID {
 		return "payment_merchant_mismatch"
 	}
 	if snapshot.Currency != "CNY" {
 		return "currency_unsupported"
 	}
-	if !taxInvoiceTrade.MatchString(o.PaymentTradeNo) {
+	if providerType == TypeStarPay {
+		if !taxInvoicePlatformTrade.MatchString(o.PaymentTradeNo) {
+			return "payment_mapping_missing"
+		}
+	} else if !taxInvoiceCanonicalTrade.MatchString(o.PaymentTradeNo) {
 		return "payment_mapping_missing"
 	}
-	if _, valid := taxInvoiceCents(o.PayAmount); !valid {
+	amountCents, valid := taxInvoiceCents(o.PayAmount)
+	if !valid {
 		return "payment_amount_invalid"
+	}
+	if amountCents <= taxInvoiceMinimumAmountCents {
+		return "payment_amount_below_invoice_minimum"
 	}
 	return ""
 }

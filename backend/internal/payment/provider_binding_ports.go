@@ -2,6 +2,8 @@ package payment
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -75,6 +77,25 @@ type ProviderBindings struct {
 	registry        *Registry      // shared method binding registry
 	loadBalancer    LoadBalancer   // instance configuration reader
 	runtime         BindingRuntime // injected adapter construction operations
+}
+
+// ResolveTaxInvoicePaymentIdentity queries the pinned adapter for an invoice
+// trade number. It accepts only the saved provider binding and never falls back
+// to another enabled merchant.
+func (s *ProviderBindings) ResolveTaxInvoicePaymentIdentity(ctx context.Context, order *Order) (*TaxInvoicePaymentIdentity, error) {
+	provider, err := s.GetPinnedOrderProvider(ctx, order)
+	if err != nil {
+		return nil, err
+	}
+	resolver, ok := provider.(TaxInvoiceIdentityProvider)
+	if !ok {
+		return nil, fmt.Errorf("payment provider does not support tax invoice identity")
+	}
+	platformTradeNo := strings.TrimSpace(order.PaymentTradeNo)
+	if platformTradeNo == "" {
+		return nil, fmt.Errorf("payment order has no provider trade number")
+	}
+	return resolver.TaxInvoicePaymentIdentity(ctx, platformTradeNo)
 }
 
 // NewProviderBindings retains the store, registry, selector, and construction

@@ -73,6 +73,7 @@ type StarPay struct {
 // starPayOrder contains authoritative identity, money, and progress from StarPAY.
 type starPayOrder struct {
 	ID                 string `json:"id"`                 // platform payment order identity
+	TradeNo            string `json:"tradeNo"`            // canonical main-ledger payment identity
 	MerchantOrderID    string `json:"merchantOrderId"`    // receiving site's business number
 	ReceiverMerchantID int64  `json:"receiverMerchantId"` // receiving merchant numeric identity
 	AmountCents        int64  `json:"amountCents"`        // CNY cents
@@ -210,6 +211,23 @@ func (s *StarPay) QueryOrder(ctx context.Context, orderID string) (*payment.Quer
 	return &payment.QueryOrderResponse{
 		TradeNo: order.ID, Status: status, Amount: float64(order.AmountCents) / 100,
 		Metadata: s.orderMetadata(order),
+	}, nil
+}
+
+// TaxInvoicePaymentIdentity returns the confirmed main-ledger reference for one
+// stored platform balance order. Callers compare every returned field with the
+// authenticated local order before reserving a customer invoice application.
+func (s *StarPay) TaxInvoicePaymentIdentity(ctx context.Context, platformOrderID string) (*payment.TaxInvoicePaymentIdentity, error) {
+	order, err := s.query(ctx, platformOrderID)
+	if err != nil {
+		return nil, err
+	}
+	if !regexp.MustCompile(`^[a-f0-9]{32}$`).MatchString(order.TradeNo) {
+		return nil, fmt.Errorf("starpay invoice trade number is invalid")
+	}
+	return &payment.TaxInvoicePaymentIdentity{
+		PlatformOrderID: order.ID, TradeNo: order.TradeNo, MerchantOrderID: order.MerchantOrderID,
+		ReceiverMerchantID: order.ReceiverMerchantID, AmountCents: order.AmountCents, Status: order.Status,
 	}, nil
 }
 
@@ -356,6 +374,7 @@ func (s *StarPay) orderMetadata(order *starPayOrder) map[string]string {
 	metadata := s.MerchantIdentityMetadata()
 	metadata["merchant_order_id"] = order.MerchantOrderID
 	metadata["amount_cents"] = strconv.FormatInt(order.AmountCents, 10)
+	metadata["invoice_trade_no"] = order.TradeNo
 	return metadata
 }
 

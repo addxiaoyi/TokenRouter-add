@@ -30,6 +30,7 @@ func providePaymentHTTP(runtime *payment.Runtime, cfg *payment.ConfigService, pl
 	if err != nil {
 		return nil, err
 	}
+	invoices.SetIdentityResolver(runtime.ProviderBindings)
 	return paymenthttp.NewPaymentHandler(runtime, cfg, plans, invoices), nil
 }
 

@@ -124,7 +124,16 @@ async function loadPage(): Promise<void> {
     }
     if (current !== generation) return
     let registered = definition.pages[selected.page.id]
+    // Keep the invoicing contribution on the accepted plugin route while using the host's
+    // user-authenticated order API through its shared order selection component.
     if (
+      selected.plugin.id === 'starpay.invoice' &&
+      selected.page.id === 'orders' &&
+      selected.page.path === '' &&
+      selected.page.audience === 'user'
+    ) {
+      registered = (await import('@/views/user/InvoicePluginPage.vue')).default
+    } else if (
       selected.plugin.id === 'helstare.partner' &&
       selected.page.path === 'subscribe' &&
       selected.page.audience === 'user'

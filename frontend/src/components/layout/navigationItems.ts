@@ -83,8 +83,8 @@ export function useNavigationItems(): NavigationItems {
    * destination, whose first accepted menu supplies its position. Known destinations
    * use contributedNavIcons; other contributions retain their supplied SVG.
    * Deduplication happens after sorting so installed menu priorities determine ordering.
-   * Partner subscriptions appear inside purchase when native payments are enabled;
-   * otherwise their standalone menu remains available for balance-funded purchases.
+   * When native payments are enabled, billing navigation already covers partner
+   * subscriptions and order invoices. Direct plugin links still use discovery.
    * Administrator contributions retain their exact routes and labels rather than sharing
    * a personal account page or its user-only capabilities.
    */
@@ -102,12 +102,12 @@ export function useNavigationItems(): NavigationItems {
           a.index - b.index,
       )
       .flatMap(({ pluginId, menu }) => {
-        const insidePurchase =
+        const insideBilling =
           audience === 'user' &&
           appStore.cachedPublicSettings?.payment_enabled === true &&
-          pluginId === 'helstare.partner' &&
-          menu.route === '/ext/helstare.partner/subscribe'
-        if (insidePurchase) return []
+          ((pluginId === 'helstare.partner' && menu.route === '/ext/helstare.partner/subscribe') ||
+            (pluginId === 'starpay.invoice' && menu.route === '/ext/starpay.invoice'))
+        if (insideBilling) return []
         // Legacy personal links converge on one account destination; keeping the first
         // sorted declaration prevents duplicate sidebar and search entries for its tabs.
         const grouped = audience === 'user' ? accountPageForRoute(menu.route) : undefined
@@ -169,6 +169,11 @@ export function useNavigationItems(): NavigationItems {
               path: '/orders',
               label: t('nav.myOrders'),
               icon: 'orderList' as const,
+            },
+            {
+              path: '/invoice-center',
+              label: t('nav.invoiceCenter'),
+              icon: 'document' as const,
             },
           ]
         : []),

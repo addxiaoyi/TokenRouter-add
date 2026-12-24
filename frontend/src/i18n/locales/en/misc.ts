@@ -705,6 +705,20 @@ export default {
     orders: {
       title: 'My Orders',
       description: 'View and manage your payment orders',
+      invoiceCenter: 'Invoices',
+      invoiceCenterDescription:
+        'Select an order to check invoice eligibility. Eligible orders can enter buyer details, and actual payment must exceed CNY 10.00.',
+      selectForInvoice: 'Request invoice',
+      checkInvoiceEligibility: 'Check invoice eligibility',
+      invoiceCenterHint:
+        'Completed CNY orders paid above CNY 10.00 can check invoice eligibility. Buyer details appear after the payment channel and payment record are confirmed. Invoice status is available for every order.',
+      invoiceEligibilityRule:
+        'New requests require a completed CNY order with actual payment above CNY 10.00. Existing records remain available on every order.',
+      noInvoiceEligibleOrders: 'This page has no completed CNY orders paid above CNY 10.00.',
+      noInvoiceOrdersHint: 'Completed payment orders will appear here when available.',
+      loadingInvoiceOrders: 'Loading payment orders…',
+      loadInvoiceOrdersFailed: 'Could not load payment orders.',
+      viewInvoiceRecord: 'View invoice record',
       empty: 'No orders yet',
       orderId: 'Order ID',
       orderNo: 'Order No.',
