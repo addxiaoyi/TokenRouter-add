@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -24,9 +25,10 @@ import (
 // The main-site HMAC credentials are independent of EasyPay payment credentials.
 // Each request carries a signed operation and merchant identity so a payment
 // signature cannot be reused as permission to issue a tax invoice. Requests use
-// HTTPS, a fixed timeout, no redirects and bounded JSON messages.
+// HTTPS, a fixed timeout, no automatic redirects and bounded JSON messages.
+// The preview may follow one verified Shanghai export link using a fresh GET.
 //
-// The adapter makes one HTTP request per call and never generates idempotency
+// The adapter makes one request per signed command and never generates idempotency
 // keys. The payment service persists the original application before calling it
 // and retains uncertainty after every transport or protocol failure. Returned
 // merchant identity is checked here; order, buyer and amount correspondence are
@@ -37,6 +39,20 @@ import (
 const (
 	taxInvoiceRequestLimit  = 8192
 	taxInvoiceResponseLimit = 65536
+
+	// PDF previews are buffered before delivery so an oversized or invalid
+	// response can still be rejected without sending partial invoice content.
+	taxInvoicePDFLimit = 16 << 20
+)
+
+var (
+	// PerPay file tokens occupy one URL-safe segment, excluding escaped paths,
+	// query parameters and fragments from the server-side download target.
+	taxInvoiceFileToken = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+
+	// The official Shanghai export identifies each electronic invoice by
+	// exactly twenty decimal digits, including any leading zeros.
+	shanghaiInvoiceNumber = regexp.MustCompile(`^[0-9]{20}$`)
 )
 
 // PerPayInvoices retains one fixed merchant and its server-only authentication secret.
@@ -120,6 +136,85 @@ func (p *PerPayInvoices) Query(ctx context.Context, id string) (*payment.TaxInvo
 func (p *PerPayInvoices) Files(ctx context.Context, id string) (string, error) {
 	reply, err := p.post(ctx, "files", map[string]any{"operation": "starpay.invoice.files.v1", "merchantId": p.merchantID, "invoiceId": id})
 	return reply.URL, err
+}
+
+// ReadInvoicePDF retrieves one temporary document from the configured PerPay
+// HTTPS origin. A 302 may lead to Shanghai's official export for the same
+// invoice number. Each GET starts with fresh headers, and the final response
+// must contain a bounded PDF before any bytes reach the caller.
+func (p *PerPayInvoices) ReadInvoicePDF(ctx context.Context, link, invoiceNo string) (pdf []byte, err error) {
+	unavailable := errors.New("PerPay invoice PDF unavailable")
+	prefix := "https://" + p.base.Host + "/pay/epay/tax-invoices/files/"
+	token, ok := strings.CutPrefix(link, prefix)
+	if !ok || !taxInvoiceFileToken.MatchString(token) {
+		return nil, unavailable
+	}
+	response, err := p.getInvoiceDocument(ctx, link)
+	if err != nil {
+		return nil, unavailable
+	}
+	if response.StatusCode == http.StatusFound {
+		// Close the merchant response before opening the official connection.
+		// Only this first response may supply a redirect destination.
+		locations := response.Header.Values("Location")
+		if response.Body.Close() != nil || len(locations) != 1 || !isShanghaiInvoicePDF(locations[0], invoiceNo) {
+			return nil, unavailable
+		}
+		response, err = p.getInvoiceDocument(ctx, locations[0])
+		if err != nil {
+			return nil, unavailable
+		}
+	}
+	// Close rejected responses too. If closing the body fails, discard the
+	// buffered bytes and keep transport diagnostics inside the adapter.
+	defer func() {
+		if closeErr := response.Body.Close(); closeErr != nil {
+			pdf = nil
+			err = unavailable
+		}
+	}()
+	if response.StatusCode != http.StatusOK || response.ContentLength > taxInvoicePDFLimit {
+		return nil, unavailable
+	}
+	// One extra byte distinguishes an exact-size PDF from an oversized
+	// chunked response even when the server omits Content-Length.
+	pdf, err = io.ReadAll(io.LimitReader(response.Body, taxInvoicePDFLimit+1))
+	if err != nil || len(pdf) > taxInvoicePDFLimit || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		return nil, unavailable
+	}
+	return pdf, nil
+}
+
+// getInvoiceDocument starts an unsigned GET for a validated destination. The
+// caller owns the response body. Fresh headers keep cookies, merchant signatures
+// and the previous request's URL out of the export request.
+func (p *PerPayInvoices) getInvoiceDocument(ctx context.Context, link string) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
+	if err != nil {
+		return nil, errors.New("invalid invoice document request")
+	}
+	request.Header.Set("Accept", "application/pdf, application/octet-stream")
+	request.Header.Set("Cache-Control", "no-store")
+	return p.client.Do(request)
+}
+
+// isShanghaiInvoicePDF checks PerPay's official Shanghai export contract against
+// the locally issued number. Parse the query only for validation so the signed
+// export URL keeps its original parameter order and encoding on the wire.
+func isShanghaiInvoicePDF(link, invoiceNo string) bool {
+	// PerPay limits each source URL to 4096 characters.
+	if len(link) > 4096 || !shanghaiInvoiceNumber.MatchString(invoiceNo) {
+		return false
+	}
+	target, err := url.Parse(link)
+	if err != nil || target.Scheme != "https" || target.User != nil || target.Fragment != "" ||
+		target.Host != "dppt.shanghai.chinatax.gov.cn:8443" ||
+		target.EscapedPath() != "/kpfw/fpjfzz/v1/exportDzfpwjEwm" {
+		return false
+	}
+	query, err := url.ParseQuery(target.RawQuery)
+	numbers := query["Fphm"]
+	return err == nil && query.Get("Wjgs") == "PDF" && len(numbers) == 1 && numbers[0] == invoiceNo
 }
 
 // post authenticates exact JSON bytes and validates the response account boundary.

@@ -18,7 +18,7 @@ import (
 // addressed order before invoking the payment service. Request bodies contain
 // buyer details only; financial eligibility, amounts and merchant identities
 // remain server-controlled. Responses disable caching because they include
-// invoice buyer details or short-lived document links.
+// invoice buyer details, short-lived document links or issued PDF documents.
 
 // GetTaxInvoice returns saved invoice state and current eligibility for one order.
 // Authentication and ownership failures retain the shared HTTP error policy.
@@ -81,6 +81,24 @@ func (h *PaymentHandler) GetTaxInvoiceFile(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"url": link})
+}
+
+// GetTaxInvoicePreview serves an issued PDF to the authenticated order owner.
+// The service verifies the full document before the handler writes any bytes.
+// The browser receives a fixed filename and no upstream headers or file URL.
+func (h *PaymentHandler) GetTaxInvoicePreview(c *gin.Context) {
+	order, user, ok := h.taxInvoiceIdentity(c)
+	if !ok {
+		return
+	}
+	pdf, err := h.taxInvoices.Preview(c.Request.Context(), order, user)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Content-Disposition", `inline; filename="invoice.pdf"`)
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Data(http.StatusOK, "application/pdf", pdf)
 }
 
 // taxInvoiceIdentity validates authenticated routing inputs and suppresses caching.

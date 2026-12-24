@@ -190,6 +190,14 @@ type TaxInvoiceReadiness interface {
 	CanRequest(context.Context) (bool, error)
 }
 
+// TaxInvoicePDFReader retrieves preview documents for an issued invoice number.
+type TaxInvoicePDFReader interface {
+	// ReadInvoicePDF accepts a fresh gateway link and the saved invoice number.
+	// It checks the destination and document before returning bytes, keeping
+	// temporary URLs out of errors and browser responses.
+	ReadInvoicePDF(ctx context.Context, link, invoiceNo string) ([]byte, error)
+}
+
 // TaxInvoiceGateway authenticates commands to one configured upstream merchant account.
 type TaxInvoiceGateway interface {
 	// Create submits the exact persisted application once and returns its

@@ -85,8 +85,18 @@
         </button>
         <button
           v-if="canDownload"
+          type="button"
+          class="btn btn-secondary flex-1 gap-2 whitespace-nowrap"
+          :disabled="busy || loading"
+          @click="previewOpen = true"
+        >
+          <Icon name="eye" size="sm" />
+          {{ t('preview') }}
+        </button>
+        <button
+          v-if="canDownload"
           data-testid="invoice-file"
-          class="btn btn-primary w-full gap-2"
+          class="btn btn-primary flex-1 gap-2 whitespace-nowrap"
           :aria-busy="busy"
           :disabled="loading || busy"
           @click="requestFile"
@@ -95,6 +105,12 @@
           {{ busy ? t('requestFile') : t('download') }}
         </button>
       </div>
+      <TaxInvoicePreview
+        v-if="previewOpen && canDownload && invoice?.invoice_no"
+        :order-id="orderId"
+        :number="invoice.invoice_no"
+        @close="previewOpen = false"
+      />
       <div
         v-if="downloadURL"
         role="status"
@@ -210,6 +226,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
+import TaxInvoicePreview from './TaxInvoicePreview.vue'
 import { vContentReveal } from '@/directives/contentReveal'
 import { vSegmented } from '@/directives/segmented'
 import { useI18n } from 'vue-i18n'
@@ -254,6 +271,7 @@ const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
 const downloadURL = ref('')
+const previewOpen = ref(false)
 // The short fallback is available if browser policy blocks an automatic download.
 // Remove it well before the server's two-minute link lifetime ends.
 const documentLink = ref<HTMLAnchorElement | null>(null)

@@ -14,7 +14,6 @@ import type {
 } from '@/api/payment.types'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
 import { isMobileDevice } from '@/utils/device'
-import { getPaymentPopupFeatures } from '@/utils/payment/paymentMethods'
 import {
   PAYMENT_RECOVERY_STORAGE_KEY,
   buildCreateOrderPayload,
@@ -39,8 +38,8 @@ import {
  * embedded SDK pages, QR waiting, or WeChat authorization while the page keeps
  * the editable amount, plan, and billing details.
  *
- * An accepted launch writes the waiting state before opening another browser
- * destination, allowing a later visit to restore the order. WeChat authorization
+ * An accepted order stays in the purchase summary. Buyers explicitly open a
+ * wallet or cashier when the gateway requires it. WeChat authorization
  * carries selection in its return URL, and its resume query is removed before
  * another create request. Mobile gateway failures can create a desktop QR order;
  * only a QR reply becomes the displayed recovery state for that attempt.
@@ -68,8 +67,8 @@ interface CheckoutInputs {
  * destinations own their own polling and cleanup after navigation.
  *
  * The returned refs drive the existing waiting panel. Completion clears stored
- * recovery before account refresh or result navigation, while a launch writes
- * recovery before leaving the page. Callers retain ownership of selection and
+ * recovery before account refresh while the receipt remains in place. Callers
+ * retain ownership of selection and
  * supply billing values at the moment each request is constructed.
  */
 export function usePaymentCheckout(inputs: CheckoutInputs) {
@@ -88,7 +87,10 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
   const submitting = ref(false)
   const errorMessage = ref('')
   const errorHintMessage = ref('')
-  const paymentPhase = ref<'select' | 'paying'>('select')
+  const paymentPhase = ref<'select' | 'authorize' | 'paying'>('select')
+  const wechatAuthorizeUrl = ref('')
+  // Keep the signed WeChat invocation in memory only for this order.
+  const payWithWechat = ref<(() => Promise<void>) | null>(null)
 
   /**
    * CreateOrderOptions carries authorization return data and retry state for order creation.
@@ -222,11 +224,7 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
     writePaymentRecoverySnapshot(window.localStorage, snapshot, PAYMENT_RECOVERY_STORAGE_KEY)
   }
 
-  /**
-   * removeRecoverySnapshot removes this browser's checkout recovery entry when window
-   * exists. The caller controls its ordering relative to payment state changes, account
-   * refresh, and navigation to the result page.
-   */
+  // Release browser recovery once the order settles or is dismissed.
   function removeRecoverySnapshot() {
     if (typeof window === 'undefined') return
     clearPaymentRecoverySnapshot(window.localStorage, PAYMENT_RECOVERY_STORAGE_KEY)
@@ -238,31 +236,11 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
    * identifiers before invoking this reset.
    */
   function resetPayment() {
+    wechatAuthorizeUrl.value = ''
+    payWithWechat.value = null
     paymentPhase.value = 'select'
     paymentState.value = emptyPaymentState()
     removeRecoverySnapshot()
-  }
-
-  /**
-   * redirectToPaymentResult navigates with the available order identifier, trade reference,
-   * and resume token. Missing identifiers are omitted from query parameters, and the
-   * returned promise tracks router navigation completion.
-   */
-  async function redirectToPaymentResult(state: PaymentRecoverySnapshot): Promise<void> {
-    const query: Record<string, string | undefined> = {}
-    if (state.orderId > 0) {
-      query.order_id = String(state.orderId)
-    }
-    if (state.outTradeNo) {
-      query.out_trade_no = state.outTradeNo
-    }
-    if (state.resumeToken) {
-      query.resume_token = state.resumeToken
-    }
-    await router.push({
-      path: '/payment/result',
-      query,
-    })
   }
 
   /**
@@ -337,33 +315,19 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
     }
   }
 
-  /**
-   * onPaymentSuccess copies the completed order before clearing recovery and refreshing
-   * the account. The copy retains the result destination even if subsequent page state
-   * changes while navigation is pending. Subscription purchases request their active-
-   * subscription refresh independently, and a rejected refresh leaves that store
-   * unchanged. Recovery removal happens before these follow-up actions so returning to the
-   * purchase page does not restore the order after the waiting panel has already reported
-   * success.
-   */
-  async function onPaymentSuccess() {
-    const completedPayment = { ...paymentState.value }
-    removeRecoverySnapshot()
-    authStore.refreshUser()
+  // The panel keeps the receipt visible while account balances refresh in place.
+  function onPaymentSuccess() {
+    void authStore.refreshUser().catch((err: unknown) => {
+      appStore.showError(extractI18nErrorMessage(err, t, 'payment.errors', t('common.error')))
+    })
     if (paymentState.value.orderType === 'subscription') {
-      // Refresh failure leaves the current subscription store visible while dismissal or
-      // result navigation continues independently.
-      subscriptionStore.fetchActiveSubscriptions(true).catch(() => {})
+      void subscriptionStore.fetchActiveSubscriptions(true).catch(() => {})
     }
-    await redirectToPaymentResult(completedPayment)
   }
 
-  /**
-   * onPaymentSettled discards recovery after the waiting panel reports settlement. The
-   * displayed order remains available until success navigation or dismissal handles the rest
-   * of the purchase page state.
-   */
+  // Dismissal returns to the editor, settlement alone releases the recovery entry.
   function onPaymentSettled() {
+    payWithWechat.value = null
     removeRecoverySnapshot()
   }
 
@@ -374,11 +338,9 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
    * cleared while a subscription check is pending, the missing method stops order creation.
    * The waiting state is published and persisted before opening a payment destination.
    *
-   * WeChat cancellation returns to selection, successful JSAPI replies navigate to result
-   * verification, and supported mobile failures can retry with desktop QR parameters. Error-
-   * specific messages take precedence over generic API errors. The submitting flag is
-   * cleared in finally across every launch, redirect, handled failure, and thrown error
-   * path.
+   * The panel verifies JSAPI replies on this order. A cancelled handoff can be
+   * retried without creating a second order. Creation failures retain the existing
+   * mobile QR fallback.
    */
   async function createOrder(
     orderAmount: number,
@@ -419,19 +381,6 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
 
       const result = (await paymentStore.createOrder(payload)) as CreateOrderResult & {
         resume_token?: string // public order recovery token
-      }
-      /**
-       * openWindow opens the payment popup with the shared checkout dimensions.
-       * A blocked or already closed popup redirects the current window so the user
-       * still reaches the gateway destination after an accepted order.
-       */
-      const openWindow = (url: string) => {
-        const win = window.open(url, 'paymentPopup', getPaymentPopupFeatures())
-        // Browsers can block a popup after the asynchronous create response; use current-
-        // window navigation so this order remains payable.
-        if (!win || win.closed) {
-          window.location.href = url
-        }
       }
       const visibleMethod = normalizeVisibleMethod(requestType) || requestType
       // The Stripe button leaves wallet selection to Payment Element; a wallet button supplies
@@ -477,12 +426,13 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
       })
 
       if (decision.kind === 'wechat_oauth' && decision.oauth?.authorize_url) {
-        window.location.href = buildWechatOAuthAuthorizeUrl(decision.oauth.authorize_url, {
+        wechatAuthorizeUrl.value = buildWechatOAuthAuthorizeUrl(decision.oauth.authorize_url, {
           paymentType: visibleMethod,
           orderType,
           planId,
           orderAmount,
         })
+        paymentPhase.value = 'authorize'
         return
       }
 
@@ -497,68 +447,33 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
       paymentPhase.value = 'paying'
       persistRecoverySnapshot(decision.recovery)
 
-      if (decision.kind === 'stripe_popup') {
-        openWindow(decision.paymentState.payUrl)
-        return
-      }
-      if (decision.kind === 'stripe_route') {
-        window.location.href = decision.paymentState.payUrl
-        return
-      }
-      if (decision.kind === 'airwallex_route') {
-        window.location.href = decision.paymentState.payUrl
-        return
-      }
+      // Cashier URLs and SDK routes are offered by the panel after a deliberate click.
       if (decision.kind === 'wechat_jsapi' && decision.jsapi) {
-        try {
-          const jsapiResult = await invokeWechatJsapiPayment(
-            decision.jsapi as Record<string, unknown>,
-          )
-          const errMsg = String(jsapiResult.err_msg || '').toLowerCase()
-          if (errMsg.includes('cancel')) {
-            appStore.showInfo(t('payment.qr.cancelled'))
-            resetPayment()
-          } else if (errMsg && !errMsg.includes('ok')) {
-            resetPayment()
-            const fallbackApplied = await attemptMobileQrFallback(
-              { reason: 'WECHAT_JSAPI_FAILED', message: errMsg },
-              {
-                orderAmount,
-                orderType,
-                planId,
-                paymentType: visibleMethod,
-                attempted: options.mobileQrFallbackAttempted === true,
-              },
-            )
-            if (!fallbackApplied) {
-              applyScenarioError({ reason: 'WECHAT_JSAPI_FAILED', message: errMsg }, visibleMethod)
+        const bridgePayload = decision.jsapi as Record<string, unknown>
+        const orderId = decision.paymentState.orderId
+        payWithWechat.value = async () => {
+          if (submitting.value || paymentState.value.orderId !== orderId) return
+          submitting.value = true
+          try {
+            const reply = await invokeWechatJsapiPayment(bridgePayload)
+            if (paymentState.value.orderId !== orderId) return
+            const message = String(reply.err_msg || '').toLowerCase()
+            if (message.includes('cancel')) {
+              appStore.showInfo(t('payment.qr.cancelled'))
+            } else if (message && !message.includes('ok')) {
+              applyScenarioError({ reason: 'WECHAT_JSAPI_FAILED', message }, visibleMethod)
+            } else {
+              // Only the order poll can confirm that money was received.
+              payWithWechat.value = null
             }
-          } else {
-            const resultState = { ...decision.paymentState }
-            resetPayment()
-            await redirectToPaymentResult(resultState)
-          }
-        } catch (err: unknown) {
-          resetPayment()
-          const fallbackApplied = await attemptMobileQrFallback(err, {
-            orderAmount,
-            orderType,
-            planId,
-            paymentType: visibleMethod,
-            attempted: options.mobileQrFallbackAttempted === true,
-          })
-          if (!fallbackApplied) {
-            throw err
+          } catch (err: unknown) {
+            if (!applyScenarioError(err, visibleMethod)) {
+              appStore.showError(t('payment.errors.wechatJsapiUnavailable'))
+            }
+          } finally {
+            submitting.value = false
           }
         }
-        return
-      }
-      if (decision.kind === 'redirect_waiting' && decision.paymentState.payUrl) {
-        if (isMobileDevice()) {
-          window.location.href = decision.paymentState.payUrl
-          return
-        }
-        openWindow(decision.paymentState.payUrl)
       }
     } catch (err: unknown) {
       const apiErr = err as Record<string, unknown>
@@ -880,6 +795,8 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
     errorHintMessage,
     paymentPhase,
     paymentState,
+    wechatAuthorizeUrl,
+    payWithWechat,
     resetPayment,
     onPaymentDone,
     onPaymentSuccess,

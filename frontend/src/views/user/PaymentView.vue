@@ -25,7 +25,14 @@
             >
               {{ formatBalanceAmount(currentUserBalance, { fractionDigits: 2 }) }}
             </span>
-            <template v-if="!isSubscriptionCheckout && showRechargeRate && creditedAmount > 0">
+            <template
+              v-if="
+                paymentPhase === 'select' &&
+                !isSubscriptionCheckout &&
+                showRechargeRate &&
+                creditedAmount > 0
+              "
+            >
               <span class="text-xs opacity-50" aria-hidden="true">→</span>
               <span
                 class="font-serif text-base font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
@@ -45,7 +52,6 @@
         v-if="
           !checkoutLoadFailed &&
           tabs.length > 1 &&
-          paymentPhase === 'select' &&
           !selectedPlan &&
           !(loading && directPlanCheckout)
         "
@@ -59,7 +65,7 @@
           type="button"
           role="tab"
           :aria-selected="(loading ? requestedTab : activeTab) === tab.key"
-          :disabled="loading"
+          :disabled="loading || submitting || paymentPhase !== 'select'"
           class="relative inline-flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2 gap-y-1 py-2 text-sm font-medium md:min-h-0 md:flex-auto md:flex-nowrap md:whitespace-nowrap md:pb-2.5 md:pt-0"
           :class="
             (loading ? requestedTab : activeTab) === tab.key
@@ -114,27 +120,9 @@
             @retry="loadCheckout"
           />
           <template v-else>
-            <!-- Balance and subscription orders share the waiting panel. -->
-            <PaymentStatusPanel
-              v-if="paymentPhase === 'paying'"
-              :order-id="paymentState.orderId"
-              :amount="paymentState.amount"
-              :pay-amount="paymentState.payAmount"
-              :qr-code="paymentState.qrCode"
-              :expires-at="paymentState.expiresAt"
-              :payment-type="paymentState.paymentType"
-              :out-trade-no="paymentState.outTradeNo"
-              :pay-url="paymentState.payUrl"
-              :order-type="paymentState.orderType"
-              :currency="paymentState.currency || selectedCurrency"
-              :mobile-alipay-deep-link="paymentState.alipayMobilePrecreateDeepLink"
-              @done="onPaymentDone"
-              @success="onPaymentSuccess"
-              @settled="onPaymentSettled"
-            />
-
-            <!-- Subscription plans available for selection. -->
-            <template v-else-if="activeTab === 'subscription' && !selectedPlan">
+            <template
+              v-if="paymentPhase === 'select' && activeTab === 'subscription' && !selectedPlan"
+            >
               <PluginPageContent
                 v-if="hasPartnerSubscription"
                 class="purchase-partner-subscription"
@@ -201,7 +189,9 @@
 
             <!-- Recharge unavailable state. -->
             <div
-              v-else-if="activeTab === 'recharge' && enabledMethods.length === 0"
+              v-else-if="
+                paymentPhase === 'select' && activeTab === 'recharge' && enabledMethods.length === 0
+              "
               class="card empty-state"
             >
               <div
@@ -222,8 +212,35 @@
               v-else
               class="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_19rem] md:items-start md:gap-7 lg:grid-cols-[minmax(0,1fr)_20.5rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_21.5rem] xl:gap-10"
             >
-              <!-- Dual-instrument workbench splits into twin calibrated columns at xl widths. -->
+              <!-- A restored order has a recorded charge but no editable checkout draft. -->
+              <section
+                v-if="resumedOrder"
+                class="hidden space-y-4 rounded-surface border border-black/10 p-6 dark:border-white/10 md:block"
+              >
+                <h2 class="text-lg font-medium">{{ t('payment.orderSummary') }}</h2>
+                <dl class="space-y-3 text-sm">
+                  <div class="flex justify-between gap-3">
+                    <dt class="shrink-0 text-gray-500 dark:text-dark-300">{{
+                      t('payment.orders.orderNo')
+                    }}</dt>
+                    <dd class="break-all text-right font-mono">{{
+                      paymentState.outTradeNo || '#' + paymentState.orderId
+                    }}</dd>
+                  </div>
+                  <div class="flex justify-between gap-3">
+                    <dt class="text-gray-500 dark:text-dark-300">{{
+                      t('payment.paymentMethod')
+                    }}</dt>
+                    <dd>{{
+                      t('payment.methods.' + paymentState.paymentType, paymentState.paymentType)
+                    }}</dd>
+                  </div>
+                </dl>
+              </section>
               <div
+                v-else
+                :inert="paymentPhase !== 'select' || submitting || undefined"
+                :class="{ 'opacity-60': paymentPhase !== 'select' }"
                 class="min-w-0 xl:grid xl:grid-cols-[minmax(0,1.08fr)_minmax(17rem,0.92fr)] xl:items-start xl:gap-x-8"
               >
                 <!-- Keep the price beside the plan details when space permits, and let quota pairs wrap together below. -->
@@ -493,10 +510,42 @@
 
               <!-- The sticky offset keeps the two-tone obsidian checkout pass anchored beside the workbench. -->
               <aside
-                v-content-reveal
-                class="min-w-0 space-y-4 md:sticky md:top-[calc(var(--header-h)+1.5rem)]"
+                ref="paymentArea"
+                v-content-reveal="paymentPhase"
+                tabindex="-1"
+                :aria-label="t('payment.orderSummary')"
+                class="min-w-0 scroll-mt-[calc(var(--header-h)+1rem)] space-y-4 focus:outline-none md:sticky md:top-[calc(var(--header-h)+1.5rem)]"
               >
-                <section data-testid="checkout-summary" class="purchase-monolith">
+                <section v-if="paymentPhase === 'authorize'" class="card space-y-4 p-5 text-center">
+                  <h2 class="font-semibold">{{ t('payment.qr.wechatAuthorization') }}</h2>
+                  <a :href="wechatAuthorizeUrl" class="btn btn-primary min-h-11 w-full">{{
+                    t('payment.qr.openWechat')
+                  }}</a>
+                  <button class="btn btn-secondary min-h-11 w-full" @click="resetPayment">{{
+                    t('common.cancel')
+                  }}</button>
+                </section>
+                <PaymentStatusPanel
+                  v-else-if="paymentPhase === 'paying'"
+                  :key="paymentState.orderId"
+                  :order-id="paymentState.orderId"
+                  :pay-with-wechat="payWithWechat"
+                  :submitting="submitting"
+                  :amount="paymentState.amount"
+                  :pay-amount="paymentState.payAmount"
+                  :qr-code="paymentState.qrCode"
+                  :expires-at="paymentState.expiresAt"
+                  :payment-type="paymentState.paymentType"
+                  :out-trade-no="paymentState.outTradeNo"
+                  :pay-url="paymentState.payUrl"
+                  :order-type="paymentState.orderType"
+                  :currency="paymentState.currency || selectedCurrency"
+                  :mobile-alipay-deep-link="paymentState.alipayMobilePrecreateDeepLink"
+                  @done="onPaymentDone"
+                  @success="onPaymentSuccess"
+                  @settled="onPaymentSettled"
+                />
+                <section v-else data-testid="checkout-summary" class="purchase-monolith">
                   <!-- Upper dark obsidian monolith body carrying etched contour filigree, pointer spotlight, and CTA. -->
                   <div
                     ref="monolithBodyRef"
@@ -706,9 +755,7 @@
                           aria-hidden="true"
                           class="h-4 w-4 shrink-0 rounded-compact bg-white/95 object-contain p-0.5"
                         />
-                        <span>{{
-                          isEPUSDTSelected ? t('payment.crypto.cashier') : t('payment.createOrder')
-                        }}</span>
+                        <span>{{ t('payment.createOrder') }}</span>
                         <span class="tabular-nums">{{
                           formatSelectedPaymentAmount(checkoutTotalAmount)
                         }}</span>
@@ -802,6 +849,7 @@
                     <button
                       type="button"
                       class="btn btn-secondary w-full rounded-full"
+                      :disabled="submitting"
                       @click="selectedPlan = null"
                     >
                       {{ t('common.cancel') }}
@@ -839,8 +887,7 @@
         :disabled="!checkoutCanSubmit || submitting"
         @click="handleCheckoutSubmit"
       >
-        {{ submitting ? t('common.processing') : t('payment.crypto.cashier') }}
-        <Icon name="externalLink" size="sm" :animate-on-hover="false" />
+        {{ submitting ? t('common.processing') : t('payment.createOrder') }}
       </button>
     </div>
     <!-- Renewal plan selection dialog. -->
@@ -890,6 +937,7 @@
 </template>
 
 <script setup lang="ts">
+import { MEDIA_MAX_MD } from '@/constants/layout'
 import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
 import MotionTransition from '@/components/common/MotionTransition.vue'
 import { defineLazyComponent } from '@/components/common/asyncComponent'
@@ -1097,6 +1145,9 @@ const {
   errorHintMessage,
   paymentPhase,
   paymentState,
+  wechatAuthorizeUrl,
+  payWithWechat,
+  resetPayment,
   onPaymentDone,
   onPaymentSuccess,
   onPaymentSettled,
@@ -1110,6 +1161,23 @@ const {
   amount,
   buildStripeBillingInfo,
 })
+
+const paymentArea = ref<HTMLElement | null>(null)
+const resumedOrder = computed(
+  () => paymentPhase.value === 'paying' && !selectedPlan.value && amount.value === null,
+)
+
+// A restored order also needs a focus target after the checkout skeleton disappears.
+watch(
+  [paymentPhase, loading],
+  ([phase, pending]) => {
+    if (phase === 'select' || pending || !paymentArea.value) return
+    const panel = paymentArea.value
+    panel.focus({ preventScroll: true })
+    if (window.matchMedia(MEDIA_MAX_MD).matches) panel.scrollIntoView?.({ block: 'start' })
+  },
+  { flush: 'post' },
+)
 
 const {
   duplicatePlanDialogPlan,
@@ -1715,7 +1783,7 @@ async function loadCheckout() {
     if (checkout.value.balance_disabled) {
       activeTab.value = 'subscription'
     }
-    if (route.query.tab === 'subscription') {
+    if (paymentPhase.value === 'select' && route.query.tab === 'subscription') {
       activeTab.value = 'subscription'
       const planId = Number(route.query.plan)
       if (planId > 0) {

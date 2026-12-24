@@ -38,6 +38,10 @@ const (
 	taxInvoiceBatch              = 20
 	taxInvoiceDelay              = 30 * time.Second
 	taxInvoiceMinimumAmountCents = 1000
+
+	// Link issuance and file retrieval share one deadline inside the browser
+	// client's thirty-second timeout so it can still receive a structured error.
+	taxInvoicePreviewTimeout = 25 * time.Second
 )
 
 // Invoice identifiers and buyer values follow the existing merchant API contract;
@@ -261,31 +265,64 @@ func (s *TaxInvoices) Sync(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
+// Preview retrieves an issued invoice under the same ownership and binding
+// checks as File. The caller receives the PDF only after the provider verifies
+// the document, with a single deadline covering all upstream requests.
+func (s *TaxInvoices) Preview(ctx context.Context, orderID, userID int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, taxInvoicePreviewTimeout)
+	// Release the shared deadline promptly after either step fails or the
+	// document is ready for delivery.
+	defer cancel()
+	link, invoiceNo, err := s.invoiceFile(ctx, orderID, userID)
+	if err != nil {
+		return nil, err
+	}
+	reader, ok := s.gateway.(TaxInvoicePDFReader)
+	if !ok {
+		return nil, apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "Invoice previews are unavailable")
+	}
+	pdf, err := reader.ReadInvoicePDF(ctx, link, invoiceNo)
+	if err != nil {
+		// Transport errors can contain the document token, so expose only a
+		// fixed invoice error to the HTTP layer.
+		return nil, apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "The invoice file is temporarily unavailable")
+	}
+	return pdf, nil
+}
+
 // File requests a short-lived document only for an owned issued application.
 // The upstream revalidates issuance before returning its URL. A disabled or
 // changed merchant binding prevents requests using the wrong provider account.
 func (s *TaxInvoices) File(ctx context.Context, orderID, userID int64) (string, error) {
+	link, _, err := s.invoiceFile(ctx, orderID, userID)
+	return link, err
+}
+
+// invoiceFile pairs the fresh download link with the invoice number from the
+// same owned record. Preview uses the stored number to verify an official
+// export destination without accepting a number from the browser or redirect.
+func (s *TaxInvoices) invoiceFile(ctx context.Context, orderID, userID int64) (string, string, error) {
 	_, invoice, err := s.store.Read(ctx, orderID, userID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if invoice == nil || invoice.Status != "ISSUED" || invoice.InvoiceNo == "" || invoice.RemoteID == "" {
-		return "", apperror.Conflict("TAX_INVOICE_NOT_ISSUED", "The invoice is not available for download")
+		return "", "", apperror.Conflict("TAX_INVOICE_NOT_ISSUED", "The invoice is not available for download")
 	}
 	if !s.config.Enabled || !s.sameBinding(invoice) {
-		return "", apperror.Conflict("TAX_INVOICE_DISABLED", "Invoice downloads are not enabled for this merchant")
+		return "", "", apperror.Conflict("TAX_INVOICE_DISABLED", "Invoice downloads are not enabled for this merchant")
 	}
 	link, err := s.gateway.Files(ctx, invoice.RemoteID)
 	if err != nil {
 		// Download failures use a fixed public error because upstream diagnostics
 		// can contain short-lived document tokens or customer information.
-		return "", apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "The invoice file is temporarily unavailable")
+		return "", "", apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "The invoice file is temporarily unavailable")
 	}
 	parsed, err := url.Parse(link)
 	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.Fragment != "" || len(link) > 4096 {
-		return "", apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "The invoice file is temporarily unavailable")
+		return "", "", apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "The invoice file is temporarily unavailable")
 	}
-	return link, nil
+	return link, invoice.InvoiceNo, nil
 }
 
 // syncOne claims a due record before contacting the captured merchant binding.

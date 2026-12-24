@@ -93,6 +93,7 @@ func RegisterRoutes(
 			orders.GET("/:id/tax-invoice", paymentHandler.GetTaxInvoice)
 			orders.POST("/:id/tax-invoice", paymentHandler.CreateTaxInvoice)
 			orders.GET("/:id/tax-invoice/file", paymentHandler.GetTaxInvoiceFile)
+			orders.GET("/:id/tax-invoice/preview", paymentHandler.GetTaxInvoicePreview)
 			orders.POST("/:id/cancel", paymentHandler.CancelOrder)
 			orders.POST("/:id/refund-request", paymentHandler.RequestRefund)
 			orders.GET("/refund-eligible-providers", paymentHandler.GetRefundEligibleProviders)

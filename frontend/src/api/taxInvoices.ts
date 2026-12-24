@@ -35,6 +35,16 @@ export const taxInvoicesAPI = {
     )
   },
 
+  // preview reads the issued PDF through the authenticated order route. The
+  // renderer consumes its own buffer and never sees a provider download URL.
+  async preview(orderId: number, signal: AbortSignal) {
+    const response = await apiClient.get<ArrayBuffer>(`${invoicePath(orderId)}/preview`, {
+      signal,
+      responseType: 'arraybuffer',
+    })
+    return response.data
+  },
+
   // file retrieves a fresh HTTPS document address for an issued invoice.
   // The address is temporary and must not be saved as a permanent document
   // location. Invalid protocols, credentials, or fragments reject the response.
