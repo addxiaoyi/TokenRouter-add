@@ -17,10 +17,14 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/routing"
 )
 
-// device_authorization.go pairs native helAxis clients with authenticated website
-// approvals. The website chooses a personal routing group while the desktop
+// device_authorization.go pairs native desktop clients (helAxis, Magpie, and
+// OpenCode) with authenticated website approvals through a generic OAuth-style
+// device flow. The website chooses a personal routing group while the desktop
 // retains its device code; only the polling client receives the resulting
-// thirty-day group credential and configured protocol endpoints.
+// group credential and configured protocol endpoints. Each registered client
+// carries its own verification page and credential lifetime (thirty days for
+// helAxis, one year for Magpie and OpenCode), disclosed on the consent page
+// before approval.
 //
 // Redis stores the device-code digest separately from the short human code.
 // Approval atomically changes pending state before one polling request consumes
@@ -32,31 +36,32 @@ import (
 // Pairing durations and Redis prefixes separate short-lived browser review
 // state from opaque native polling capabilities and consumed delivery markers.
 const (
-	PairingLifetime    = 10 * time.Minute
-	PollingInterval    = 3 * time.Second
-	deviceCodeSize     = 32
-	deviceCodeLength   = 43
-	userCodeSize       = 5
-	apiKeyLifetimeDays = 30
-	StatusPending      = "pending"
-	StatusApproved     = "approved"
-	StatusExpired      = "expired"
-	StatusConsumed     = "consumed"
+	PairingLifetime  = 10 * time.Minute
+	PollingInterval  = 3 * time.Second
+	deviceCodeSize   = 32
+	deviceCodeLength = 43
+	userCodeSize     = 5
+	StatusPending    = "pending"
+	StatusApproved   = "approved"
+	StatusExpired    = "expired"
+	StatusConsumed   = "consumed"
 )
 
 // Authorization failures distinguish expired, completed, unavailable, and
 // malformed ceremonies while keeping device credentials outside error text.
+// Error codes keep their historical HELAXIS_* spelling for client
+// compatibility even though the messages now describe the generic flow.
 var (
-	ErrDeviceCodeNotFound       = apperror.NotFound("HELAXIS_DEVICE_NOT_FOUND", "The helAxis authorization request is unavailable")
-	ErrDeviceCodeExpired        = apperror.New(410, "HELAXIS_DEVICE_EXPIRED", "The helAxis authorization request expired; start again in helAxis")
-	ErrDeviceAlreadyApproved    = apperror.Conflict("HELAXIS_DEVICE_COMPLETED", "The helAxis authorization request is already completed")
-	ErrInvalidClientName        = apperror.BadRequest("HELAXIS_CLIENT_INVALID", "The supported desktop client is helAxis")
-	ErrGroupNoChatModels        = apperror.BadRequest("HELAXIS_GROUP_NO_CHAT_MODELS", "The selected group has no HelAxis-compatible chat models")
-	ErrAuthorizationUnavailable = apperror.ServiceUnavailable("HELAXIS_AUTHORIZATION_UNAVAILABLE", "helAxis authorization is unavailable; try again")
+	ErrDeviceCodeNotFound       = apperror.NotFound("HELAXIS_DEVICE_NOT_FOUND", "The device authorization request is unavailable")
+	ErrDeviceCodeExpired        = apperror.New(410, "HELAXIS_DEVICE_EXPIRED", "The device authorization request expired; start again from your client")
+	ErrDeviceAlreadyApproved    = apperror.Conflict("HELAXIS_DEVICE_COMPLETED", "The device authorization request is already completed")
+	ErrInvalidClientName        = apperror.BadRequest("HELAXIS_CLIENT_INVALID", "The supported desktop clients are helAxis, Magpie, and OpenCode")
+	ErrGroupNoChatModels        = apperror.BadRequest("HELAXIS_GROUP_NO_CHAT_MODELS", "The selected group has no chat models compatible with this client")
+	ErrAuthorizationUnavailable = apperror.ServiceUnavailable("HELAXIS_AUTHORIZATION_UNAVAILABLE", "Device authorization is unavailable; try again")
 
-	// helAxisChatProtocols lists client protocols supported by the native model
-	// adapter. Groups expose only models intersecting this set and configured endpoints.
-	helAxisChatProtocols = map[protocol.ProtocolID]struct{}{
+	// clientChatProtocols lists client protocols supported by the native model
+	// adapters. Groups expose only models intersecting this set and configured endpoints.
+	clientChatProtocols = map[protocol.ProtocolID]struct{}{
 		protocol.ProtocolAnthropicMessages:     {},
 		protocol.ProtocolOpenAIResponses:       {},
 		protocol.ProtocolResponsesCompact:      {},
@@ -64,6 +69,38 @@ var (
 		protocol.ProtocolGeminiGenerateContent: {},
 	}
 )
+
+// clientProfile fixes one supported desktop client's canonical name, browser
+// verification page, and issued-credential lifetime. The consent page shows
+// the name and lifetime before approval, so a client cannot silently obtain a
+// longer-lived credential than the user reviewed.
+type clientProfile struct {
+	name            string // canonical client label stored on the pairing and Key
+	verificationURI string // website path (below the frontend URL) for browser approval
+	keyLifetimeDays int    // issued API Key validity in days
+}
+
+// supportedClients is the closed registry of desktop clients allowed to start
+// a device pairing. helAxis keeps its historical verification page and
+// thirty-day credential; Magpie and OpenCode use the generic page and a
+// one-year credential suited to long-lived coding-agent configuration.
+var supportedClients = []clientProfile{
+	{name: "helAxis", verificationURI: "/helaxis/authorize", keyLifetimeDays: 30},
+	{name: "Magpie", verificationURI: "/authorize", keyLifetimeDays: 365},
+	{name: "OpenCode", verificationURI: "/authorize", keyLifetimeDays: 365},
+}
+
+// lookupClient resolves a requested or stored client name to its profile.
+// Matching ignores case and surrounding space, and the canonical profile name
+// is what gets stored, displayed, and stamped on the issued Key.
+func lookupClient(clientName string) (clientProfile, bool) {
+	for _, profile := range supportedClients {
+		if strings.EqualFold(strings.TrimSpace(clientName), profile.name) {
+			return profile, true
+		}
+	}
+	return clientProfile{}, false
+}
 
 // ProtocolBaseURLs maps supported client protocols to deployment-derived endpoints.
 type ProtocolBaseURLs map[protocol.ProtocolID]string
@@ -86,7 +123,7 @@ type GroupChoice struct {
 
 // Pairing retains the current decision and the client capability's digest.
 type Pairing struct {
-	ClientName   string       `json:"client_name"`       // fixed supported client label
+	ClientName   string       `json:"client_name"`       // canonical supported client label
 	UserCode     string       `json:"user_code"`         // human-readable pairing identifier
 	DeviceDigest string       `json:"device_digest"`     // native capability storage key
 	Status       string       `json:"status"`            // pending or approved decision
@@ -99,17 +136,19 @@ type Pairing struct {
 type StartResult struct {
 	DeviceCode              string `json:"device_code"`               // client-held polling capability
 	UserCode                string `json:"user_code"`                 // browser approval code
-	VerificationURIComplete string `json:"verification_uri_complete"` // configured website approval address
+	VerificationURI         string `json:"verification_uri"`          // configured website approval page
+	VerificationURIComplete string `json:"verification_uri_complete"` // approval address carrying the user code
 	ExpiresIn               int64  `json:"expires_in"`                // pairing validity seconds
 	Interval                int64  `json:"interval"`                  // native polling interval seconds
 }
 
 // Review contains public pending metadata with the signed-in user's group choices.
 type Review struct {
-	ClientName string        `json:"client_name"` // fixed supported client label
-	UserCode   string        `json:"user_code"`   // displayed approval code
-	ExpiresAt  time.Time     `json:"expires_at"`  // absolute pairing deadline
-	Groups     []GroupChoice `json:"groups"`      // current personal group choices
+	ClientName      string        `json:"client_name"`       // canonical supported client label
+	UserCode        string        `json:"user_code"`         // displayed approval code
+	ExpiresAt       time.Time     `json:"expires_at"`        // absolute pairing deadline
+	KeyLifetimeDays int           `json:"key_lifetime_days"` // issued credential validity disclosed for consent
+	Groups          []GroupChoice `json:"groups"`            // current personal group choices
 }
 
 // Credential is delivered once to the polling client's native process.
@@ -160,35 +199,39 @@ type PairingStore interface {
 	MarkConsumed(context.Context, string) error
 }
 
-// Start creates a short-lived ceremony for the supported native client. The
+// Start creates a short-lived ceremony for a supported native client. The
 // caller passes configured public URLs; request Host values never determine
-// where a user signs in or where the client sends credentials.
+// where a user signs in or where the client sends credentials. The client's
+// registered verification page decides where the browser approves the code.
 func (s *Service) Start(ctx context.Context, clientName string, frontendURL string, now time.Time) (StartResult, error) {
-	if strings.TrimSpace(clientName) != "helAxis" {
+	profile, ok := lookupClient(clientName)
+	if !ok {
 		return StartResult{}, ErrInvalidClientName
 	}
 	deviceBytes := make([]byte, deviceCodeSize)
 	if _, err := rand.Read(deviceBytes); err != nil {
-		return StartResult{}, fmt.Errorf("generate helAxis device code: %w", err)
+		return StartResult{}, fmt.Errorf("generate device code: %w", err)
 	}
 	deviceCode := base64.RawURLEncoding.EncodeToString(deviceBytes)
 	userBytes := make([]byte, userCodeSize)
 	if _, err := rand.Read(userBytes); err != nil {
-		return StartResult{}, fmt.Errorf("generate helAxis approval code: %w", err)
+		return StartResult{}, fmt.Errorf("generate approval code: %w", err)
 	}
 	encodedUserCode := base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(userBytes)
 	userCode := encodedUserCode[:4] + "-" + encodedUserCode[4:]
 	digest := deviceDigest(deviceCode)
 	pairing := Pairing{
-		ClientName: "helAxis", UserCode: userCode, DeviceDigest: digest,
+		ClientName: profile.name, UserCode: userCode, DeviceDigest: digest,
 		Status: StatusPending, ExpiresAt: now.Add(PairingLifetime),
 	}
 	if err := s.Pairings.Create(ctx, pairing); err != nil {
 		return StartResult{}, err
 	}
+	verificationURI := strings.TrimRight(frontendURL, "/") + profile.verificationURI
 	return StartResult{
 		DeviceCode: deviceCode, UserCode: userCode,
-		VerificationURIComplete: strings.TrimRight(frontendURL, "/") + "/helaxis/authorize?user_code=" + userCode,
+		VerificationURI:         verificationURI,
+		VerificationURIComplete: verificationURI + "?user_code=" + userCode,
 		ExpiresIn:               int64(PairingLifetime.Seconds()), Interval: int64(PollingInterval.Seconds()),
 	}, nil
 }
@@ -201,11 +244,18 @@ func (s *Service) Review(ctx context.Context, userID int64, rawUserCode string, 
 	if err != nil {
 		return Review{}, err
 	}
+	profile, ok := lookupClient(pairing.ClientName)
+	if !ok {
+		return Review{}, ErrInvalidClientName
+	}
 	groups, err := s.groupChoices(ctx, userID, language, protocolBaseURLs)
 	if err != nil {
 		return Review{}, err
 	}
-	return Review{ClientName: pairing.ClientName, UserCode: pairing.UserCode, ExpiresAt: pairing.ExpiresAt, Groups: groups}, nil
+	return Review{
+		ClientName: profile.name, UserCode: pairing.UserCode, ExpiresAt: pairing.ExpiresAt,
+		KeyLifetimeDays: profile.keyLifetimeDays, Groups: groups,
+	}, nil
 }
 
 // Approve atomically records one authenticated browser decision. Group choices
@@ -230,7 +280,8 @@ func (s *Service) Approve(ctx context.Context, userID int64, rawUserCode string,
 	return group, nil
 }
 
-// Poll consumes a ready decision and creates its thirty-day group credential.
+// Poll consumes a ready decision and creates its group credential with the
+// approving client's registered lifetime.
 // The ready payload is removed before Key creation, so a failed exchange requires
 // a new pairing and a repeated poll never creates an additional credential.
 func (s *Service) Poll(ctx context.Context, rawDeviceCode string, baseURL string, protocolBaseURLs ProtocolBaseURLs, now time.Time) (StatusResult, error) {
@@ -253,6 +304,10 @@ func (s *Service) Poll(ctx context.Context, rawDeviceCode string, baseURL string
 	if pairing.UserID <= 0 || pairing.Group == nil || pairing.Group.ID <= 0 || pairing.DeviceDigest != digest {
 		return StatusResult{}, ErrDeviceCodeNotFound
 	}
+	profile, ok := lookupClient(pairing.ClientName)
+	if !ok {
+		return StatusResult{}, ErrInvalidClientName
+	}
 	group, err := s.selectedGroup(ctx, pairing.UserID, pairing.Group.ID, "", protocolBaseURLs)
 	if err != nil {
 		return StatusResult{}, err
@@ -262,10 +317,10 @@ func (s *Service) Poll(ctx context.Context, rawDeviceCode string, baseURL string
 	if err = s.Pairings.MarkConsumed(ctx, digest); err != nil {
 		return StatusResult{}, err
 	}
-	expiresInDays := apiKeyLifetimeDays
+	expiresInDays := profile.keyLifetimeDays
 	fallbackUnavailableGroup := false
 	key, err := s.Keys.Create(ctx, pairing.UserID, apikey.CreateAPIKeyRequest{
-		Name:  "helAxis · " + group.DisplayName,
+		Name:  profile.name + " · " + group.DisplayName,
 		Scope: "personal", GroupID: &group.ID,
 		ExpiresInDays:                &expiresInDays,
 		FallbackWhenGroupUnavailable: &fallbackUnavailableGroup,
@@ -343,7 +398,7 @@ func (s *Service) groupChoices(ctx context.Context, userID int64, language strin
 			choice.UserRateMultiplier = &rate
 		}
 		for _, model := range resolved.Models {
-			modelProtocols := helAxisModelProtocols(model.Protocols, protocolBaseURLs)
+			modelProtocols := clientModelProtocols(model.Protocols, protocolBaseURLs)
 			if len(modelProtocols) == 0 {
 				continue
 			}
@@ -359,12 +414,12 @@ func (s *Service) groupChoices(ctx context.Context, userID int64, language strin
 	return choices, nil
 }
 
-// helAxisModelProtocols returns protocols supported by both the native adapter
+// clientModelProtocols returns protocols supported by both the native adapters
 // and the configured deployment endpoints. Empty metadata remains unavailable.
-func helAxisModelProtocols(protocols []protocol.ProtocolID, protocolBaseURLs ProtocolBaseURLs) []protocol.ProtocolID {
+func clientModelProtocols(protocols []protocol.ProtocolID, protocolBaseURLs ProtocolBaseURLs) []protocol.ProtocolID {
 	available := make([]protocol.ProtocolID, 0, len(protocols))
 	for _, modelProtocol := range protocols {
-		if _, supported := helAxisChatProtocols[modelProtocol]; !supported {
+		if _, supported := clientChatProtocols[modelProtocol]; !supported {
 			continue
 		}
 		if protocolBaseURLs[modelProtocol] == "" {

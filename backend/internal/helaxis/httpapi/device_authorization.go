@@ -16,7 +16,9 @@ import (
 )
 
 // device_authorization.go exposes native pairing and authenticated browser
-// consent endpoints for helAxis. Device-code requests and one-time credential
+// consent endpoints for the supported desktop clients (helAxis, Magpie, and
+// OpenCode) through both the generic OAuth device routes and the legacy
+// helAxis routes. Device-code requests and one-time credential
 // responses use no-store headers, while browser review and approval rely on
 // the caller's ordinary website JWT middleware and current personal account.
 // The handlers resolve configured public addresses before delegating to the
@@ -37,9 +39,9 @@ type Handler struct {
 	URLs    PublicURLs       // configured public endpoint resolver
 }
 
-// startRequest names the only supported native client in the pairing request.
+// startRequest names the supported native client in the pairing request.
 type startRequest struct {
-	ClientName string `json:"client_name" binding:"required"` // exact supported client label
+	ClientName string `json:"client_name" binding:"required"` // supported client label, canonicalized by the service
 }
 
 // statusRequest carries the opaque native polling capability only in request bodies.
@@ -83,7 +85,7 @@ func (h *Handler) Poll(c *gin.Context) {
 	privateResponse(c)
 	var request statusRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		httpx.BadRequest(c, "A helAxis device code is required")
+		httpx.BadRequest(c, "A device code is required")
 		return
 	}
 	_, baseURL, protocolURLs, err := h.publicURLs(c.Request.Context())
@@ -134,7 +136,7 @@ func (h *Handler) Approve(c *gin.Context) {
 	}
 	var request approvalRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
-		httpx.BadRequest(c, "A helAxis approval code and available group are required")
+		httpx.BadRequest(c, "An approval code and available group are required")
 		return
 	}
 	_, _, protocolURLs, err := h.publicURLs(c.Request.Context())

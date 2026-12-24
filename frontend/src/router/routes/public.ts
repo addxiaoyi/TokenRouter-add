@@ -28,14 +28,25 @@ export const publicRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/authorize',
+    name: 'DeviceAuthorization',
+    component: () => import('@/views/helaxis/HelAxisAuthorizationView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Device authorization',
+      titleKey: 'helaxisAuthorization.pageTitle',
+    },
+  },
+  {
     path: '/helaxis/authorize',
     name: 'HelAxisAuthorization',
     component: () => import('@/views/helaxis/HelAxisAuthorizationView.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: 'Authorize HelAxis',
-      titleKey: 'helaxisAuthorization.title',
+      title: 'Device authorization',
+      titleKey: 'helaxisAuthorization.pageTitle',
     },
   },
 

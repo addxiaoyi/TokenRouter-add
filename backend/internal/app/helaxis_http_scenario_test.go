@@ -29,7 +29,8 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/server/middleware"
 )
 
-// helaxis_http_scenario_test.go exercises pairing through registered HTTP handlers,
+// helaxis_http_scenario_test.go exercises pairing through registered HTTP handlers
+// for both the legacy helAxis routes and the generic OAuth device routes,
 // production API Key creation, and requestable-model resolution. Miniredis stores
 // the short-lived ceremony, while focused repository and session fixtures retain
 // current account permissions, the accepted group binding, and one-time Key writes.
@@ -235,6 +236,8 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	router.ServeHTTP(reviewed, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/device/authorization?user_code="+userCode, "", accessToken))
 	require.Equal(t, http.StatusOK, reviewed.Code, reviewed.Body.String())
 	require.Equal(t, userCode, gjson.Get(reviewed.Body.String(), "data.user_code").String())
+	require.Equal(t, "helAxis", gjson.Get(reviewed.Body.String(), "data.client_name").String())
+	require.Equal(t, int64(30), gjson.Get(reviewed.Body.String(), "data.key_lifetime_days").Int())
 	require.Equal(t, "standard", gjson.Get(reviewed.Body.String(), "data.groups.0.name").String())
 	require.True(t, gjson.Get(reviewed.Body.String(), "data.groups.0.available").Bool())
 	require.True(t, gjson.Get(reviewed.Body.String(), "data.groups.0.routing_only").Bool())
@@ -264,6 +267,7 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	require.Equal(t, "https://api.example.com/gateway/v1", gjson.Get(credentialPoll.Body.String(), "data.credential.protocol_base_urls.openai_responses").String())
 	require.Len(t, keyRepository.keys, 1)
 	require.Equal(t, groupID, *keyRepository.keys[0].GroupID)
+	require.Equal(t, "helAxis · standard", keyRepository.keys[0].Name)
 	require.Equal(t, 30*24*time.Hour, keyRepository.keys[0].ExpiresAt.Sub(now))
 	require.NotContains(t, credentialPoll.Body.String(), deviceCode)
 
@@ -272,6 +276,55 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	require.Equal(t, "consumed", gjson.Get(consumedPoll.Body.String(), "data.status").String())
 	require.False(t, gjson.Get(consumedPoll.Body.String(), "data.credential").Exists())
 	require.Len(t, keyRepository.keys, 1)
+
+	// The generic OAuth device routes serve Magpie end to end: the generic
+	// verification page, a 365-day lifetime disclosed at review, and a
+	// Magpie-named credential delivered only through polling.
+	invalidClient := helaxisHTTPPost(router, "/api/v1/oauth/device/start", "{\"client_name\":\"UnknownClient\"}", "")
+	require.Equal(t, http.StatusBadRequest, invalidClient.Code, invalidClient.Body.String())
+
+	magpieStarted := helaxisHTTPPost(router, "/api/v1/oauth/device/start", "{\"client_name\":\"Magpie\"}", "")
+	require.Equal(t, http.StatusOK, magpieStarted.Code, magpieStarted.Body.String())
+	magpieDeviceCode := gjson.Get(magpieStarted.Body.String(), "data.device_code").String()
+	magpieUserCode := gjson.Get(magpieStarted.Body.String(), "data.user_code").String()
+	require.NotEmpty(t, magpieDeviceCode)
+	require.Equal(t, "https://site.example.com/authorize", gjson.Get(magpieStarted.Body.String(), "data.verification_uri").String())
+	require.Equal(t, "https://site.example.com/authorize?user_code="+magpieUserCode, gjson.Get(magpieStarted.Body.String(), "data.verification_uri_complete").String())
+
+	magpiePollBody := "{\"device_code\":" + jsonString(t, magpieDeviceCode) + "}"
+	magpiePending := helaxisHTTPPost(router, "/api/v1/oauth/device/status", magpiePollBody, "")
+	require.Equal(t, http.StatusOK, magpiePending.Code, magpiePending.Body.String())
+	require.Equal(t, "pending", gjson.Get(magpiePending.Body.String(), "data.status").String())
+
+	unauthenticatedOAuthReview := httptest.NewRecorder()
+	router.ServeHTTP(unauthenticatedOAuthReview, httptest.NewRequest(http.MethodGet, "/api/v1/oauth/device/authorization?user_code="+magpieUserCode, nil))
+	require.Equal(t, http.StatusUnauthorized, unauthenticatedOAuthReview.Code)
+
+	magpieReviewed := httptest.NewRecorder()
+	router.ServeHTTP(magpieReviewed, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/oauth/device/authorization?user_code="+magpieUserCode, "", accessToken))
+	require.Equal(t, http.StatusOK, magpieReviewed.Code, magpieReviewed.Body.String())
+	require.Equal(t, "Magpie", gjson.Get(magpieReviewed.Body.String(), "data.client_name").String())
+	require.Equal(t, int64(365), gjson.Get(magpieReviewed.Body.String(), "data.key_lifetime_days").Int())
+	require.NotContains(t, magpieReviewed.Body.String(), "device_code")
+	require.NotContains(t, magpieReviewed.Body.String(), "access_token")
+
+	magpieApprovalBody := "{\"user_code\":" + jsonString(t, magpieUserCode) + ",\"group_id\":23}"
+	magpieApproved := httptest.NewRecorder()
+	router.ServeHTTP(magpieApproved, helaxisAuthenticatedRequest(http.MethodPost, "/api/v1/oauth/device/authorization", magpieApprovalBody, accessToken))
+	require.Equal(t, http.StatusOK, magpieApproved.Code, magpieApproved.Body.String())
+	require.Equal(t, "approved", gjson.Get(magpieApproved.Body.String(), "data.status").String())
+	require.NotContains(t, magpieApproved.Body.String(), "access_token")
+	require.Len(t, keyRepository.keys, 1)
+
+	magpieCredentialPoll := helaxisHTTPPost(router, "/api/v1/oauth/device/status", magpiePollBody, "")
+	require.Equal(t, http.StatusOK, magpieCredentialPoll.Code, magpieCredentialPoll.Body.String())
+	require.Equal(t, "approved", gjson.Get(magpieCredentialPoll.Body.String(), "data.status").String())
+	require.NotEmpty(t, gjson.Get(magpieCredentialPoll.Body.String(), "data.credential.access_token").String())
+	require.Len(t, keyRepository.keys, 2)
+	require.Equal(t, groupID, *keyRepository.keys[1].GroupID)
+	require.Equal(t, "Magpie · standard", keyRepository.keys[1].Name)
+	require.Equal(t, 365*24*time.Hour, keyRepository.keys[1].ExpiresAt.Sub(now))
+	require.NotContains(t, magpieCredentialPoll.Body.String(), magpieDeviceCode)
 }
 
 // helaxisHTTPPost submits one JSON request through a registered device endpoint.

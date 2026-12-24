@@ -32,7 +32,7 @@ export async function getHelAxisAuthorizationRequest(
   userCode: string,
 ): Promise<HelAxisAuthorizationRequest> {
   const [response, personalGroups] = await Promise.all([
-    apiClient.get<HelAxisAuthorizationRequest>('/helaxis/device/authorization', {
+    apiClient.get<HelAxisAuthorizationRequest>('/oauth/device/authorization', {
       params: { user_code: userCode },
     }),
     getAvailable('personal', undefined, false),
@@ -54,7 +54,7 @@ export async function approveHelAxisAuthorization(
   consent: HelAxisAuthorizationConsent,
 ): Promise<HelAxisAuthorizationResult> {
   const response = await apiClient.post<HelAxisAuthorizationResult>(
-    '/helaxis/device/authorization',
+    '/oauth/device/authorization',
     consent,
   )
   return response.data

@@ -5,7 +5,8 @@ import HelAxisAuthorizationView from '../HelAxisAuthorizationView.vue'
 import type { HelAxisAuthorizationRequest } from '@/api/helaxisAuthorization.types'
 
 // HelAxisAuthorizationView.spec.ts exercises signed-in device consent through the routed page.
-// The rendered model preview and explicit group selection must determine the approved group.
+// The rendered model preview and explicit group selection must determine the approved group,
+// and consent copy must name the requesting client with its key lifetime.
 
 const mocks = vi.hoisted(() => ({
   approve: vi.fn(),
@@ -20,7 +21,11 @@ vi.mock('vue-router', async (original) => ({
 }))
 vi.mock('vue-i18n', async (original) => ({
   ...(await original<typeof import('vue-i18n')>()),
-  useI18n: () => ({ t: (key: string) => key, locale: { value: 'en' } }),
+  useI18n: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params ? `${key}:${JSON.stringify(params)}` : key,
+    locale: { value: 'en' },
+  }),
 }))
 vi.mock('@/api/helaxisAuthorization', () => ({
   approveHelAxisAuthorization: mocks.approve,
@@ -32,6 +37,7 @@ const review: HelAxisAuthorizationRequest = {
   client_name: 'helAxis',
   user_code: 'ABCD-EFGH',
   expires_at: '2026-12-21T09:00:00Z',
+  key_lifetime_days: 30,
   groups: [
     {
       id: 23,
@@ -122,6 +128,19 @@ describe('HelAxis desktop authorization', () => {
 
     expect(mocks.approve).toHaveBeenCalledWith({ user_code: 'ABCD-EFGH', group_id: 23 })
     expect(view.text()).toContain('helaxisAuthorization.approved')
+    view.unmount()
+  })
+
+  // A Magpie request names Magpie (not helAxis) and discloses its 365-day key lifetime.
+  it('renders Magpie consent copy with the 365-day lifetime', async () => {
+    mocks.review.mockResolvedValue({ ...review, client_name: 'Magpie', key_lifetime_days: 365 })
+    const view = mountAuthorization()
+    await flushPromises()
+
+    expect(view.text()).toContain('helaxisAuthorization.title:{"client":"Magpie"}')
+    expect(view.text()).toContain('helaxisAuthorization.approve:{"client":"Magpie"}')
+    expect(view.text()).toContain('"days":365')
+    expect(view.text()).not.toContain('"client":"helAxis"')
     view.unmount()
   })
 

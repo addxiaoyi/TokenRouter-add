@@ -159,13 +159,23 @@ func provideAuthRouteMount(eModelMarketplace *routinghttp.MarketplaceHandler,
 }
 
 // registerHelaxisDeviceRoutes mounts native start and polling endpoints behind
-// fail-closed authentication limits. Browser review and approval require the
-// signed-in user's session, current user backend mode, and panel admission.
-// The approval write also receives mutation audit, and the desktop receives its
-// credential only through native polling after the browser records its choice.
+// fail-closed authentication limits, on both the generic OAuth device paths
+// (/oauth/device/start, /oauth/device/status, /oauth/device/authorization)
+// and the legacy helAxis paths kept for already-shipped clients. Browser
+// review and approval require the signed-in user's session, current user
+// backend mode, and panel admission. The approval write also receives
+// mutation audit, and the desktop receives its credential only through native
+// polling after the browser records its choice.
 func registerHelaxisDeviceRoutes(v1 *gin.RouterGroup, security httpRouteSecurity, handler *helaxishttp.Handler) {
-	v1.POST("/helaxis/device", security.AuthLimiter.LimitWithOptions("helaxis-device-start", 10, time.Minute, servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose}), handler.Start)
-	v1.POST("/helaxis/device/status", security.AuthLimiter.LimitWithOptions("helaxis-device-poll", 240, time.Minute, servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose}), handler.Poll)
+	failClose := servermiddleware.RateLimitOptions{FailureMode: servermiddleware.RateLimitFailClose}
+	v1.POST("/oauth/device/start", security.AuthLimiter.LimitWithOptions("oauth-device-start", 10, time.Minute, failClose), handler.Start)
+	v1.POST("/oauth/device/status", security.AuthLimiter.LimitWithOptions("oauth-device-poll", 240, time.Minute, failClose), handler.Poll)
+	oauthAuthorization := v1.Group("/oauth/device/authorization", security.JWT, security.BackendUser, security.Panel.Global())
+	oauthAuthorization.GET("", handler.Review)
+	oauthAuthorization.POST("", security.Audit, handler.Approve)
+
+	v1.POST("/helaxis/device", security.AuthLimiter.LimitWithOptions("helaxis-device-start", 10, time.Minute, failClose), handler.Start)
+	v1.POST("/helaxis/device/status", security.AuthLimiter.LimitWithOptions("helaxis-device-poll", 240, time.Minute, failClose), handler.Poll)
 	authorization := v1.Group("/helaxis/device/authorization", security.JWT, security.BackendUser, security.Panel.Global())
 	authorization.GET("", handler.Review)
 	authorization.POST("", security.Audit, handler.Approve)

@@ -52,8 +52,8 @@ RequestLogger
 | `/health`、`/setup/status` | 无 | `server`：进程健康检查和正常模式下的 setup 状态 |
 | `/api/event_logging/batch` | 无 | 兼容 Claude Code 遥测的空接收端，固定返回成功 |
 | `/api/v1/auth/*` | 大多公开；账户管理子流程按路由要求 JWT 或短期状态 | `identity`：注册、登录、刷新、找回密码、OAuth、Passkey 登录和身份补全 |
-| `/api/v1/helaxis/device`、`/api/v1/helaxis/device/status` | POST；Redis fail-close 限流 | `helaxis`：创建桌面配对并轮询授权结果，网关凭据仅由设备轮询客户端领取 |
-| `/api/v1/helaxis/device/authorization` | GET/POST；用户 JWT、用户模式、面板限流，批准时审计 | `helaxis`：校验当前个人分组与聊天模型，并保存浏览器选择 |
+| `/api/v1/oauth/device/start`、`/api/v1/oauth/device/status`（旧路径 `/api/v1/helaxis/device`、`/api/v1/helaxis/device/status` 兼容保留） | POST；Redis fail-close 限流 | `helaxis`：创建桌面配对并轮询授权结果，网关凭据仅由设备轮询客户端领取 |
+| `/api/v1/oauth/device/authorization`（旧路径 `/api/v1/helaxis/device/authorization` 兼容保留） | GET/POST；用户 JWT、用户模式、面板限流，批准时审计 | `helaxis`：校验当前个人分组与聊天模型，并保存浏览器选择 |
 | `/api/v1/auth/oauth/{telegram,discord,gitee,gitlab,microsoft,feishu,alipay}/*` | start 经验证码和限流；bind/start 需当前用户证明；callback 校验浏览器 state 与平台身份 | `identity`：GET/POST start、GET bind/start、GET callback，后续使用共享 `/auth/oauth/pending/*`；浏览器回调不携带访问令牌 |
 | `/api/v1/user/*`、`/keys`、`/team`、`/groups`、`/subscriptions`、`/redeem` 等 | 用户 JWT | `identity`、`team`、`apikey`、`billing`、`usage`：用户面板资源、团队、Key、用量和权益 |
 | `/api/v1/marketplace/models`、`/api/v1/marketplace/stats` | 无 | `routing`：公开模型分组和首页汇总；模型目录可筛选单个分组报价 |
@@ -138,14 +138,14 @@ RequestLogger
 - One Tap 拒绝条件：One Tap 设置或 Google OAuth 配置无效、backend mode、启用腾讯或阿里云验证码、注册关闭、token 无效或用户不可登录时拒绝请求；仅开启 Turnstile 时校验范围不变。
 
 <a id="helaxis_device_authorization"></a>
-### HelAxis 桌面设备授权
+### 桌面设备授权（helAxis / Magpie / OpenCode）
 
-- 配对开始：`POST /api/v1/helaxis/device` 接受 `client_name=helAxis`，返回短期浏览器授权地址、可见请求码和桌面专用设备码。设备码只放在轮询请求体中。
-- 用户授权：`GET /api/v1/helaxis/device/authorization?user_code=...` 返回当前用户可用的个人分组、聊天模型、价格倍率和请求截止时间。`POST /api/v1/helaxis/device/authorization` 接受 `user_code` 与 `group_id`，服务端在批准时重新检查个人分组权限和模型可用性；审批经过用户 JWT、用户模式、面板限流和审计。
-- 一次性交付：`POST /api/v1/helaxis/device/status` 按设备码返回 `pending`、`expired`、`consumed` 或带 `credential` 的 `approved`。批准浏览器只收到分组摘要，不接收设备码或 API Key；设备轮询只创建并领取绑定所选个人分组的 30 天 Key。所有授权响应使用 `private, no-store`。
+- 配对开始：`POST /api/v1/oauth/device/start` 接受 `client_name`（`helAxis`、`Magpie` 或 `OpenCode`），返回短期浏览器授权地址（`verification_uri` / `verification_uri_complete`）、可见请求码和桌面专用设备码。helAxis 的授权页为 `/helaxis/authorize`，Magpie 与 OpenCode 为 `/authorize`。旧路径 `POST /api/v1/helaxis/device` 兼容保留。设备码只放在轮询请求体中。
+- 用户授权：`GET /api/v1/oauth/device/authorization?user_code=...` 返回请求客户端、将发放 Key 的有效期天数（`key_lifetime_days`）、当前用户可用的个人分组、聊天模型、价格倍率和请求截止时间。`POST /api/v1/oauth/device/authorization` 接受 `user_code` 与 `group_id`，服务端在批准时重新检查个人分组权限和模型可用性；审批经过用户 JWT、用户模式、面板限流和审计。旧路径 `/api/v1/helaxis/device/authorization` 兼容保留。
+- 一次性交付：`POST /api/v1/oauth/device/status`（旧路径 `/api/v1/helaxis/device/status` 兼容保留）按设备码返回 `pending`、`expired`、`consumed` 或带 `credential` 的 `approved`。批准浏览器只收到分组摘要，不接收设备码或 API Key；设备轮询只创建并领取绑定所选个人分组的 Key，名称为「<client> · <group>」，有效期 helAxis 30 天、Magpie 与 OpenCode 365 天。所有授权响应使用 `private, no-store`。
 - 计费与部署地址：Key 使用既有网关鉴权、分组限额和价格结算。`routing_only` 分组延续已配置的落地计费绑定；`frontend_url` 决定浏览器授权页面地址，`api_base_url` 决定各协议网关地址，服务端要求 HTTPS 且不采用请求 Host。Key 后续可从网站 API Key 页面删除。
 
-`frontend_url` 必须解析到内嵌授权页面的站点入口。自定义反代应保留 /helaxis/authorize 的 SPA 路由，并将三个设备 API 路径交给后端；`api_base_url` 可包含部署前缀，协议端点按此地址派生。
+`frontend_url` 必须解析到内嵌授权页面的站点入口。自定义反代应保留 /authorize 与 /helaxis/authorize 的 SPA 路由，并将通用与旧版设备 API 路径交给后端；`api_base_url` 可包含部署前缀，协议端点按此地址派生。
 
 <a id="user_experience"></a>
 ### 用户经验与免费分组资格

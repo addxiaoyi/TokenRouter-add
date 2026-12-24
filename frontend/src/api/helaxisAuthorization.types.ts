@@ -39,6 +39,8 @@ export interface HelAxisAuthorizationRequest {
   user_code: string
   /** ISO device expiry timestamp. */
   expires_at: string
+  /** Issued API key validity in days, disclosed before approval (30 for helAxis, 365 for Magpie/OpenCode). */
+  key_lifetime_days: number
   /** Currently available personal groups. */
   groups: HelAxisAuthorizationGroup[]
 }

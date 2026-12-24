@@ -24,6 +24,7 @@ describe('application authentication guard', () => {
     '/dashboard?range=week#usage',
     '/admin/users?page=2',
     '/helaxis/authorize?user_code=ABCD-EFGH',
+    '/authorize?user_code=ABCD-EFGH',
     '/missing-route',
   ])('preserves the intended destination for %s', async (path) => {
     const { navigation, next } = runGuard(path)
@@ -129,17 +130,20 @@ describe('application authentication guard', () => {
   })
 })
 
-describe('signed-in HelAxis consent route', () => {
+describe('signed-in device consent routes', () => {
   // Device authorization keeps the request code intact for a signed-in user without requiring an administrator role.
-  it('opens the HelAxis consent page for a signed-in user', async () => {
-    authStore.isAuthenticated = true
-    const destination = getRouter().resolve('/helaxis/authorize?user_code=ABCD-EFGH')
-    expect(destination.meta.requiresAuth).toBe(true)
-    expect(destination.meta.requiresAdmin).toBe(false)
-    const { navigation, next } = runGuard(destination.fullPath)
-    await navigation
-    expect(next).toHaveBeenCalledExactlyOnceWith()
-  })
+  it.each(['/helaxis/authorize?user_code=ABCD-EFGH', '/authorize?user_code=ABCD-EFGH'])(
+    'opens the consent page for a signed-in user at %s',
+    async (path) => {
+      authStore.isAuthenticated = true
+      const destination = getRouter().resolve(path)
+      expect(destination.meta.requiresAuth).toBe(true)
+      expect(destination.meta.requiresAdmin).toBe(false)
+      const { navigation, next } = runGuard(destination.fullPath)
+      await navigation
+      expect(next).toHaveBeenCalledExactlyOnceWith()
+    },
+  )
 })
 
 describe('setup route access', () => {

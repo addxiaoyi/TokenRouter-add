@@ -13,7 +13,10 @@ import type { HelAxisAuthorizationRequest } from '@/api/helaxisAuthorization.typ
 
 /**
  * HelAxisAuthorizationView.vue lets the signed-in account review and approve a
- * desktop request for one personal routing group. The route supplies a
+ * desktop request (helAxis, Magpie, or OpenCode) for one personal routing
+ * group, on both /authorize and the legacy /helaxis/authorize route. Copy
+ * names the requesting client and the issued key's lifetime from the review
+ * response rather than assuming helAxis. The route supplies a
  * human-readable request code, and the existing dashboard session authorizes
  * the read and decision. The page displays the account rate override when
  * present, current models, credential lifetime, and the website deletion path.
@@ -55,6 +58,11 @@ const submitError = ref<AuthorizationError | null>(null)
 const complete = ref(false)
 let generation = 0
 
+/** Client identity comes from the review response; before it loads, copy falls back to a generic client label. */
+const clientName = computed(() => request.value?.client_name ?? '')
+const displayClient = computed(() => clientName.value || t('helaxisAuthorization.clientFallback'))
+const keyLifetimeDays = computed(() => request.value?.key_lifetime_days ?? 30)
+
 /** Model previews keep the consent summary compact while the full count remains visible. */
 const MAX_VISIBLE_MODELS = 8
 
@@ -64,7 +72,7 @@ const groupOptions = computed(() =>
     value: group.id,
     label: group.available
       ? group.display_name || group.name
-      : `${group.display_name || group.name} · ${t('helaxisAuthorization.noChatModels')}`,
+      : `${group.display_name || group.name} · ${t('helaxisAuthorization.noChatModels', { client: displayClient.value })}`,
     disabled: !group.available,
     unavailableReason: group.unavailable_reason,
   })),
@@ -196,8 +204,16 @@ onBeforeUnmount(() => {
             <Icon name="key" size="md" :animate-on-hover="false" />
           </span>
           <div>
-            <h1 class="page-title">{{ t('helaxisAuthorization.title') }}</h1>
-            <p class="page-description">{{ t('helaxisAuthorization.subtitle') }}</p>
+            <h1 class="page-title">
+              {{
+                clientName
+                  ? t('helaxisAuthorization.title', { client: clientName })
+                  : t('helaxisAuthorization.pageTitle')
+              }}
+            </h1>
+            <p class="page-description">
+              {{ t('helaxisAuthorization.subtitle', { client: displayClient }) }}
+            </p>
           </div>
         </div>
       </header>
@@ -211,7 +227,7 @@ onBeforeUnmount(() => {
 
       <div v-else-if="loadError" role="alert" class="card space-y-4 p-5 sm:p-6">
         <p class="text-sm text-red-600 dark:text-red-400">{{
-          t(`helaxisAuthorization.${loadError}`)
+          t(`helaxisAuthorization.${loadError}`, { client: displayClient })
         }}</p>
         <button class="btn btn-secondary" @click="loadAuthorization">
           <Icon name="refresh" size="sm" />{{ t('common.retry') }}
@@ -227,12 +243,12 @@ onBeforeUnmount(() => {
           }}
         </p>
         <p class="text-sm text-gray-600 dark:text-dark-300">
-          {{
-            t('helaxisAuthorization.returnToHelAxis', { client: request?.client_name || 'helAxis' })
-          }}
+          {{ t('helaxisAuthorization.returnToClient', { client: displayClient }) }}
         </p>
         <p class="text-xs leading-relaxed text-gray-500 dark:text-dark-400">
-          {{ t('helaxisAuthorization.scopeNotice') }}
+          {{
+            t('helaxisAuthorization.scopeNotice', { days: keyLifetimeDays, client: displayClient })
+          }}
         </p>
       </div>
 
@@ -273,7 +289,7 @@ onBeforeUnmount(() => {
           role="status"
           class="text-sm text-gray-600 dark:text-dark-300"
         >
-          {{ t('helaxisAuthorization.noChatGroups') }}
+          {{ t('helaxisAuthorization.noChatGroups', { client: displayClient }) }}
         </p>
 
         <div
@@ -335,7 +351,7 @@ onBeforeUnmount(() => {
         </div>
 
         <p v-if="submitError" role="alert" class="text-sm text-red-600 dark:text-red-400">
-          {{ t(`helaxisAuthorization.${submitError}`) }}
+          {{ t(`helaxisAuthorization.${submitError}`, { client: displayClient }) }}
         </p>
 
         <button
@@ -351,10 +367,16 @@ onBeforeUnmount(() => {
             :animate-on-hover="false"
           />
           <Icon v-else name="check" size="sm" />
-          {{ submitting ? t('helaxisAuthorization.approving') : t('helaxisAuthorization.approve') }}
+          {{
+            submitting
+              ? t('helaxisAuthorization.approving')
+              : t('helaxisAuthorization.approve', { client: displayClient })
+          }}
         </button>
         <p class="text-xs leading-relaxed text-gray-500 dark:text-dark-400">
-          {{ t('helaxisAuthorization.scopeNotice') }}
+          {{
+            t('helaxisAuthorization.scopeNotice', { days: keyLifetimeDays, client: displayClient })
+          }}
         </p>
       </form>
     </section>
