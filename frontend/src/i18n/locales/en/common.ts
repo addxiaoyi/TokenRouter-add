@@ -180,6 +180,15 @@ export default {
   // Navigation
   nav: {
     sidebar: {
+      customize: 'Customize sidebar',
+      favorites: 'Favorites',
+      editHint:
+        'Star a shortcut to pin it or use the eye to hide it. Drag the handle or use the arrow keys to reorder within a group. The current page stays visible until you leave.',
+      move: 'Drag or use the up and down keys to move {label}',
+      pin: 'Add {label} to favorites',
+      unpin: 'Remove {label} from favorites',
+      hide: 'Hide {label}',
+      show: 'Show {label}',
       personal: 'Personal',
       admin: 'Admin',
       workspace: 'Workspace',

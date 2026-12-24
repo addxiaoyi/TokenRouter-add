@@ -1,7 +1,7 @@
 <template>
   <div class="amount-stage">
     <!-- Editorial instrument header pairs a vermilion datum bar with active checkout bounds. -->
-    <div class="flex items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <label
         for="payment-custom-amount"
         class="inline-flex items-center gap-2.5 text-label font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
@@ -18,8 +18,10 @@
     </div>
 
     <!-- Monumental superscript-currency serif numeral paired with an architectural credit plinth. -->
-    <div class="mt-4 flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
-      <div class="flex min-w-0 flex-1 items-start gap-2">
+    <div class="mt-3 flex flex-wrap items-end justify-between gap-x-5 gap-y-2 md:mt-4">
+      <div
+        class="flex min-w-0 basis-full items-start gap-2 rounded-dialog border border-black/10 bg-white/50 px-3 py-2 focus-within:ring-2 focus-within:ring-primary-500/40 dark:border-white/10 dark:bg-white/[0.04] md:flex-1 md:basis-auto md:border-0 md:bg-transparent md:p-0 md:focus-within:ring-0 md:dark:bg-transparent"
+      >
         <span
           class="mt-1.5 select-none font-serif text-3xl font-light leading-none text-primary-600 sm:mt-2 sm:text-4xl dark:text-primary-400"
         >
@@ -31,7 +33,8 @@
           inputmode="decimal"
           :value="customText"
           :placeholder="placeholderText"
-          class="w-full min-w-[5.5rem] bg-transparent font-serif text-[clamp(4.25rem,7.8vw,6.75rem)] font-light leading-[0.88] tracking-[-0.045em] tabular-nums text-[color:var(--tr-color-text)] placeholder:text-gray-400/35 focus:outline-none dark:placeholder:text-dark-500/45"
+          enterkeyhint="done"
+          class="w-full min-w-0 bg-transparent font-serif text-4xl font-light leading-tight tracking-[-0.035em] tabular-nums text-[color:var(--tr-color-text)] placeholder:text-xl placeholder:text-gray-400 focus:outline-none dark:placeholder:text-dark-400 md:min-w-[5.5rem] md:text-[clamp(4.25rem,7.8vw,6.75rem)] md:leading-[0.88] md:tracking-[-0.045em] md:placeholder:text-3xl"
           @input="handleInput"
         />
       </div>
@@ -39,7 +42,7 @@
     </div>
 
     <!-- Dual-rail framed logarithmic vernier slide-rule supports direct scrubbing and keyboard detents. -->
-    <div class="mt-6">
+    <div class="mt-3 md:mt-6">
       <div
         ref="rulerTrackRef"
         data-testid="amount-vernier-ruler"
@@ -50,7 +53,7 @@
         :aria-valuemax="scaleMaxBound"
         :aria-valuenow="modelValue ?? 0"
         :class="[
-          'vernier-slide-rule group relative select-none border-y border-black/[0.12] bg-white/35 px-2.5 py-2.5 transition-colors duration-fast hover:border-black/[0.22] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 dark:border-white/[0.14] dark:bg-white/[0.025] dark:hover:border-white/[0.24]',
+          'vernier-slide-rule group relative touch-pan-y select-none border-y border-black/[0.12] bg-white/35 px-2.5 py-2.5 transition-colors duration-fast hover:border-black/[0.22] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45 dark:border-white/[0.14] dark:bg-white/[0.025] dark:hover:border-white/[0.24]',
           isScrubbing ? 'cursor-grabbing' : 'cursor-ew-resize',
         ]"
         @pointerdown="onRulerPointerDown"
@@ -199,6 +202,7 @@ const AMOUNT_PATTERN = /^\d*(\.\d{0,2})?$/
 const customText = ref('')
 const rulerTrackRef = ref<HTMLElement | null>(null)
 const isScrubbing = ref(false)
+let touchOrigin: PointerEvent | null = null
 let pendingScrubFrame = 0
 let pendingScrubClientX = 0
 
@@ -322,6 +326,13 @@ function commitRulerClientX(clientX: number): void {
  * updates so scrubbing stays fluid without forced layout loops.
  */
 function onRulerPointerMove(event: PointerEvent): void {
+  if (touchOrigin) {
+    if (event.pointerId !== touchOrigin.pointerId) return
+    const dx = Math.abs(event.clientX - touchOrigin.clientX)
+    const dy = Math.abs(event.clientY - touchOrigin.clientY)
+    if (dx <= dy) return
+    isScrubbing.value = true
+  }
   pendingScrubClientX = event.clientX
   if (pendingScrubFrame !== 0) return
   pendingScrubFrame = window.requestAnimationFrame(() => {
@@ -333,7 +344,12 @@ function onRulerPointerMove(event: PointerEvent): void {
 /**
  * finishRulerScrub releases global pointer listeners and cancels any queued scrub frame.
  */
-function finishRulerScrub(): void {
+function finishRulerScrub(event?: PointerEvent): void {
+  if (event && touchOrigin) {
+    if (event.pointerId !== touchOrigin.pointerId) return
+    if (event.type === 'pointerup') commitRulerClientX(event.clientX)
+  }
+  touchOrigin = null
   isScrubbing.value = false
   window.removeEventListener('pointermove', onRulerPointerMove)
   window.removeEventListener('pointerup', finishRulerScrub)
@@ -345,13 +361,18 @@ function finishRulerScrub(): void {
 }
 
 /**
- * onRulerPointerDown jumps the vernier caliper to the pressed position and begins live
- * horizontal drag scrubbing until pointer release.
+ * Touch taps commit on release so starting a vertical page scroll on the ruler
+ * never changes the amount. Mouse presses and horizontal drags preview directly.
  */
 function onRulerPointerDown(event: PointerEvent): void {
   if (event.button !== 0 || scaleMaxBound.value <= scaleMinBound.value) return
-  isScrubbing.value = true
-  commitRulerClientX(event.clientX)
+  if (event.pointerType === 'touch') {
+    if (!event.isPrimary) return
+    touchOrigin = event
+  } else {
+    isScrubbing.value = true
+    commitRulerClientX(event.clientX)
+  }
   window.addEventListener('pointermove', onRulerPointerMove)
   window.addEventListener('pointerup', finishRulerScrub)
   window.addEventListener('pointercancel', finishRulerScrub)
@@ -401,8 +422,12 @@ onBeforeUnmount(() => {
  * model, leaving the current value for the next valid input event.
  */
 function handleInput(e: Event): void {
-  const val = (e.target as HTMLInputElement).value
-  if (!AMOUNT_PATTERN.test(val)) return
+  const input = e.target as HTMLInputElement
+  const val = input.value
+  if (!AMOUNT_PATTERN.test(val)) {
+    input.value = customText.value
+    return
+  }
   customText.value = val
   if (val === '') {
     emit('update:modelValue', null)
@@ -500,6 +525,25 @@ watch(
 
 .ruler-no-transition {
   transition: none !important;
+}
+
+@media (max-width: 767px) {
+  .amount-preset-matrix {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    border: 0;
+  }
+
+  .amount-stage .amount-preset-cell {
+    min-height: 2.75rem;
+    align-items: center;
+    border: 1px solid var(--tr-color-border);
+    border-radius: var(--radius-dialog);
+  }
+
+  .amount-stage .amount-preset-cell-active {
+    border-color: var(--tr-color-accent);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,6 +7,7 @@ export default {
   dashboard: {
     title: 'Dashboard',
     usageChart: {
+      unavailable: 'Unable to load usage',
       metricsLabel: 'Usage metrics',
       metrics: {
         requests: 'Requests',
@@ -43,6 +44,7 @@ export default {
       todayCost: 'Spent today',
     },
     topModels: {
+      unavailable: 'Unable to load model rankings',
       title: 'Top Models',
       subtitle: 'By {metric}',
       others: 'Other models ({count})',

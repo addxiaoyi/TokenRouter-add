@@ -1,7 +1,6 @@
 <template>
-  <div class="usage-sparkline relative" aria-hidden="true">
-    <!-- Recreate the wrapper when its path changes to replay the horizontal reveal. Keep clipping on the wrapper so percentages follow the container rather than SVG coordinates. -->
-    <div :key="path" class="sparkline-wipe h-full w-full">
+  <div ref="sparkline" class="usage-sparkline relative" aria-hidden="true">
+    <div class="h-full w-full">
       <svg
         class="h-full w-full overflow-visible"
         viewBox="0 0 100 32"
@@ -23,16 +22,18 @@
     <!-- Render the endpoint as HTML so stretching the SVG keeps the marker circular. -->
     <span
       v-if="endPoint"
-      :key="`end-${path}`"
       data-testid="sparkline-end"
-      class="sparkline-end absolute h-1.5 w-1.5 rounded-full bg-current"
+      class="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
       :style="{ left: `${endPoint.x}%`, top: `${endPoint.y}%` }"
     ></span>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watchPostEffect } from 'vue'
+import { gsap } from 'gsap'
+import { motionDuration, motionEase } from '@/utils/motion'
+import { SPARKLINE_DRAW_MS } from './dashboardMotion'
 
 // UsageSparkline.vue draws the small usage trend within a dashboard metric card. Values keep
 // their chronological horizontal positions, and null observations disappear from the path
@@ -103,44 +104,21 @@ const endPoint = computed(() => {
   const last = props.values.length === 1 ? { x: WIDTH, y: points[0].y } : points[points.length - 1]
   return { x: (last.x / WIDTH) * 100, y: (last.y / HEIGHT) * 100 }
 })
+
+const sparkline = ref<HTMLElement | null>(null)
+watchPostEffect((onCleanup) => {
+  const root = sparkline.value
+  if (!root || !path.value || !root.clientWidth || !motionDuration(root, 'layout')) return
+  const draw = gsap.fromTo(
+    root,
+    { clipPath: 'inset(-20% 100% -20% -10%)' },
+    {
+      clipPath: 'inset(-20% -10% -20% -10%)',
+      duration: SPARKLINE_DRAW_MS / 1000,
+      ease: motionEase(root),
+      clearProps: 'clipPath',
+    },
+  )
+  onCleanup(() => draw.revert())
+})
 </script>
-
-<style scoped>
-/* Reveal with a horizontal clip around the non-scaling stroke. Extra vertical space keeps rounded line caps visible while the container grows or shrinks. */
-.sparkline-wipe {
-  animation: sparkline-wipe var(--dash-sparkline-ms, 700ms) var(--motion-ease) both;
-}
-
-.sparkline-end {
-  transform: translate(-50%, -50%);
-  animation: sparkline-end var(--motion-normal) var(--motion-ease) var(--dash-sparkline-ms, 700ms)
-    both;
-}
-
-@keyframes sparkline-wipe {
-  from {
-    clip-path: inset(-20% 100% -20% 0);
-  }
-  to {
-    clip-path: inset(-20% 0 -20% 0);
-  }
-}
-
-@keyframes sparkline-end {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sparkline-wipe,
-  .sparkline-end {
-    animation: none;
-  }
-}
-</style>

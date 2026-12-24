@@ -50,7 +50,8 @@
 - 控制台的 header 和 main 共用 `px-4 md:px-6 lg:px-8`，两侧边缘在各断点对齐。
 - 默认首页正文使用 `px-6 md:px-8`，页脚使用 `px-6 md:px-12`。首屏两个按钮在手机上各占一行并撑满正文宽度，640px 起并排居中。四项统计在各断点保持同一行，标签可在各自列内换行。
 - 默认首页和控制台共用 `AppHeader`，品牌、全局搜索入口、导航入口、余额和用户菜单都在这里。左侧是品牌，操作台的返回仪表盘图标在品牌右侧。右侧从左到右依次是[全局搜索](#global_search)入口、文字导航（模型广场、公告、文档、联系我们、当前语言）、访客的主题按钮，以及分隔线后的余额和头像。导航入口只显示文字，末尾不加箭头或下拉标记；公告有未读时在文字右上角显示红点。登录用户在头像菜单里切换主题，访客用顶栏的主题按钮。首页通过 `public-page` 隐藏侧栏开关，保留模型广场和访客登录入口，并为固定顶栏预留高度；自定义 HTML 或 iframe 首页使用全页模式。
-- 布局尺寸 token 在 `style.css` 的 `:root` 里定义，各有一份：`--header-h`（3.5rem，顶栏高度）、`--sidebar-w`（14rem，侧栏展开宽度）、`--sidebar-w-collapsed`（4.5rem，侧栏折叠宽度）。顶栏高度、主区 `padding-top`、侧栏遮罩 `top`、侧栏宽度和主区 `lg:ml-*` 偏移都引用这些变量（例如 `h-[var(--header-h)]`），`h-14`、`top-14`、`w-56` 这类字面量会和变量脱节。吸顶偏移和锚点 `scroll-margin-top` 写成 `calc(var(--header-h) + 余量)`（参考 SettingsView 的 tabs 吸顶），并在注释里写明余量由什么组成。
+- 布局尺寸 token 在 `style.css` 的 `:root` 里定义，各有一份：`--header-h`（3.5rem，顶栏高度）、`--sidebar-w`（15rem，侧栏展开宽度）、`--sidebar-w-collapsed`（3.75rem，侧栏折叠宽度）。顶栏高度、主区 `padding-top`、侧栏遮罩 `top`、侧栏宽度和主区 `lg:ml-*` 偏移都引用这些变量（例如 `h-[var(--header-h)]`），`h-14`、`top-14`、`w-56` 这类字面量会和变量脱节。吸顶偏移和锚点 `scroll-margin-top` 写成 `calc(var(--header-h) + 余量)`（参考 SettingsView 的 tabs 吸顶），并在注释里写明余量由什么组成。
+- 侧栏在权限和功能开关筛选后应用自定义布局。个人中心和管理后台的收藏、隐藏及组内排序按账号保存在当前浏览器的 `sidebar:layouts` 中。收藏的入口移到常用功能，嵌套菜单整体移动。隐藏当前页后，离开该页时生效。全局搜索和新手引导沿用完整的可访问菜单。
 - 垂直空间由 AppLayout 的 flex 链分配：wrapper（`flex-col`，普通模式 `min-h-screen`，锁定模式 `h-full min-h-0`）→ `.app-main`（`flex-1 flex-col`）→ 页头（自然高度）+ 页面内容。需要撑满剩余高度的页面容器（例如 `TablePageLayout`、`CustomPageView` 的根元素）自己加 `flex-1 min-h-0`。手写 `calc(100vh - …)` 视口差值和用负 margin 抵消父级内边距都会破坏这条链；`--main-pad-*`、`--page-heading-space` 这类和布局重复的尺寸变量也不要引入。
 - 系统设置页的内容容器用 `w-full min-w-0` 填满主区，各页签的卡片同宽。容器不设居中外边距和最大宽度，否则在纵向 flex 布局里会按内容收缩。
 - 全屏工作区（`full-viewport`）模式下 `.app-main` 没有内边距，页面自然满幅。宽屏锁定（`fit-viewport`）模式只在 `lg` 及以上把外壳锁定为视口高度，页头和标准内边距照常保留，页面根容器用 `lg:flex-1 lg:min-h-0` 接住剩余高度，由卡片内部区域滚动（参考兑换页的历史列表和分页器）；窄屏随内容自然滚动。

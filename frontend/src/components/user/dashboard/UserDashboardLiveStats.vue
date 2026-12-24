@@ -1,20 +1,13 @@
 <template>
   <div
-    class="inline-flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-600 dark:text-dark-300"
+    class="grid w-full min-w-0 grid-cols-2 gap-x-4 gap-y-2 border-t border-black/[0.08] pt-3 text-xs dark:border-white/[0.1] sm:flex sm:flex-wrap sm:gap-x-6"
     data-testid="live-stats"
     :aria-busy="!loaded"
   >
-    <!-- Morphing status mark indicates active five-minute telemetry polling. -->
-    <StatusMark
-      :status="loaded ? 'running' : 'pending'"
-      :size="14"
-      color="rgb(var(--color-primary-500))"
-      :spin-duration="2200"
-    />
     <span
       v-for="item in items"
       :key="item.key"
-      class="inline-flex items-center gap-1.5"
+      class="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
       :title="item.hint"
       :data-testid="`live-stat-${item.key}`"
     >
@@ -24,9 +17,9 @@
         :class="METRIC_TONES[item.tone].icon"
         :animate-on-hover="false"
       />
-      <span class="text-gray-500 dark:text-dark-400">{{ item.label }}</span>
+      <span class="text-gray-600 dark:text-dark-300">{{ item.label }}</span>
       <Skeleton v-if="!loaded" :width="40" :height="12" />
-      <span v-else class="font-medium tabular-nums text-gray-950 dark:text-dark-50">
+      <span v-else class="break-all font-semibold tabular-nums text-gray-950 dark:text-dark-50">
         <span aria-hidden="true">{{ item.animated }}</span>
         <span class="sr-only">{{ item.value }}</span>
       </span>
@@ -38,7 +31,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Skeleton from '@/components/common/Skeleton.vue'
-import StatusMark from '@/components/common/StatusMark.vue'
 import Icon from '@/components/icons/Icon.vue'
 import type { IconName } from '@/components/icons/registry'
 import { usageAPI, type UserDashboardStats } from '@/api/usage'

@@ -1,8 +1,11 @@
 <template>
-  <!-- The heading toolbar wraps on narrow screens, with its width capped by page padding and controls wrapping internally. -->
-  <div
-    class="flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 md:max-w-[calc(100vw-3rem)]"
-  >
+  <div class="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:max-w-full">
+    <DateRangePicker
+      class="min-w-0 flex-1 sm:flex-auto"
+      :start-date="pickerStart"
+      :end-date="pickerEnd"
+      @change="selectCustomRange"
+    />
     <FilterDropdown :active-count="activeCount" @reset="resetFilters">
       <FilterField :label="t('usage.apiKeyFilter')" icon="key">
         <FilterOptions
@@ -86,13 +89,17 @@
       data-testid="usage-refresh"
       @click="emit('refresh')"
     >
-      <Icon name="refresh" size="sm" :class="refreshing ? 'animate-spin' : ''" />
+      <span ref="refreshIcon" class="inline-flex"
+        ><Icon name="refresh" size="sm" :animate-on-hover="false"
+      /></span>
     </button>
-    <DateRangePicker :start-date="pickerStart" :end-date="pickerEnd" @change="selectCustomRange" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref, watch } from 'vue'
+import { gsap } from 'gsap'
+import { motionDuration } from '@/utils/motion'
 import { useI18n } from 'vue-i18n'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import FilterDropdown from '@/components/common/FilterDropdown.vue'
@@ -110,7 +117,7 @@ import { injectUsageChartState } from './usageChartState'
 
 // refreshing reflects the page-wide refresh operation and disables the toolbar refresh
 // control while its sections settle.
-defineProps<{ refreshing?: boolean /* Page refresh in progress. */ }>()
+const props = defineProps<{ refreshing?: boolean /* Page refresh in progress. */ }>()
 // emit requests a dashboard-wide refresh; the parent coordinates account data and each
 // independently loaded dashboard section.
 const emit = defineEmits<{ (event: 'refresh'): void }>()
@@ -131,4 +138,32 @@ const {
   billingModeOptions,
   compactionOptions,
 } = filterState
+
+const refreshIcon = ref<HTMLElement | null>(null)
+watch(
+  () => props.refreshing,
+  (busy, _, onCleanup) => {
+    const icon = refreshIcon.value
+    if (!busy || !icon || !motionDuration(icon, 'normal')) return
+    const spin = gsap.to(icon, { rotation: 360, repeat: -1, duration: 0.9, ease: 'none' })
+    onCleanup(() => spin.revert())
+  },
+)
 </script>
+
+<style scoped>
+:deep(.date-picker-value) {
+  @apply min-w-0 truncate;
+}
+
+@media (max-width: 639px) {
+  :deep(.input-trigger) {
+    @apply w-full min-w-0 justify-between text-xs;
+  }
+
+  :deep(.btn-icon),
+  :deep(.input-trigger) {
+    @apply min-h-11;
+  }
+}
+</style>

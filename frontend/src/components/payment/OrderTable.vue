@@ -1,5 +1,6 @@
 <template>
   <DataTable
+    :class="{ 'customer-orders': !showUser }"
     column-order-storage-key="user-orders-column-order"
     :columns="columns"
     :data="orders"
@@ -9,9 +10,10 @@
       <span class="font-mono text-sm">#{{ value }}</span>
     </template>
     <template #cell-out_trade_no="{ value }">
-      <span class="font-mono text-label tracking-[-0.01em] text-[color:var(--tr-color-text)]">{{
-        value
-      }}</span>
+      <span
+        class="break-all font-mono text-label tracking-[-0.01em] text-[color:var(--tr-color-text)]"
+        >{{ value }}</span
+      >
     </template>
     <template v-if="showUser" #cell-user_email="{ value, row }">
       <div class="text-sm">
@@ -24,7 +26,7 @@
     <template #cell-pay_amount="{ value, row }">
       <div class="text-sm">
         <span
-          class="font-serif text-base font-normal tabular-nums text-[color:var(--tr-color-text)]"
+          class="font-serif text-xl font-medium tabular-nums text-[color:var(--tr-color-text)] lg:text-base lg:font-normal"
           >{{ formatGatewayAmount(value, row.currency) }}</span
         >
         <span
@@ -139,3 +141,47 @@ const columns = computed((): Column[] => {
   return cols
 })
 </script>
+
+<style scoped>
+/* The common table supplies mobile cards and preserves desktop column order. */
+.customer-orders :deep(.table-mobile-row > div) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+}
+
+.customer-orders :deep(.table-mobile-row > div > div) {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.customer-orders :deep([data-field] > span:first-child) {
+  flex-shrink: 0;
+}
+
+.customer-orders :deep(.table-mobile-row [data-field='id']) {
+  grid-area: 1 / 1;
+  justify-content: flex-start;
+  gap: 0.375rem;
+}
+
+.customer-orders :deep(.table-mobile-row [data-field='status']) {
+  grid-area: 1 / 2;
+  justify-content: flex-end;
+}
+
+.customer-orders :deep(.table-mobile-row [data-field='status'] > span:first-child) {
+  display: none;
+}
+
+.customer-orders :deep(.table-mobile-row [data-field='pay_amount']) {
+  grid-row: 2;
+}
+
+.customer-orders :deep(.table-mobile-row [data-field='out_trade_no']) {
+  grid-row: 5;
+  gap: 0.5rem;
+}
+</style>

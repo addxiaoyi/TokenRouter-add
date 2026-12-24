@@ -1,301 +1,220 @@
 <template>
-  <div class="space-y-12 lg:space-y-16" :aria-busy="loading">
-    <!--
-      Exhibition spread: the left 8-column wall layers a classical serif sculptural numeral,
-      a real-data kinetic pulse ribbon, and the live usage curve above optional below-chart
-      sections, while the right 4-column sticky washi curatorial pillar keeps metric switches,
-      top models, and slotted workspace shortcuts poised beside the reading flow.
-    -->
-    <section
-      class="dash-rise-item grid grid-cols-1 items-start gap-10 xl:grid-cols-12 xl:gap-14"
-      :style="{ '--rise-i': 0 }"
+  <div class="dashboard-analysis min-w-0 space-y-4 sm:space-y-5" :aria-busy="loading">
+    <div
+      data-dashboard-section
+      class="metric-selector grid grid-cols-2 gap-2 sm:gap-3"
+      role="tablist"
+      :aria-label="t('dashboard.usageChart.metricsLabel')"
+      @keydown="navigateMetrics"
     >
-      <div class="min-w-0 space-y-14 lg:space-y-16 xl:col-span-8">
-        <div
-          ref="chartCardRef"
-          class="card relative flex min-w-0 flex-col border-t-2 border-t-primary-500/75 p-5 sm:p-7"
-          data-testid="usage-chart-card"
-          @mousemove="onStagePointerMove"
-          @mouseleave="onStagePointerLeave"
+      <button
+        v-for="item in metricTabs"
+        :id="`metric-${item.key}`"
+        :key="item.key"
+        type="button"
+        role="tab"
+        aria-controls="usage-trend"
+        :tabindex="metric === item.key ? 0 : -1"
+        :aria-selected="metric === item.key"
+        :data-testid="`usage-metric-${item.key}`"
+        class="metric-card card group relative flex min-w-0 flex-col gap-2 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:p-4"
+        :class="
+          metric === item.key
+            ? 'border-primary-500/60 bg-primary-500/[0.06] dark:border-primary-400/60 dark:bg-primary-400/[0.08]'
+            : 'hover:border-primary-500/40 dark:hover:border-primary-400/40'
+        "
+        @click="selectMetric(item.key)"
+      >
+        <span
+          class="flex items-center gap-2 text-[13px] font-medium"
+          :class="
+            metric === item.key
+              ? 'text-primary-700 dark:text-primary-300'
+              : 'text-gray-600 dark:text-dark-300'
+          "
         >
-          <!-- Ghostly classical serif echo numeral drifting quietly behind the upper curve crest. -->
-          <span
-            v-if="loaded"
-            class="dashboard-echo-figure pointer-events-none absolute right-0 top-0 select-none font-serif font-light leading-none tracking-[-0.06em] tabular-nums text-gray-950/[0.048] dark:text-white/[0.04]"
-            aria-hidden="true"
-          >
-            {{ activeMetricTab.animatedValue }}
-          </span>
-
-          <!-- Sculptural classical serif active metric header floating directly over the canvas. -->
-          <div class="relative z-10 flex flex-wrap items-end justify-between gap-6 pb-4">
-            <div class="space-y-3">
-              <div
-                class="flex items-center gap-2.5 text-[13px] tracking-[0.01em] text-gray-600 dark:text-dark-300"
-              >
-                <span class="h-1.5 w-1.5 bg-primary-500 dark:bg-primary-400" aria-hidden="true" />
-                <h3
-                  class="font-sans text-[13px] font-medium tracking-[0.01em] text-gray-800 dark:text-dark-100"
-                  data-testid="usage-chart-title"
-                >
-                  {{ chartTitle }}
-                </h3>
-                <span class="text-gray-400 dark:text-dark-500">·</span>
-                <span class="text-gray-500 dark:text-dark-400">{{ granularityHint }}</span>
-              </div>
-
-              <Skeleton v-if="!loaded" :width="260" :height="88" />
-              <div v-else class="flex flex-wrap items-baseline gap-x-5 gap-y-2">
-                <span
-                  class="dashboard-hero-figure min-w-0 truncate font-serif font-light leading-[0.88] tracking-[-0.055em] tabular-nums text-gray-950 dark:text-dark-50"
-                >
-                  {{ activeMetricTab.animatedValue }}
-                </span>
-                <span
-                  v-if="activeMetricTab.delta"
-                  class="inline-flex shrink-0 items-center gap-1 text-[13px] font-medium tabular-nums text-gray-600 dark:text-dark-300"
-                >
-                  <Icon
-                    :name="deltaIcons[activeMetricTab.delta.tone]"
-                    size="xs"
-                    :animate-on-hover="false"
-                  />
-                  {{ activeMetricTab.delta.text }}
-                </span>
-              </div>
-            </div>
-
-            <!-- Legend controls float weightlessly beside the monumental numeral. -->
-            <div class="flex flex-wrap gap-2 pb-1">
-              <template v-if="metric === 'tokens'">
-                <button
-                  v-for="series in tokenSeries"
-                  :key="series.key"
-                  type="button"
-                  class="legend-chip"
-                  :class="
-                    hiddenTokenSeries.includes(series.key) ? 'legend-chip-off' : 'legend-chip-on'
-                  "
-                  :aria-pressed="!hiddenTokenSeries.includes(series.key)"
-                  :data-testid="`usage-series-${series.key}`"
-                  @click="toggleTokenSeries(series.key)"
-                >
-                  <span
-                    class="h-2 w-2 rounded-full"
-                    :class="{ 'opacity-30': hiddenTokenSeries.includes(series.key) }"
-                    :style="{ backgroundColor: series.color }"
-                  ></span>
-                  {{ series.label }}
-                </button>
-              </template>
-              <template v-else>
-                <span class="legend-chip legend-chip-on" data-testid="usage-legend-current">
-                  <span
-                    class="h-0.5 w-3 rounded-full"
-                    :style="{ backgroundColor: mainColor }"
-                  ></span>
-                  {{ t('dashboard.usageChart.currentPeriod') }}
-                </span>
-                <button
-                  type="button"
-                  class="legend-chip"
-                  :class="showPrevious ? 'legend-chip-on' : 'legend-chip-off'"
-                  :aria-pressed="showPrevious"
-                  data-testid="usage-series-previous"
-                  @click="showPrevious = !showPrevious"
-                >
-                  <span
-                    class="w-3 border-t-2 border-dashed"
-                    :style="{ borderColor: themeColors.muted }"
-                    :class="{ 'opacity-30': !showPrevious }"
-                  ></span>
-                  {{ t('dashboard.usageChart.previousPeriod') }}
-                </button>
-              </template>
-            </div>
-          </div>
-
-          <!-- Curve stage layers a real-data ambient kinetic pulse ribbon beneath the Chart.js plot. -->
-          <div class="relative z-10 mt-3 h-72 sm:h-[23rem]">
-            <!-- Real-data kinetic light ribbon gently echoes the active metric contour behind the curve. -->
-            <svg
-              v-if="loaded && hasUsage && kineticRibbonPaths"
-              class="kinetic-ribbon pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-              viewBox="0 0 1000 320"
-              preserveAspectRatio="none"
-              :style="{ '--ribbon-shift-x': `${ribbonParallaxX}px` }"
-              aria-hidden="true"
+          <Icon :name="item.icon" size="sm" :animate-on-hover="false" />
+          {{ item.label }}
+        </span>
+        <Skeleton v-if="!loaded" :width="84" :height="32" />
+        <span
+          v-else
+          class="metric-total max-w-full break-all font-semibold tracking-tight tabular-nums text-gray-950 dark:text-dark-50"
+          :title="trendFailed ? undefined : item.value"
+        >
+          <template v-if="trendFailed">—</template>
+          <template v-else>
+            <span aria-hidden="true">{{ item.animatedValue }}</span>
+            <span class="sr-only">{{ item.value }}</span>
+          </template>
+        </span>
+        <div
+          class="mt-auto flex min-h-5 w-full min-w-0 items-center justify-between gap-2 text-xs text-gray-500 dark:text-dark-400"
+          :data-testid="`usage-delta-${item.key}`"
+        >
+          <Skeleton v-if="!loaded" :width="60" :height="14" />
+          <template v-else-if="!trendFailed">
+            <span
+              v-if="item.delta"
+              class="inline-flex min-w-0 flex-wrap items-center gap-1"
+              :title="t('dashboard.usageChart.vsPrevious')"
             >
-              <defs>
-                <linearGradient id="kinetic-ribbon-fill" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" :stop-color="mainColor" stop-opacity="0.16" />
-                  <stop offset="68%" :stop-color="mainColor" stop-opacity="0.04" />
-                  <stop offset="100%" :stop-color="mainColor" stop-opacity="0" />
-                </linearGradient>
-                <linearGradient id="kinetic-ribbon-echo" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" :stop-color="mainColor" stop-opacity="0" />
-                  <stop offset="35%" :stop-color="mainColor" stop-opacity="0.12" />
-                  <stop offset="70%" :stop-color="mainColor" stop-opacity="0.07" />
-                  <stop offset="100%" :stop-color="mainColor" stop-opacity="0" />
-                </linearGradient>
-              </defs>
-              <path
-                :d="kineticRibbonPaths.area"
-                fill="url(#kinetic-ribbon-fill)"
-                class="kinetic-ribbon-layer"
-              />
-              <path
-                :d="kineticRibbonPaths.echo"
-                fill="none"
-                stroke="url(#kinetic-ribbon-echo)"
-                stroke-width="2"
-                class="kinetic-ribbon-layer kinetic-ribbon-layer-echo"
-              />
-            </svg>
-
-            <ChartSkeleton v-if="!loaded" variant="plot" height="100%" />
-            <div
-              v-else-if="!hasUsage"
-              data-testid="usage-chart-empty"
-              class="flex h-full flex-col items-center justify-center gap-2 text-sm text-gray-500 dark:text-dark-400"
-            >
-              <Icon name="chart" size="lg" class="text-gray-300 dark:text-dark-600" />
-              {{ t('dashboard.usageChart.empty') }}
-            </div>
-            <template v-else>
-              <!-- Recreate the chart after metric or data changes so the entrance reveal starts from the beginning. -->
-              <Line
-                ref="lineRef"
-                :key="chartKey"
-                :data="chartData"
-                :options="chartOptions"
-                :plugins="chartPlugins"
-              />
-              <!-- The drawing plugin publishes the incomplete bucket position for this decorative endpoint after each redraw. -->
               <span
-                v-if="livePoint"
-                data-testid="usage-live-point"
-                class="pointer-events-none absolute"
-                :style="{ left: `${livePoint.x}px`, top: `${livePoint.y}px`, color: mainColor }"
-                aria-hidden="true"
+                :class="deltaToneClasses[item.key === 'cacheHitRate' ? item.delta.tone : 'flat']"
+                class="inline-flex items-center gap-0.5 rounded-compact px-1 py-0.5 tabular-nums"
+              >
+                <Icon :name="deltaIcons[item.delta.tone]" size="xs" :animate-on-hover="false" />
+                {{ item.delta.text }}
+              </span>
+              <span class="comparison-label">{{ t('dashboard.usageChart.vsPreviousShort') }}</span>
+            </span>
+            <span v-else class="min-w-0 truncate" :title="t('dashboard.usageChart.noPrevious')">{{
+              t('dashboard.usageChart.noPrevious')
+            }}</span>
+            <UsageSparkline
+              class="metric-sparkline h-5 w-14 shrink-0"
+              :class="
+                metric === item.key
+                  ? 'text-primary-600 dark:text-primary-400'
+                  : 'text-gray-400 dark:text-dark-500'
+              "
+              :values="item.series"
+              :data-testid="`usage-sparkline-${item.key}`"
+            />
+          </template>
+        </div>
+      </button>
+    </div>
+
+    <div class="analysis-grid grid min-w-0 grid-cols-1 gap-4 sm:gap-5">
+      <section
+        id="usage-trend"
+        ref="chartCardRef"
+        role="tabpanel"
+        :aria-labelledby="`metric-${metric}`"
+        data-dashboard-section
+        data-testid="usage-chart-card"
+        class="card flex min-w-0 flex-col gap-4 p-4 sm:p-5"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div class="flex flex-wrap items-baseline gap-x-2">
+            <h2
+              class="text-sm font-semibold text-gray-950 dark:text-dark-50"
+              data-testid="usage-chart-title"
+              >{{ chartTitle }}</h2
+            >
+            <span class="text-xs text-gray-500 dark:text-dark-400">{{ granularityHint }}</span>
+          </div>
+          <div v-if="!trendFailed" class="flex flex-wrap items-center gap-1">
+            <template v-if="metric === 'tokens'">
+              <button
+                v-for="series in tokenSeries"
+                :key="series.key"
+                type="button"
+                class="legend-chip"
+                :class="
+                  hiddenTokenSeries.includes(series.key) ? 'legend-chip-off' : 'legend-chip-on'
+                "
+                :aria-pressed="!hiddenTokenSeries.includes(series.key)"
+                :data-testid="`usage-series-${series.key}`"
+                @click="toggleTokenSeries(series.key)"
               >
                 <span
-                  class="live-point-ping absolute -left-1.5 -top-1.5 h-3 w-3 animate-ping rounded-full bg-current opacity-60 motion-reduce:animate-none"
+                  class="h-2 w-2 rounded-full"
+                  :class="{ 'opacity-30': hiddenTokenSeries.includes(series.key) }"
+                  :style="{ backgroundColor: series.color }"
                 ></span>
-                <span
-                  class="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-current ring-2 ring-white dark:ring-dark-900"
-                ></span>
+                {{ series.label }}
+              </button>
+            </template>
+            <template v-else>
+              <span class="legend-chip legend-chip-on" data-testid="usage-legend-current">
+                <span class="h-0.5 w-3 rounded-full" :style="{ backgroundColor: mainColor }"></span>
+                {{ t('dashboard.usageChart.currentPeriod') }}
               </span>
+              <button
+                type="button"
+                class="legend-chip"
+                :class="previousTotals && showPrevious ? 'legend-chip-on' : 'legend-chip-off'"
+                :aria-pressed="!!previousTotals && showPrevious"
+                :disabled="!previousTotals"
+                data-testid="usage-series-previous"
+                @click="showPrevious = !showPrevious"
+              >
+                <span
+                  class="w-3 border-t-2 border-dashed"
+                  :style="{ borderColor: themeColors.muted }"
+                  :class="{ 'opacity-30': !showPrevious }"
+                ></span>
+                {{ t('dashboard.usageChart.previousPeriod') }}
+              </button>
             </template>
           </div>
         </div>
 
-        <!-- Optional below-chart exhibition sections (heatmap, announcements) share the 8-column wall. -->
-        <slot name="below-chart" />
-      </div>
-
-      <!-- Sticky translucent washi curatorial pillar carrying metric switches, top models, and shortcuts. -->
-      <aside class="space-y-9 xl:sticky xl:top-[calc(var(--header-h)+1.5rem)] xl:col-span-4">
-        <div
-          class="washi-folio divide-y divide-black/[0.07] px-5 py-2 dark:divide-white/[0.08]"
-          role="tablist"
-          :aria-label="t('dashboard.usageChart.metricsLabel')"
-        >
-          <button
-            v-for="item in metricTabs"
-            :key="item.key"
-            type="button"
-            role="tab"
-            :data-testid="`usage-metric-${item.key}`"
-            :aria-selected="metric === item.key"
-            class="metric-card group relative flex w-full min-w-0 cursor-pointer flex-col gap-2 py-4 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/45"
-            @click="selectMetric(item.key)"
+        <div class="relative h-60 flex-1 min-h-60 sm:min-h-[18rem]">
+          <ChartSkeleton v-if="!loaded" variant="plot" height="100%" />
+          <div
+            v-else-if="trendFailed"
+            role="status"
+            class="flex h-full flex-col items-center justify-center gap-3 text-sm text-gray-600 dark:text-dark-300"
           >
-            <div class="flex min-w-0 items-center justify-between gap-2">
+            {{ t('dashboard.usageChart.unavailable') }}
+            <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">{{
+              t('common.retry')
+            }}</button>
+          </div>
+          <div
+            v-else-if="!hasUsage"
+            data-testid="usage-chart-empty"
+            class="flex h-full flex-col items-center justify-center gap-2 text-sm text-gray-500 dark:text-dark-400"
+          >
+            <Icon name="chart" size="lg" class="text-gray-300 dark:text-dark-600" />
+            {{ t('dashboard.usageChart.empty') }}
+          </div>
+          <template v-else>
+            <!-- Recreate the chart after metric or data changes so the entrance reveal starts from the beginning. -->
+            <Line
+              ref="lineRef"
+              :key="chartKey"
+              :data="chartData"
+              :options="chartOptions"
+              :plugins="chartPlugins"
+            />
+            <!-- The drawing plugin publishes the incomplete bucket position for this decorative endpoint after each redraw. -->
+            <span
+              v-if="livePoint"
+              data-testid="usage-live-point"
+              class="pointer-events-none absolute"
+              :style="{ left: `${livePoint.x}px`, top: `${livePoint.y}px`, color: mainColor }"
+              aria-hidden="true"
+            >
               <span
-                class="inline-flex min-w-0 items-center gap-2 text-[13px] tracking-[0.01em]"
-                :class="
-                  metric === item.key
-                    ? 'font-medium text-gray-950 dark:text-white'
-                    : 'text-gray-600 group-hover:text-gray-900 dark:text-dark-300 dark:group-hover:text-white'
-                "
-              >
-                <span
-                  class="h-1.5 w-1.5 shrink-0 transition-opacity duration-fast"
-                  :class="
-                    metric === item.key
-                      ? 'bg-primary-500 opacity-100 dark:bg-primary-400'
-                      : 'bg-gray-400 opacity-0 group-hover:opacity-40'
-                  "
-                  aria-hidden="true"
-                />
-                <span class="truncate">{{ item.label }}</span>
-              </span>
-              <Skeleton v-if="!loaded" :width="48" :height="16" />
+                class="absolute -left-2 -top-2 h-4 w-4 rounded-full bg-current opacity-20"
+              ></span>
               <span
-                v-else
-                class="flex min-w-0 items-center gap-1 text-xs text-gray-500 dark:text-dark-400"
-                :data-testid="`usage-delta-${item.key}`"
-              >
-                <template v-if="item.delta">
-                  <span
-                    class="inline-flex shrink-0 items-center gap-0.5 tabular-nums"
-                    :class="
-                      deltaToneClasses[item.key === 'cacheHitRate' ? item.delta.tone : 'flat']
-                    "
-                    :title="t('dashboard.usageChart.vsPrevious')"
-                  >
-                    <Icon :name="deltaIcons[item.delta.tone]" size="xs" :animate-on-hover="false" />
-                    {{ item.delta.text }}
-                  </span>
-                </template>
-                <span v-else class="truncate">{{ t('dashboard.usageChart.noPrevious') }}</span>
-              </span>
-            </div>
-            <div class="flex min-w-0 items-end justify-between gap-3 pl-3.5">
-              <Skeleton v-if="!loaded" :width="84" :height="28" />
-              <span
-                v-else
-                class="min-w-0 truncate font-serif text-[1.7rem] font-light leading-none tracking-[-0.04em] tabular-nums transition-colors duration-fast"
-                :class="
-                  metric === item.key
-                    ? 'text-gray-950 dark:text-white'
-                    : 'text-gray-800/75 group-hover:text-gray-950 dark:text-dark-200 dark:group-hover:text-white'
-                "
-              >
-                <!-- Keep animated digits visual and expose the settled value to screen readers. -->
-                <span aria-hidden="true">{{ item.animatedValue }}</span>
-                <span class="sr-only">{{ item.value }}</span>
-              </span>
-              <!-- Use the brand color for the selected metric's small trend. -->
-              <UsageSparkline
-                v-if="loaded"
-                class="metric-sparkline h-6 w-16 shrink-0"
-                :class="
-                  metric === item.key
-                    ? 'text-primary-600 dark:text-primary-400'
-                    : 'text-gray-400/75 dark:text-dark-500'
-                "
-                :values="item.series"
-                :data-testid="`usage-sparkline-${item.key}`"
-              />
-            </div>
-          </button>
+                class="absolute -left-1 -top-1 h-2 w-2 rounded-full bg-current ring-2 ring-white dark:ring-dark-900"
+              ></span>
+            </span>
+          </template>
         </div>
-
-        <UserDashboardTopModels class="dash-rise-item" :style="{ '--rise-i': 1 }" />
-
-        <!-- Optional lower rail entries (quick actions, contact) remain anchored in the sticky pillar. -->
+      </section>
+      <UserDashboardTopModels data-dashboard-section />
+      <aside data-dashboard-section class="dashboard-links min-w-0 space-y-4 sm:space-y-5">
         <slot name="rail-footer" />
       </aside>
-    </section>
+      <div data-dashboard-section class="dashboard-activity min-w-0 space-y-4 sm:space-y-5">
+        <slot name="below-chart" />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { usePreferredReducedMotion } from '@vueuse/core'
+import { gsap } from 'gsap'
+import { motionDuration, motionEase } from '@/utils/motion'
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -338,7 +257,7 @@ import { injectUsageChartState, type UsageMetric } from './usageChartState'
 //
 // Selecting a metric changes the chart and model ranking together. Token series
 // can be hidden independently, while other metrics support a previous period
-// overlay. Incomplete time buckets use dashed segments and an animated endpoint,
+// overlay. Incomplete time buckets use dashed segments and a highlighted endpoint,
 // with custom drawing plugins positioning peak and average annotations relative
 // to the chart scales.
 
@@ -380,7 +299,6 @@ const LABEL_GAP = 10
 const { t } = useI18n()
 const { formatBalanceAmount } = useBalanceDisplay()
 const { colors: themeColors, isDark, themePalette } = useChartTheme()
-const reducedMotion = usePreferredReducedMotion()
 const {
   metric,
   activeRange,
@@ -391,6 +309,8 @@ const {
   previousTotals,
   totals,
   selectMetric,
+  trendFailed,
+  load,
 } = injectUsageChartState()
 
 // hiddenTokenSeries and showPrevious retain local legend choices; chart element refs and
@@ -403,60 +323,24 @@ const livePoint = ref<{
   x: number // Canvas endpoint horizontal pixels.
   y: number // Canvas endpoint vertical pixels.
 } | null>(null)
-// ribbonParallaxX shifts the ambient real-data ribbon gently with horizontal stage pointer movement.
-const ribbonParallaxX = ref(0)
 
-// onStagePointerMove computes a restrained horizontal parallax offset from pointer position
-// across the chart stage, skipping displacement when reduced motion is preferred.
-const onStagePointerMove = (event: MouseEvent) => {
-  if (reducedMotion.value === 'reduce' || !chartCardRef.value) return
-  const rect = chartCardRef.value.getBoundingClientRect()
-  if (rect.width <= 0) return
-  const normalized = (event.clientX - rect.left) / rect.width - 0.5
-  ribbonParallaxX.value = Math.round(normalized * 16 * 10) / 10
-}
-
-// onStagePointerLeave returns the ambient kinetic ribbon smoothly to its centered rest state.
-const onStagePointerLeave = () => {
-  ribbonParallaxX.value = 0
-}
-
-// kineticRibbonPaths synthesizes smooth SVG area and hairline echo paths from the active
-// metric's current bucket observations so the background light veil follows real usage contours.
-const kineticRibbonPaths = computed(() => {
-  const values = current.value.map((point) => Math.max(metricValueOf(point, metric.value) ?? 0, 0))
-  if (values.length < 2) return null
-  const peak = Math.max(...values, 1)
-  const width = 1000
-  const height = 320
-  const stepX = width / (values.length - 1)
-  const coords = values.map((val, idx) => ({
-    x: idx * stepX,
-    y: height - 34 - (val / peak) * 210,
-  }))
-  const echoCoords = values.map((val, idx) => ({
-    x: idx * stepX,
-    y: height - 54 - (val / peak) * 182,
-  }))
-  // smoothLine converts coordinate samples into a continuous quadratic midpoint path.
-  const smoothLine = (pts: Array<{ x: number; y: number }>) => {
-    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`
-    for (let i = 1; i < pts.length; i += 1) {
-      const prev = pts[i - 1]
-      const curr = pts[i]
-      const midX = ((prev.x + curr.x) / 2).toFixed(1)
-      const midY = ((prev.y + curr.y) / 2).toFixed(1)
-      d += ` Q ${prev.x.toFixed(1)} ${prev.y.toFixed(1)}, ${midX} ${midY}`
-    }
-    const last = pts[pts.length - 1]
-    return `${d} L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`
+function navigateMetrics(event: KeyboardEvent) {
+  const tabs = Array.from(
+    (event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+  )
+  const index = tabs.indexOf(event.target as HTMLButtonElement)
+  const targets: Record<string, number> = {
+    ArrowLeft: (index + tabs.length - 1) % tabs.length,
+    ArrowRight: (index + 1) % tabs.length,
+    Home: 0,
+    End: tabs.length - 1,
   }
-  const crest = smoothLine(coords)
-  return {
-    area: `${crest} L ${width} ${height} L 0 ${height} Z`,
-    echo: smoothLine(echoCoords),
-  }
-})
+  const tab = tabs[targets[event.key]]
+  if (!tab) return
+  event.preventDefault()
+  tab.focus()
+  tab.click()
+}
 
 // chartTitle and granularityHint label the selected metric and bucket precision using the
 // current dashboard query state.
@@ -593,16 +477,6 @@ const metricTabs = computed(() => {
     },
   ]
 })
-
-// activeMetricIndex and activeMetricTab expose the selected metric for the sculptural
-// monolith hero beside the four-cell drafting matrix.
-const activeMetricIndex = computed(() =>
-  Math.max(
-    metricTabs.value.findIndex((tab) => tab.key === metric.value),
-    0,
-  ),
-)
-const activeMetricTab = computed(() => metricTabs.value[activeMetricIndex.value])
 
 // tokenSeries assigns labels and colors to the four independently displayed input, output,
 // cache-creation, and cache-read quantities.
@@ -904,10 +778,8 @@ const drawLabel = (
   ctx.fillText(text, x + LABEL_PADDING_X, y + LABEL_HEIGHT / 2)
 }
 
-// revealProgress and revealFrame track the active left-to-right reveal; a completed or
-// reduced-motion reveal uses progress one and no scheduled frame.
-let revealProgress = 1
-let revealFrame = 0
+const reveal = { progress: 1 }
+let chartTween: gsap.core.Tween | undefined
 
 // revealPlugin brackets dataset drawing with a saved canvas clip, then restores it after
 // annotations and updates the positioned live endpoint.
@@ -919,12 +791,12 @@ const revealPlugin: Plugin<'line'> = {
   beforeDatasetsDraw(chart) {
     const { ctx, chartArea } = chart
     ctx.save()
-    if (revealProgress < 1) {
+    if (reveal.progress < 1) {
       ctx.beginPath()
       ctx.rect(
         chartArea.left - LABEL_GAP,
         0,
-        (chartArea.width + LABEL_GAP * 2) * revealProgress,
+        (chartArea.width + LABEL_GAP * 2) * reveal.progress,
         chart.height,
       )
       ctx.clip()
@@ -1007,7 +879,7 @@ const updateLivePoint = (chart: Chart) => {
   const index = openBucketIndex.value
   const meta = chart.getDatasetMeta(0)
   const point =
-    index === null || metric.value === 'tokens' || revealProgress < 1 ? null : meta?.data[index]
+    index === null || metric.value === 'tokens' || reveal.progress < 1 ? null : meta?.data[index]
   if (!point || meta.hidden || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
     if (livePoint.value) livePoint.value = null
     return
@@ -1020,39 +892,19 @@ const updateLivePoint = (chart: Chart) => {
 // use their intended canvas layering.
 const chartPlugins = [crosshairPlugin, revealPlugin]
 
-// cancelReveal cancels the scheduled reveal frame and clears its handle. Repeated calls are
-// safe during replacement animation setup and component disposal, when a frame may already
-// have completed.
-const cancelReveal = () => {
-  if (revealFrame) cancelAnimationFrame(revealFrame)
-  revealFrame = 0
-}
-
-// playReveal restarts the left-to-right chart reveal using the current layout for every
-// frame. It first cancels the previous frame chain so metric and data changes cannot animate
-// the same chart concurrently. Reduced-motion preference or missing animation-frame support
-// immediately selects full progress. Otherwise a cubic easing curve advances a clipped
-// redraw until completion, with the component owning cancellation of the latest frame handle
-// during disposal.
+// The canvas plugin clips only the data series, keeping labels and axes stable.
 const playReveal = () => {
-  cancelReveal()
-  if (reducedMotion.value === 'reduce' || typeof requestAnimationFrame !== 'function') {
-    revealProgress = 1
-    return
-  }
-  revealProgress = 0
-  const startedAt = performance.now()
-  // tick advances reveal progress and redraws the current chart at this animation timestamp.
-  // It schedules another frame while incomplete and clears the frame handle when the reveal
-  // finishes.
-  const tick = (now: number) => {
-    const progress = Math.min((now - startedAt) / CHART_REVEAL_MS, 1)
-    // Cubic easing advances quickly and slows toward completion.
-    revealProgress = 1 - Math.pow(1 - progress, 3)
-    lineRef.value?.chart?.draw()
-    revealFrame = progress < 1 ? requestAnimationFrame(tick) : 0
-  }
-  revealFrame = requestAnimationFrame(tick)
+  chartTween?.kill()
+  livePoint.value = null
+  reveal.progress = 1
+  const card = chartCardRef.value
+  if (!card || !hasUsage.value || !motionDuration(card, 'layout')) return
+  chartTween = gsap.from(reveal, {
+    progress: 0,
+    duration: CHART_REVEAL_MS / 1000,
+    ease: motionEase(card),
+    onUpdate: () => lineRef.value?.chart?.draw(),
+  })
 }
 
 // chartVersion increments when current data changes; chartKey also includes the metric so
@@ -1066,10 +918,8 @@ watch(current, () => {
 })
 watch(metric, playReveal)
 
-// Cancel the owned animation frame and hide the shared external tooltip before navigation
-// removes this chart from the document.
 onBeforeUnmount(() => {
-  cancelReveal()
+  chartTween?.kill()
   hideExternalTooltip()
 })
 
@@ -1086,71 +936,64 @@ defineExpose({ chartCardRef })
 </script>
 
 <style scoped>
-/* Sculptural classical serif numeral sizing for the exhibition data stage. */
-.dashboard-hero-figure {
-  font-size: clamp(3.75rem, 7.2vw, 6.4rem);
-}
-
-/* Oversized faint ink echo figure layered behind the active trend curve. */
-.dashboard-echo-figure {
-  font-size: clamp(5.5rem, 11vw, 10rem);
-}
-
-/* Real-data ambient pulse ribbon breathes slowly behind the plot with gentle pointer parallax. */
-.kinetic-ribbon {
-  transform: translate3d(var(--ribbon-shift-x, 0px), 0, 0);
-  transition: transform 420ms var(--motion-ease);
-}
-
-.kinetic-ribbon-layer {
-  animation: kinetic-ribbon-breathe 9s ease-in-out infinite alternate;
-  transform-origin: center bottom;
-}
-
-.kinetic-ribbon-layer-echo {
-  animation-duration: 12s;
-  animation-direction: alternate-reverse;
-}
-
-@keyframes kinetic-ribbon-breathe {
-  from {
-    transform: translateY(0) scaleY(1);
-    opacity: 0.85;
-  }
-  to {
-    transform: translateY(-6px) scaleY(1.03);
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kinetic-ribbon {
-    transform: none;
-    transition: none;
-  }
-  .kinetic-ribbon-layer {
-    animation: none;
-  }
-}
-
-/* Show the sparkline when its card has enough inline space for both numbers and the trend, preserving numeric readability in narrower cards. */
+.dashboard-analysis,
 .metric-card {
   container-type: inline-size;
 }
 
+.metric-total {
+  font-size: clamp(1.1875rem, 12cqi, 1.75rem);
+  line-height: 1.2;
+}
+
+.metric-card[aria-selected='true']::after {
+  content: '';
+  @apply absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-primary-500 dark:bg-primary-400;
+}
+
+.comparison-label,
 .metric-sparkline {
   display: none;
 }
 
-@container (min-width: 200px) {
+@container (min-width: 10rem) {
   .metric-sparkline {
     display: block;
   }
 }
 
-/* Legend toggles float lightly without heavy frames over the open chart canvas. */
+@container (min-width: 14rem) {
+  .comparison-label {
+    display: inline;
+  }
+}
+
+@container (min-width: 42rem) {
+  .metric-selector {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 55rem) {
+  .analysis-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+  }
+
+  .dashboard-activity {
+    grid-area: 2 / 1;
+  }
+
+  .dashboard-links {
+    grid-area: 2 / 2;
+  }
+}
+
 .legend-chip {
-  @apply inline-flex cursor-pointer items-center gap-2 px-1.5 py-1 text-xs transition-colors duration-fast hover:text-gray-950 dark:hover:text-white;
+  @apply inline-flex min-h-9 items-center gap-1.5 rounded-control px-2 text-xs sm:min-h-8;
+}
+
+button.legend-chip {
+  @apply hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-primary-500 disabled:cursor-default dark:hover:bg-dark-800;
 }
 
 .legend-chip-on {
@@ -1158,6 +1001,6 @@ defineExpose({ chartCardRef })
 }
 
 .legend-chip-off {
-  @apply text-gray-400 dark:text-dark-500;
+  @apply text-gray-500 line-through dark:text-dark-400;
 }
 </style>

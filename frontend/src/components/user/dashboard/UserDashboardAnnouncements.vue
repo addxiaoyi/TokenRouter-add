@@ -1,9 +1,7 @@
 <template>
-  <div class="border-t border-black/[0.1] pt-5 dark:border-white/[0.12]">
+  <div class="card min-w-0 p-4 sm:p-5">
     <div class="mb-5 flex items-center justify-between">
-      <h2
-        class="min-w-0 truncate font-sans text-sm font-medium tracking-[0.04em] text-gray-900 dark:text-white"
-      >
+      <h2 class="min-w-0 truncate font-sans text-sm font-semibold text-gray-900 dark:text-white">
         {{ t('dashboard.recentAnnouncements') }}
       </h2>
     </div>
@@ -50,7 +48,7 @@
             v-if="!item.announcement.read_at"
             data-testid="announcement-timeline-pulse"
             aria-hidden="true"
-            class="absolute left-0 top-4 h-3 w-3 animate-ping rounded-full bg-primary-400 opacity-75 motion-reduce:animate-none"
+            class="absolute -left-1 top-3 h-5 w-5 rounded-full bg-primary-500/10"
           ></span>
           <span
             data-testid="announcement-timeline-node"

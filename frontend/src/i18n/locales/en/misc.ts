@@ -607,6 +607,7 @@ export default {
     dialNext: 'Next payment method',
     dialPlaceholder: 'Spin or click the dial to choose a channel',
     dialFree: 'No fee',
+    methodUnavailable: 'Unavailable',
     fee: 'Fee',
     fixedFee: 'Fixed Fee',
     rateFee: 'Rate Fee',

@@ -1,6 +1,8 @@
 <template>
   <!-- Payment instructions use a centered single column with a bounded width. -->
-  <div class="mx-auto w-full max-w-md">
+  <div
+    class="mx-auto w-full min-w-0 max-w-md max-sm:[&_.btn]:min-h-11 max-sm:[&_.btn]:w-full max-sm:[&_.btn]:whitespace-normal"
+  >
     <!-- Terminal results remain visible until the user confirms dismissal. -->
 
     <!-- Payment success. -->
@@ -163,7 +165,7 @@
           </span>
         </div>
       </div>
-      <div v-else data-test="alipay-qr-fallback" class="card p-6">
+      <div v-else data-test="alipay-qr-fallback" class="card p-4 sm:p-6">
         <div class="text-center">
           <p class="text-lg font-semibold text-gray-900 dark:text-white">
             {{ t('payment.qr.alipayFallbackTitle') }}
@@ -199,8 +201,13 @@
           </div>
         </dl>
         <div class="mt-5 flex justify-center">
-          <div :class="['relative rounded-control border bg-white p-3', qrBorderClass]">
-            <canvas ref="qrCanvas" class="mx-auto"></canvas>
+          <div
+            :class="[
+              'relative min-w-0 max-w-full rounded-control border bg-white p-3',
+              qrBorderClass,
+            ]"
+          >
+            <canvas ref="qrCanvas" class="mx-auto !h-auto !max-w-full"></canvas>
             <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
                 <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />
@@ -245,11 +252,11 @@
         <!-- The QR retains a white background in both themes so its dark modules remain recognizable by scanning applications. -->
         <div
           :class="[
-            'relative mx-auto mt-5 inline-block rounded-control border bg-white p-3',
+            'relative mx-auto mt-5 inline-block max-w-full rounded-control border bg-white p-3',
             qrBorderClass,
           ]"
         >
-          <canvas ref="qrCanvas" class="mx-auto"></canvas>
+          <canvas ref="qrCanvas" class="mx-auto !h-auto !max-w-full"></canvas>
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
               <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />

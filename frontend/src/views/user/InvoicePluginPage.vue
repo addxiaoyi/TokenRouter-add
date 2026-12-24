@@ -6,13 +6,13 @@
         {{ t('payment.orders.invoiceCenterHint') }}
       </p>
     </header>
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div v-segmented class="segmented">
+    <div class="flex items-center justify-between gap-2">
+      <div v-segmented class="segmented min-w-0 max-sm:flex-1">
         <button
           v-for="filter in orderFilters"
           :key="filter.label"
           type="button"
-          class="segmented-item px-3 py-2 text-sm"
+          class="segmented-item flex-1 px-2 py-2 text-sm max-sm:min-h-11 sm:flex-none sm:px-3"
           :disabled="loading"
           :class="{ 'segmented-item-active': orderStatus === filter.status }"
           :aria-pressed="orderStatus === filter.status"
@@ -23,12 +23,13 @@
       </div>
       <button
         type="button"
-        class="btn btn-secondary btn-sm gap-1.5"
+        class="btn btn-secondary btn-sm shrink-0 gap-1.5 max-sm:size-11 max-sm:p-0"
+        :aria-label="t('common.refresh')"
         :disabled="loading"
         @click="loadOrders"
       >
         <Icon name="refresh" size="sm" :class="{ 'animate-spin': loading }" />
-        {{ t('common.refresh') }}
+        <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
       </button>
     </div>
 
@@ -72,7 +73,7 @@
         <template #actions="{ row }">
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-sm max-lg:min-h-11 max-lg:w-full max-lg:text-sm"
             :class="isInvoiceCandidate(row) ? 'btn-primary' : 'btn-secondary'"
             @click="selectOrder(row)"
           >
@@ -102,20 +103,26 @@
       @close="closeOrder"
     >
       <div v-if="selectedOrder" class="space-y-4">
-        <dl class="space-y-2 text-sm">
+        <dl class="space-y-2 border-b border-black/10 pb-3 text-sm dark:border-white/10">
           <div class="flex flex-wrap justify-between gap-2">
             <dt class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.orderNo') }}</dt>
-            <dd class="break-all font-mono">{{ selectedOrder.out_trade_no }}</dd>
+            <dd class="break-all font-mono text-xs leading-5">{{ selectedOrder.out_trade_no }}</dd>
           </div>
           <div class="flex flex-wrap justify-between gap-2">
             <dt class="text-gray-500 dark:text-dark-400">{{ t('payment.orders.payAmount') }}</dt>
-            <dd>{{ formatPaymentAmount(selectedOrder.pay_amount, selectedOrder.currency) }}</dd>
+            <dd class="text-lg font-semibold tabular-nums">{{
+              formatPaymentAmount(selectedOrder.pay_amount, selectedOrder.currency)
+            }}</dd>
           </div>
         </dl>
         <TaxInvoicePanel :key="selectedOrder.id" :order-id="selectedOrder.id" />
       </div>
       <template #footer>
-        <button type="button" class="btn btn-secondary" @click="closeOrder">
+        <button
+          type="button"
+          class="btn btn-secondary max-sm:min-h-11 max-sm:w-full"
+          @click="closeOrder"
+        >
           {{ t('common.close') }}
         </button>
       </template>

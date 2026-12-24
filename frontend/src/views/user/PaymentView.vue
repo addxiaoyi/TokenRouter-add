@@ -2,8 +2,8 @@
   <AppLayout hide-page-heading>
     <!-- Integrated architectural masthead: display title + live vault trajectory on left, underline tabs on right. -->
     <header
-      class="purchase-stage-enter mb-7 flex flex-col gap-5 border-b border-black/[0.09] pb-5 pt-2 dark:border-white/[0.09] sm:flex-row sm:items-end sm:justify-between"
-      style="--stage-delay: 0ms"
+      v-content-reveal
+      class="mb-4 flex flex-col gap-2 border-b border-black/[0.09] pb-2 dark:border-white/[0.09] md:mb-7 md:flex-row md:items-end md:justify-between md:gap-5 md:pb-5 md:pt-2"
     >
       <div class="min-w-0">
         <h1
@@ -14,10 +14,10 @@
         <div
           class="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm text-gray-500 dark:text-dark-400"
         >
-          <span>{{ t('purchase.description') }}</span>
+          <span class="hidden md:inline">{{ t('purchase.description') }}</span>
           <span
             v-if="authStore.user"
-            class="inline-flex items-baseline gap-1.5 border-l border-black/[0.12] pl-4 dark:border-white/[0.14]"
+            class="inline-flex flex-wrap items-baseline gap-1.5 border-black/[0.12] dark:border-white/[0.14] md:border-l md:pl-4"
           >
             <span class="text-xs">{{ t('redeem.currentBalance') }}</span>
             <span
@@ -50,7 +50,7 @@
           !(loading && directPlanCheckout)
         "
         role="tablist"
-        class="flex shrink-0 items-center gap-6"
+        class="flex shrink-0 items-stretch gap-2 md:gap-6"
         :aria-busy="loading"
       >
         <button
@@ -60,7 +60,7 @@
           role="tab"
           :aria-selected="(loading ? requestedTab : activeTab) === tab.key"
           :disabled="loading"
-          class="relative inline-flex items-center gap-2 whitespace-nowrap pb-2.5 text-sm font-medium transition-colors duration-fast"
+          class="relative inline-flex min-h-11 min-w-0 flex-1 flex-wrap items-center justify-center gap-x-2 gap-y-1 py-2 text-sm font-medium md:min-h-0 md:flex-auto md:flex-nowrap md:whitespace-nowrap md:pb-2.5 md:pt-0"
           :class="
             (loading ? requestedTab : activeTab) === tab.key
               ? 'text-[color:var(--tr-color-text)]'
@@ -220,7 +220,7 @@
             -->
             <div
               v-else
-              class="grid gap-8 md:grid-cols-[minmax(0,1fr)_19rem] md:items-start md:gap-7 lg:grid-cols-[minmax(0,1fr)_20.5rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_21.5rem] xl:gap-10"
+              class="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_19rem] md:items-start md:gap-7 lg:grid-cols-[minmax(0,1fr)_20.5rem] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_21.5rem] xl:gap-10"
             >
               <!-- Dual-instrument workbench splits into twin calibrated columns at xl widths. -->
               <div
@@ -327,11 +327,7 @@
                 </section>
 
                 <!-- Monumental serif amount workbench with live architectural credit echo stamp. -->
-                <section
-                  v-else
-                  class="purchase-stage-enter min-w-0 pt-1"
-                  style="--stage-delay: 55ms"
-                >
+                <section v-else v-content-reveal class="min-w-0 pt-1">
                   <AmountInput
                     v-model="amount"
                     :amounts="[...RECHARGE_PRESET_AMOUNTS]"
@@ -343,7 +339,7 @@
                     <template #echo>
                       <div
                         v-if="showRechargeRate && creditedAmount > 0"
-                        class="shrink-0 border-l border-t border-emerald-700/25 pl-3.5 pt-1.5 text-left dark:border-emerald-400/25"
+                        class="flex w-full flex-wrap items-baseline justify-between gap-x-2 border-emerald-700/25 text-left dark:border-emerald-400/25 md:block md:w-auto md:shrink-0 md:border-l md:border-t md:pl-3.5 md:pt-1.5"
                       >
                         <span
                           class="block text-xs tracking-[0.02em] text-gray-500 dark:text-dark-400"
@@ -351,7 +347,7 @@
                           {{ t('payment.creditedBalance') }}
                         </span>
                         <span
-                          class="mt-0.5 block font-serif text-2xl font-light leading-none tracking-[-0.025em] tabular-nums text-emerald-700 dark:text-emerald-400 sm:text-3xl"
+                          class="mt-0.5 block break-words font-serif text-lg font-light leading-none tracking-[-0.025em] tabular-nums text-emerald-700 dark:text-emerald-400 md:text-3xl"
                         >
                           +{{ formatBalanceAmount(displayedCreditedAmount, { fractionDigits: 2 }) }}
                         </span>
@@ -365,8 +361,8 @@
 
                 <section
                   v-if="enabledMethods.length >= 1"
-                  class="purchase-stage-enter mt-7 min-w-0 border-t border-black/[0.09] pt-6 xl:mt-0 xl:border-l xl:border-t-0 xl:pl-8 xl:pt-1 dark:border-white/[0.09] xl:dark:border-white/[0.10]"
-                  style="--stage-delay: 110ms"
+                  v-content-reveal
+                  class="mt-5 min-w-0 border-black/[0.09] dark:border-white/[0.09] md:mt-7 md:border-t md:pt-6 xl:mt-0 xl:border-l xl:border-t-0 xl:pl-8 xl:pt-1 xl:dark:border-white/[0.10]"
                 >
                   <h2
                     class="mb-4 inline-flex items-center gap-2.5 text-label font-medium tracking-[0.03em] text-gray-700 dark:text-dark-200"
@@ -497,14 +493,14 @@
 
               <!-- The sticky offset keeps the two-tone obsidian checkout pass anchored beside the workbench. -->
               <aside
-                class="purchase-stage-enter min-w-0 space-y-4 md:sticky md:top-[calc(var(--header-h)+1.5rem)]"
-                style="--stage-delay: 165ms"
+                v-content-reveal
+                class="min-w-0 space-y-4 md:sticky md:top-[calc(var(--header-h)+1.5rem)]"
               >
                 <section data-testid="checkout-summary" class="purchase-monolith">
                   <!-- Upper dark obsidian monolith body carrying etched contour filigree, pointer spotlight, and CTA. -->
                   <div
                     ref="monolithBodyRef"
-                    class="purchase-monolith-body card-hover relative overflow-hidden p-6 sm:p-7"
+                    class="purchase-monolith-body card-hover relative overflow-hidden p-4 sm:p-7"
                     :style="monolithSpotlightStyle"
                     @pointermove="onMonolithPointerMove"
                     @pointerleave="resetMonolithSpotlight"
@@ -611,11 +607,11 @@
                       </Collapse>
                       <dl class="mt-4 space-y-3">
                         <div
-                          class="flex items-baseline justify-between gap-4 border-t border-dashed border-white/[0.18] pt-4"
+                          class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-dashed border-white/[0.18] pt-4"
                         >
                           <dt class="font-medium opacity-90">{{ t('payment.actualPay') }}</dt>
                           <dd
-                            class="min-w-0 break-words text-right font-serif text-5xl font-light leading-none tracking-[-0.03em] tabular-nums"
+                            class="min-w-0 break-words text-right font-serif text-4xl md:text-5xl font-light leading-none tracking-[-0.03em] tabular-nums"
                           >
                             <span v-if="isRechargeAmountAnimating" class="sr-only">{{
                               formatSelectedPaymentAmount(checkoutTotalAmount)
@@ -642,7 +638,7 @@
                         </div>
                         <div
                           v-if="!isSubscriptionCheckout && authStore.user"
-                          class="space-y-2 border-t border-white/[0.10] pt-3 text-xs"
+                          class="hidden space-y-2 border-t border-white/[0.10] pt-3 text-xs md:block"
                         >
                           <div class="flex items-baseline justify-between gap-4">
                             <dt class="opacity-65">{{ t('redeem.currentBalance') }}</dt>
@@ -681,7 +677,8 @@
 
                     <button
                       type="button"
-                      class="btn btn-primary purchase-monolith-cta group relative mt-6 min-h-12 w-full rounded-full transition-[background-color,color,transform,box-shadow] duration-fast active:scale-[0.985]"
+                      class="btn btn-primary purchase-monolith-cta group relative mt-4 min-h-12 w-full flex-wrap rounded-full whitespace-normal md:mt-6"
+                      :class="{ 'max-md:hidden': isEPUSDTSelected }"
                       :disabled="!checkoutCanSubmit || submitting"
                       @click="handleCheckoutSubmit"
                     >
@@ -838,7 +835,7 @@
         }}</p>
       </div>
       <button
-        class="btn btn-primary"
+        class="btn btn-primary min-h-11 shrink-0"
         :disabled="!checkoutCanSubmit || submitting"
         @click="handleCheckoutSubmit"
       >
@@ -913,6 +910,7 @@ import { extractI18nErrorMessage } from '@/utils/apiError'
 import type { BillingInfo, SubscriptionPlan, CheckoutInfoResponse } from '@/api/payment.types'
 import LoadErrorState from '@/components/common/LoadErrorState.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
+import { vContentReveal } from '@/directives/contentReveal'
 import AmountInput from '@/components/payment/AmountInput.vue'
 import PaymentMethodSelector from '@/components/payment/PaymentMethodSelector.vue'
 import { METHOD_ORDER, paymentMethodIconUrl } from '@/utils/payment/paymentMethods'
@@ -1787,22 +1785,11 @@ useLocaleRefresh(async () => {
 </script>
 
 <style scoped>
-/* Staggered architectural entrance lifts each instrument smoothly onto the open parchment canvas. */
-@keyframes purchase-stage-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
+@media (max-width: 767px) {
+  .purchase-viewport .input {
+    min-height: 2.75rem;
+    font-size: 1rem;
   }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.purchase-stage-enter {
-  animation: purchase-stage-rise 460ms var(--motion-spring) both;
-  animation-delay: var(--stage-delay, 0ms);
 }
 
 /* Clip during horizontal page transitions; restore overflow afterward so the sticky summary and overlays can extend normally. */
@@ -1964,10 +1951,6 @@ useLocaleRefresh(async () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .purchase-stage-enter {
-    animation: none;
-  }
-
   .purchase-monolith-spotlight {
     display: none;
   }

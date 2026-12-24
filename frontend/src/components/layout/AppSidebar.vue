@@ -47,6 +47,16 @@
       </router-link>
 
       <button
+        v-if="!sidebarCollapsed && activeWorkspace && !tourActive"
+        type="button"
+        class="ml-auto flex h-10 w-10 shrink-0 items-center justify-center text-gray-500 hover:text-gray-950 focus-visible:ring-2 focus-visible:ring-primary-500 lg:h-8 lg:w-8 dark:text-dark-400 dark:hover:text-white"
+        :title="t('nav.sidebar.customize')"
+        :aria-label="t('nav.sidebar.customize')"
+        @click="editingSidebar = true"
+      >
+        <Icon name="sliders" size="sm" :animate-on-hover="false" />
+      </button>
+      <button
         type="button"
         class="group/collapse hidden shrink-0 cursor-pointer items-center justify-center rounded-control text-gray-500 transition-colors duration-fast hover:bg-black/[0.05] hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40 lg:inline-flex dark:text-dark-400 dark:hover:bg-white/[0.07] dark:hover:text-white"
         :class="sidebarCollapsed ? 'relative h-9 w-9' : 'h-8 w-8'"
@@ -419,6 +429,16 @@
     </footer>
   </aside>
 
+  <SidebarEditor
+    v-if="editingSidebar && activeWorkspace"
+    :key="layoutKey(activeWorkspace.key)"
+    :workspace="activeWorkspace.key"
+    :catalog="activeWorkspace.sections"
+    :preferences="layouts[layoutKey(activeWorkspace.key)] ?? defaultSidebar()"
+    @close="editingSidebar = false"
+    @save="saveSidebar"
+  />
+
   <!-- Full-height Mobile Overlay -->
   <MotionTransition name="fade">
     <div
@@ -435,7 +455,16 @@ import Collapse from '@/components/common/Collapse.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import VersionBadge from '@/components/admin/system/VersionBadge.vue'
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
+import { arrangeSidebar, defaultSidebar, type SidebarPreferences } from './sidebarPreferences'
 import { useLocalStorage, useMediaQuery, usePreferredReducedMotion } from '@vueuse/core'
 import { gsap } from 'gsap'
 import { motionDuration, motionEase } from '@/utils/motion'
@@ -702,7 +731,7 @@ function groupDestinations(items: NavItem[], layout: Record<string, string[]>) {
 
 // Administrators can browse either menu without leaving their current page.
 // Both menus stay mounted for tours that move between management and personal links.
-const workspaces = computed(() => {
+const workspaceCatalog = computed(() => {
   const personal = {
     key: 'personal',
     admin: false,
@@ -724,6 +753,46 @@ const showAdmin = computed(
         isActive('/admin') ||
         adminNavItems.value.some((item) => route.path === item.path))),
 )
+
+// Load dragging code on demand. Preferences belong to the current account on
+// this device, with independent layouts for personal and administrator links.
+const SidebarEditor = defineAsyncComponent(() => import('./SidebarEditor.vue'))
+const editingSidebar = ref(false)
+const layouts = useLocalStorage<Record<string, SidebarPreferences>>(
+  'sidebar:layouts',
+  {},
+  { writeDefaults: false },
+)
+const activeWorkspace = computed(() =>
+  workspaceCatalog.value.find((area) => area.admin === showAdmin.value),
+)
+const workspaces = computed(() =>
+  workspaceCatalog.value.map((area) => {
+    const preferences = layouts.value[layoutKey(area.key)]
+    if (tourActive.value || !preferences) return area
+    const sections = arrangeSidebar(
+      area.sections,
+      preferences,
+      (item) => isGroupActive(item) || isActive(item.path),
+    )
+    return { ...area, sections }
+  }),
+)
+
+// layoutKey separates accounts sharing a browser and workspaces sharing paths.
+function layoutKey(workspace: string) {
+  return user.value?.id + ':' + workspace
+}
+
+// saveSidebar commits the draft and restores the active link after reordering.
+function saveSidebar(preferences: SidebarPreferences) {
+  const area = activeWorkspace.value
+  if (!area) return
+  layouts.value[layoutKey(area.key)] = preferences
+  editingSidebar.value = false
+  foldedSections.value.delete('favorites')
+  void nextTick(revealCurrentLink)
+}
 
 // Keep section positions stable as mouse and keyboard users move between
 // the icon rail and the expanded list. Both views share the same folds.
@@ -1003,7 +1072,7 @@ function handleGroupClick(item: NavItem) {
 // It closes the mobile drawer and footer menu, then retracts temporary desktop
 // expansion while preserving the pinned desktop collapse preference.
 function handleDocumentKeydown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || editingSidebar.value) return
   if (mobileOpen.value) closeMobile()
   if (accountMenuOpen.value) {
     accountMenuOpen.value = false

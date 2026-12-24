@@ -88,6 +88,8 @@ export function createUsageChartState() {
 
   const loading = ref(false)
   const loaded = ref(false)
+  const trendFailed = ref(false)
+  const modelsFailed = ref(false)
   const current = ref<TrendDataPoint[]>([])
   // previous and previousTotals represent the comparison interval. Failed queries clear
   // both values so the trend omits its comparison line and metric deltas together.
@@ -164,6 +166,8 @@ export function createUsageChartState() {
     // A newer load owns the shared result refs, so discard this entire settled batch before
     // it can replace data or complete loading for that newer selection.
     if (seq !== requestSeq) return
+    trendFailed.value = currentResult.status === 'rejected'
+    modelsFailed.value = modelsResult.status === 'rejected'
     if (currentResult.status === 'fulfilled') {
       current.value = fillTrendBuckets(currentResult.value.trend || [], bucketKeys(range))
     } else {
@@ -290,6 +294,8 @@ export function createUsageChartState() {
     activeRange,
     loading,
     loaded,
+    trendFailed,
+    modelsFailed,
     current,
     previous,
     previousTotals,

@@ -1,56 +1,23 @@
 <template>
   <AppLayout hide-page-heading>
-    <!--
-      Stagger initial sections with --rise-i, then remove the entrance class after the final
-      section finishes. Hiding the stacked layout masthead lets the exhibition header, active
-      serif sculpture, and sticky washi curatorial pillar open immediately in the first viewport.
-    -->
-    <div
-      class="space-y-8 lg:space-y-10"
-      :class="{ 'dash-rise': entering }"
-      :style="dashboardMotionVars"
-      data-testid="dashboard-root"
-      @animationend="onRiseEnd"
-    >
-      <!-- Single-baseline exhibition masthead pairing the display title, live pulse, and range toolbar. -->
-      <header
-        class="dash-rise-item flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-black/[0.08] pb-5 dark:border-white/[0.09]"
-        :style="{ '--rise-i': 0 }"
-      >
-        <div class="flex min-w-0 flex-wrap items-baseline gap-x-6 gap-y-2">
-          <h1
-            class="text-balance text-[clamp(2rem,3.4vw,3rem)] font-light leading-[1.06] tracking-[-0.04em] text-gray-950 dark:text-dark-50"
-          >
-            {{ pageTitle }}
-          </h1>
-          <UserDashboardLiveStats ref="liveStatsRef" />
-        </div>
+    <div ref="dashboard" class="min-w-0 space-y-5 sm:space-y-6" data-testid="dashboard-root">
+      <header class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <h1
+          class="text-2xl font-semibold tracking-tight text-gray-950 dark:text-dark-50 sm:text-3xl"
+        >
+          {{ pageTitle }}
+        </h1>
         <UserDashboardUsageToolbar :refreshing="refreshing" @refresh="refreshAll" />
+        <UserDashboardLiveStats ref="liveStatsRef" />
       </header>
-
-      <!--
-        Unified 8:4 exhibition spread: the left wall flows continuously from the serif data
-        sculpture and kinetic curve into the wide ink-scroll heatmap and editorial announcements,
-        while the right sticky curatorial pillar keeps metric switches, top models, and quick
-        actions poised beside the reading flow.
-      -->
       <UserDashboardUsageChart ref="usageChartRef">
         <template #below-chart>
-          <UserDashboardHeatmap
-            ref="heatmapRef"
-            class="dash-rise-item"
-            :style="{ '--rise-i': 2 }"
-            @select-day="revealChart"
-          />
-          <UserDashboardAnnouncements
-            class="dash-rise-item"
-            :style="{ '--rise-i': 3 }"
-            data-rise-last="true"
-          />
+          <UserDashboardHeatmap ref="heatmapRef" @select-day="revealChart" />
+          <UserDashboardAnnouncements />
         </template>
         <template #rail-footer>
-          <UserDashboardQuickActions class="dash-rise-item" :style="{ '--rise-i': 2 }" />
-          <UserDashboardContact class="dash-rise-item" :style="{ '--rise-i': 3 }" />
+          <UserDashboardQuickActions />
+          <UserDashboardContact />
         </template>
       </UserDashboardUsageChart>
     </div>
@@ -59,7 +26,9 @@
 
 <script setup lang="ts">
 import { useLocaleRefresh } from '@/composables/useLocaleRefresh'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { gsap } from 'gsap'
+import { motionDuration, motionEase } from '@/utils/motion'
 import { useAuthStore } from '@/stores/auth'
 import { useAnnouncementStore } from '@/stores/announcements'
 import { usePageMeta } from '@/composables/usePageMeta'
@@ -68,24 +37,10 @@ import UserDashboardUsageChart from '@/components/user/dashboard/UserDashboardUs
 import UserDashboardUsageToolbar from '@/components/user/dashboard/UserDashboardUsageToolbar.vue'
 import UserDashboardLiveStats from '@/components/user/dashboard/UserDashboardLiveStats.vue'
 import { provideUsageChartState } from '@/components/user/dashboard/usageChartState'
-import { dashboardMotionVars } from '@/components/user/dashboard/dashboardMotion'
 import UserDashboardHeatmap from '@/components/user/dashboard/UserDashboardHeatmap.vue'
 import UserDashboardAnnouncements from '@/components/user/dashboard/UserDashboardAnnouncements.vue'
 import UserDashboardQuickActions from '@/components/user/dashboard/UserDashboardQuickActions.vue'
 import UserDashboardContact from '@/components/user/dashboard/UserDashboardContact.vue'
-
-// DashboardView.vue arranges usage analysis, activity, and account shortcuts in
-// the user dashboard. The page provides the shared usage selection consumed by
-// its heading toolbar and trend chart, while live statistics and the heatmap
-// retain their own refresh lifecycles. Manual refresh waits for those independent
-// sections before restoring the refresh control, and each section handles its
-// own request failures.
-//
-// Quick actions and the configured contact card precede announcements in
-// document order so narrow screens and keyboard navigation reach account tasks
-// first. The desktop grid places the announcements beside that column, and
-// initial section animations share the timing variables supplied by the page
-// root.
 
 // Account and announcement stores support the page-wide refresh while each dashboard visual
 // section owns its displayed result state.
@@ -102,9 +57,8 @@ const heatmapRef = ref<InstanceType<typeof UserDashboardHeatmap> | null>(null)
 const liveStatsRef = ref<InstanceType<typeof UserDashboardLiveStats> | null>(null)
 const usageChartRef = ref<InstanceType<typeof UserDashboardUsageChart> | null>(null)
 const refreshing = ref(false)
-// entering keeps the section entrance class active until the final section animation reports
-// completion after initial mount.
-const entering = ref(true)
+const dashboard = ref<HTMLElement | null>(null)
+let entrance: gsap.core.Tween | undefined
 
 // refreshUser reloads account information so the shared heading balance updates. Errors are
 // logged here and resolve normally, allowing the remaining dashboard refresh operations to
@@ -153,43 +107,24 @@ const revealChart = () => {
   card.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
 }
 
-// onRiseEnd removes the entrance class after an element marked as the final section
-// completes animation. Subsequent rerenders then retain their settled layout without
-// replaying the page entrance.
-const onRiseEnd = (event: AnimationEvent) => {
-  if ((event.target as HTMLElement).dataset?.riseLast) entering.value = false
-}
-
 onMounted(() => {
   void refreshUser()
   void usageState.load()
   void usageState.loadFilterOptions()
+
+  const root = dashboard.value
+  if (!root) return
+  const duration = motionDuration(root, 'layout')
+  if (!duration) return
+  entrance = gsap.from(root.querySelectorAll('[data-dashboard-section]'), {
+    y: 8,
+    opacity: 0,
+    stagger: 0.045,
+    duration,
+    ease: motionEase(root),
+    clearProps: 'transform,opacity',
+  })
 })
+
+onBeforeUnmount(() => entrance?.revert())
 </script>
-
-<style scoped>
-/* Sections rise eight pixels with staggered starts. Backwards fill retains the
-   initial state during delay, then releases transform so fixed descendants use
-   their normal positioning after the entrance ends. */
-.dash-rise :deep(.dash-rise-item) {
-  animation: dash-rise var(--dash-rise-ms) var(--motion-ease) backwards;
-  animation-delay: calc(var(--rise-i, 0) * var(--dash-rise-step-ms));
-}
-
-@keyframes dash-rise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .dash-rise :deep(.dash-rise-item) {
-    animation: none;
-  }
-}
-</style>

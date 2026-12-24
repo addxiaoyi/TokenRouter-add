@@ -180,6 +180,15 @@ export default {
   // Navigation
   nav: {
     sidebar: {
+      customize: '自定义侧栏',
+      favorites: '常用功能',
+      editHint:
+        '点星标置顶，点眼睛隐藏。拖动左侧手柄或用上下键调整组内顺序。当前页会保留到离开时。',
+      move: '拖动或用上下键移动{label}',
+      pin: '收藏{label}',
+      unpin: '取消收藏{label}',
+      hide: '隐藏{label}',
+      show: '显示{label}',
       personal: '个人中心',
       admin: '管理后台',
       workspace: '工作台',

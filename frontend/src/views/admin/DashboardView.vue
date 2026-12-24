@@ -3,322 +3,183 @@
     <template #page-heading-actions>
       <button
         type="button"
-        class="btn btn-secondary shrink-0 btn-icon"
+        class="btn btn-secondary btn-icon"
         :disabled="chartsLoading"
+        :aria-busy="chartsLoading"
+        :aria-label="chartsLoading ? t('common.loading') : t('common.refresh')"
         :title="t('common.refresh')"
         @click="loadDashboardStats"
       >
-        <Icon name="refresh" size="sm" :class="chartsLoading ? 'animate-spin' : ''" />
+        <Icon :name="chartsLoading ? 'clock' : 'refresh'" size="sm" />
       </button>
     </template>
 
-    <div class="space-y-10 lg:space-y-14">
+    <div class="min-w-0 space-y-4">
       <ProfitReminder />
       <DashboardSkeleton v-if="loading && !stats" />
 
       <template v-else-if="stats">
-        <!-- Frameless curatorial hero telemetry floats directly over the Topography backdrop. -->
-        <div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12">
-          <!-- Primary Hero Centerpiece: Today's Tokens & Cost Receipt -->
-          <div
-            class="flex flex-col justify-between border-t border-primary-500/75 pt-5 lg:col-span-5 dark:border-primary-400/75"
+        <div v-content-reveal="stats" class="grid grid-cols-2 gap-4 xl:grid-cols-3">
+          <section
+            v-for="period in usageSummaries"
+            :key="period.label"
+            class="card col-span-2 min-w-0 p-4 sm:col-span-1 sm:p-5"
           >
-            <div class="flex items-center justify-between gap-3">
+            <h2 class="text-sm font-medium text-gray-600 dark:text-dark-300">
+              {{ period.label }}
+            </h2>
+            <p
+              class="my-3 break-words font-serif text-4xl font-light tracking-tight tabular-nums sm:text-5xl"
+              :class="
+                period.today
+                  ? 'text-primary-600 dark:text-primary-400'
+                  : 'text-gray-950 dark:text-dark-50'
+              "
+              :title="formatNumber(period.tokens)"
+            >
+              {{ formatTokens(period.tokens) }}
+            </p>
+            <dl class="costs border-t pt-3">
+              <div :title="t('admin.dashboard.actualDescription')">
+                <dt>{{ t('admin.dashboard.actual') }}</dt>
+                <dd class="text-emerald-700 dark:text-emerald-400">
+                  {{
+                    formatBalanceAmount(period.actual, {
+                      withSymbol: true,
+                      fractionDigits: costDigits(period.actual),
+                    })
+                  }}
+                </dd>
+              </div>
+              <div :title="t('admin.dashboard.providerCostDescription')">
+                <dt>{{ t('admin.dashboard.providerCost') }}</dt>
+                <dd class="text-amber-700 dark:text-amber-300">
+                  {{
+                    formatUsdAmount(period.provider, {
+                      withSymbol: true,
+                      fractionDigits: costDigits(period.provider),
+                    })
+                  }}
+                </dd>
+              </div>
+              <div :title="t('admin.dashboard.standardDescription')">
+                <dt>{{ t('admin.dashboard.standard') }}</dt>
+                <dd>{{
+                  formatUsdAmount(period.standard, {
+                    withSymbol: true,
+                    fractionDigits: costDigits(period.standard),
+                  })
+                }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="card col-span-2 min-w-0 p-4 sm:p-5 xl:col-span-1">
+            <h2 class="text-sm font-medium text-gray-600 dark:text-dark-300">
+              {{ t('admin.dashboard.performance') }}
+            </h2>
+            <dl class="performance mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 xl:grid-cols-2">
+              <div>
+                <dt>RPM</dt>
+                <dd>{{ formatTokens(stats.rpm) }}</dd>
+              </div>
+              <div>
+                <dt>TPM</dt>
+                <dd>{{ formatTokens(stats.tpm) }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('admin.dashboard.avgResponse') }}</dt>
+                <dd>{{ formatDuration(stats.average_duration_ms) }}</dd>
+              </div>
+              <div>
+                <dt>{{ t('admin.dashboard.activeUsers') }}</dt>
+                <dd>{{ formatNumber(stats.active_users) }}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <dl v-content-reveal="stats" class="activity grid grid-cols-2 border-y py-4 sm:grid-cols-4">
+          <div>
+            <dt><Icon name="chart" size="sm" />{{ t('admin.dashboard.todayRequests') }}</dt>
+            <dd>{{ formatNumber(stats.today_requests) }}</dd>
+            <dd
+              >{{ t('admin.dashboard.totalRequests') }} {{ formatNumber(stats.total_requests) }}</dd
+            >
+          </div>
+          <div>
+            <dt><Icon name="userPlus" size="sm" />{{ t('admin.dashboard.newUsersToday') }}</dt>
+            <dd>+{{ formatNumber(stats.today_new_users) }}</dd>
+            <dd>{{ t('admin.dashboard.totalUsers') }} {{ formatNumber(stats.total_users) }}</dd>
+          </div>
+          <div>
+            <dt><Icon name="key" size="sm" />{{ t('admin.dashboard.apiKeys') }}</dt>
+            <dd>{{ formatNumber(stats.total_api_keys) }}</dd>
+            <dd
+              >{{ t('admin.dashboard.activeApiKeys') }}
+              {{ formatNumber(stats.active_api_keys) }}</dd
+            >
+          </div>
+          <div>
+            <dt><Icon name="server" size="sm" />{{ t('admin.dashboard.providers') }}</dt>
+            <dd>{{ formatNumber(stats.total_providers) }}</dd>
+            <dd class="flex flex-wrap gap-x-2">
+              <span>{{ t('admin.dashboard.ok') }} {{ formatNumber(stats.normal_providers) }}</span>
+              <span
+                v-if="stats.error_providers > 0"
+                class="font-medium text-red-600 dark:text-red-400"
+              >
+                {{ t('common.error') }} {{ formatNumber(stats.error_providers) }}
+              </span>
+            </dd>
+          </div>
+        </dl>
+
+        <div class="space-y-4">
+          <div class="time-controls flex flex-wrap items-center justify-between gap-2">
+            <div class="flex min-w-0 grow items-center gap-2 sm:grow-0">
+              <span class="time-control-label text-sm font-medium">{{
+                t('admin.dashboard.timeRange')
+              }}</span>
+              <DateRangePicker
+                v-model:start-date="startDate"
+                v-model:end-date="endDate"
+                class="min-w-0 grow"
+                @change="onDateRangeChange"
+              />
+            </div>
+            <div class="flex grow items-center gap-2 sm:grow-0">
+              <span class="time-control-label text-sm font-medium">{{
+                t('admin.dashboard.granularity')
+              }}</span>
               <div
-                class="flex items-center gap-2 text-label tracking-[0.01em] text-gray-600 dark:text-dark-300"
+                v-segmented
+                class="segmented h-11 grow items-stretch sm:h-9"
+                role="group"
+                :aria-label="t('admin.dashboard.granularity')"
               >
-                <span class="h-1.5 w-1.5 bg-primary-500 dark:bg-primary-400" aria-hidden="true" />
-                <p>{{ t('admin.dashboard.todayTokens') }}</p>
-              </div>
-              <span class="text-xs font-medium tabular-nums text-gray-600 dark:text-dark-300">
-                {{ formatNumber(stats.today_requests) }} {{ t('admin.dashboard.todayRequests') }}
-              </span>
-            </div>
-
-            <div class="my-6">
-              <p
-                class="whitespace-nowrap font-serif text-5xl font-light leading-none tracking-[-0.055em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-6xl"
-              >
-                {{ formatTokens(stats.today_tokens) }}
-              </p>
-            </div>
-
-            <div
-              class="grid grid-cols-3 gap-4 border-t border-black/[0.08] pt-4 text-xs dark:border-white/[0.1]"
-            >
-              <div class="min-w-0" :title="t('admin.dashboard.actualDescription')">
-                <p class="truncate text-gray-500 dark:text-dark-400">
-                  {{ t('admin.dashboard.actual') }}
-                </p>
-                <p
-                  class="mt-1 truncate font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
+                <button
+                  v-for="option in granularityOptions"
+                  :key="option.value"
+                  type="button"
+                  class="segmented-item flex-1 whitespace-nowrap px-4 text-sm"
+                  :class="{ 'segmented-item-active': granularity === option.value }"
+                  :aria-pressed="granularity === option.value"
+                  @click="selectGranularity(option.value)"
                 >
-                  {{
-                    formatBalanceAmount(stats.today_actual_cost, {
-                      withSymbol: true,
-                      fractionDigits: costDigits(stats.today_actual_cost),
-                    })
-                  }}
-                </p>
-              </div>
-              <div class="min-w-0" :title="t('admin.dashboard.providerCostDescription')">
-                <p class="truncate text-gray-500 dark:text-dark-400">
-                  {{ t('admin.dashboard.providerCost') }}
-                </p>
-                <p
-                  class="mt-1 truncate font-medium tabular-nums text-amber-700 dark:text-amber-300"
-                >
-                  {{
-                    formatUsdAmount(stats.today_provider_cost, {
-                      withSymbol: true,
-                      fractionDigits: costDigits(stats.today_provider_cost),
-                    })
-                  }}
-                </p>
-              </div>
-              <div class="min-w-0" :title="t('admin.dashboard.standardDescription')">
-                <p class="truncate text-gray-500 dark:text-dark-400">
-                  {{ t('admin.dashboard.standard') }}
-                </p>
-                <p class="mt-1 truncate font-medium tabular-nums text-gray-700 dark:text-dark-200">
-                  {{
-                    formatUsdAmount(stats.today_cost, {
-                      withSymbol: true,
-                      fractionDigits: costDigits(stats.today_cost),
-                    })
-                  }}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <!-- Aligned Dual-Stack Telemetry Column: Live Throughput (RPM/TPM) + Response Latency -->
-          <div
-            class="flex flex-col justify-between gap-6 border-t border-black/[0.1] pt-5 lg:col-span-4 dark:border-white/[0.12]"
-          >
-            <div>
-              <span class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
-                {{ t('admin.dashboard.performance') }}
-              </span>
-              <div class="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-                <div class="flex items-baseline gap-1.5">
-                  <span
-                    class="whitespace-nowrap font-serif text-3xl font-light tracking-[-0.04em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-4xl"
-                  >
-                    {{ formatTokens(stats.rpm) }}
-                  </span>
-                  <span class="text-xs text-gray-500 dark:text-dark-400">RPM</span>
-                </div>
-                <div class="flex items-baseline gap-1.5">
-                  <span
-                    class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-primary-600 dark:text-primary-400"
-                  >
-                    {{ formatTokens(stats.tpm) }}
-                  </span>
-                  <span class="text-xs text-gray-500 dark:text-dark-400">TPM</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="border-t border-black/[0.08] pt-4 dark:border-white/[0.1]">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
-                  {{ t('admin.dashboard.avgResponse') }}
-                </span>
-                <span class="text-xs tabular-nums text-gray-500 dark:text-dark-400">
-                  {{ stats.active_users }} {{ t('admin.dashboard.activeUsers') }}
-                </span>
-              </div>
-              <p
-                class="mt-2 whitespace-nowrap font-serif text-3xl font-light tracking-[-0.04em] tabular-nums text-gray-950 dark:text-dark-50"
-              >
-                {{ formatDuration(stats.average_duration_ms) }}
-              </p>
-            </div>
-          </div>
-
-          <!-- Cumulative Lifetime Tokens & Cost Summary Column -->
-          <div
-            class="flex flex-col justify-between border-t border-black/[0.1] pt-5 lg:col-span-3 dark:border-white/[0.12]"
-          >
-            <span class="text-label tracking-[0.01em] text-gray-600 dark:text-dark-300">
-              {{ t('admin.dashboard.totalTokens') }}
-            </span>
-
-            <p
-              class="my-5 whitespace-nowrap font-serif text-4xl font-light tracking-[-0.04em] tabular-nums text-gray-950 dark:text-dark-50"
-            >
-              {{ formatTokens(stats.total_tokens) }}
-            </p>
-
-            <div
-              class="flex flex-wrap items-center gap-x-1.5 gap-y-1 border-t border-black/[0.08] pt-3 text-xs dark:border-white/[0.1]"
-            >
-              <span
-                class="whitespace-nowrap font-medium tabular-nums text-emerald-700 dark:text-emerald-400"
-                :title="t('admin.dashboard.actualDescription')"
-                >{{
-                  formatBalanceAmount(stats.total_actual_cost, {
-                    withSymbol: true,
-                    fractionDigits: costDigits(stats.total_actual_cost),
-                  })
-                }}</span
-              >
-              <span class="text-gray-400 dark:text-dark-500">/</span>
-              <span
-                class="whitespace-nowrap font-medium tabular-nums text-amber-700 dark:text-amber-300"
-                :title="t('admin.dashboard.providerCostDescription')"
-                >{{
-                  formatUsdAmount(stats.total_provider_cost, {
-                    withSymbol: true,
-                    fractionDigits: costDigits(stats.total_provider_cost),
-                  })
-                }}</span
-              >
-              <span class="text-gray-400 dark:text-dark-500">/</span>
-              <span
-                class="whitespace-nowrap tabular-nums text-gray-600 dark:text-dark-300"
-                :title="t('admin.dashboard.standardDescription')"
-                >{{
-                  formatUsdAmount(stats.total_cost, {
-                    withSymbol: true,
-                    fractionDigits: costDigits(stats.total_cost),
-                  })
-                }}</span
-              >
-            </div>
-          </div>
-        </div>
-
-        <!-- Open-canvas borderless KPI strip: hairline dividers melt directly into the Topography backdrop with zero card boxes. -->
-        <div
-          class="grid grid-cols-2 divide-y divide-black/[0.08] border-y border-black/[0.08] lg:grid-cols-4 lg:divide-x lg:divide-y-0 dark:divide-white/[0.08] dark:border-white/[0.08]"
-        >
-          <div class="flex flex-col justify-between gap-2.5 px-2 py-4 lg:px-5 lg:first:pl-1">
-            <div class="flex items-center justify-between gap-2">
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-dark-400"
-              >
-                <Icon name="key" size="xs" :stroke-width="2" />
-                {{ t('admin.dashboard.apiKeys') }}
-              </span>
-              <span
-                class="rounded-full bg-teal-500/12 px-2 py-0.5 text-xs font-medium tabular-nums text-teal-700 dark:text-teal-400"
-              >
-                {{ stats.active_api_keys }} {{ t('common.active') }}
-              </span>
-            </div>
-            <p
-              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
-            >
-              {{ stats.total_api_keys }}
-            </p>
-          </div>
-
-          <div class="flex flex-col justify-between gap-2.5 px-2 py-4 lg:px-5">
-            <div class="flex items-center justify-between gap-2">
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-dark-400"
-              >
-                <Icon name="server" size="xs" :stroke-width="2" />
-                {{ t('admin.dashboard.providers') }}
-              </span>
-              <div class="flex items-center gap-1.5 text-xs">
-                <span
-                  class="rounded-full bg-teal-500/12 px-2 py-0.5 font-medium tabular-nums text-teal-700 dark:text-teal-400"
-                >
-                  {{ stats.normal_providers }} {{ t('common.active') }}
-                </span>
-                <span
-                  v-if="stats.error_providers > 0"
-                  class="rounded-full bg-red-500/12 px-2 py-0.5 font-medium tabular-nums text-red-600 dark:text-red-400"
-                >
-                  {{ stats.error_providers }} {{ t('common.error') }}
-                </span>
-              </div>
-            </div>
-            <p
-              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
-            >
-              {{ stats.total_providers }}
-            </p>
-          </div>
-
-          <div class="flex flex-col justify-between gap-2.5 px-2 py-4 lg:px-5">
-            <div class="flex items-center justify-between gap-2">
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-dark-400"
-              >
-                <Icon name="chart" size="xs" :stroke-width="2" />
-                {{ t('admin.dashboard.todayRequests') }}
-              </span>
-              <span class="truncate text-xs tabular-nums text-gray-500 dark:text-dark-400">
-                {{ t('common.total') }}: {{ formatNumber(stats.total_requests) }}
-              </span>
-            </div>
-            <p
-              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-gray-950 dark:text-dark-50 sm:text-3xl"
-            >
-              {{ formatNumber(stats.today_requests) }}
-            </p>
-          </div>
-
-          <div class="flex flex-col justify-between gap-2.5 px-2 py-4 lg:px-5 lg:last:pr-1">
-            <div class="flex items-center justify-between gap-2">
-              <span
-                class="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-dark-400"
-              >
-                <Icon name="userPlus" size="xs" :stroke-width="2" />
-                {{ t('admin.dashboard.users') }}
-              </span>
-              <span class="truncate text-xs tabular-nums text-gray-500 dark:text-dark-400">
-                {{ t('common.total') }}: {{ formatNumber(stats.total_users) }}
-              </span>
-            </div>
-            <p
-              class="whitespace-nowrap font-serif text-2xl font-light tracking-[-0.03em] tabular-nums text-teal-700 dark:text-teal-400 sm:text-3xl"
-            >
-              +{{ stats.today_new_users }}
-            </p>
-          </div>
-        </div>
-
-        <div class="space-y-10 lg:space-y-14">
-          <div class="py-1">
-            <div class="time-controls flex flex-wrap items-center justify-between gap-2">
-              <div class="flex min-w-0 items-center gap-2">
-                <span
-                  class="time-control-label text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t('admin.dashboard.timeRange') }}:</span
-                >
-                <DateRangePicker
-                  v-model:start-date="startDate"
-                  v-model:end-date="endDate"
-                  @change="onDateRangeChange"
-                />
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <span
-                  class="time-control-label text-sm font-medium text-gray-700 dark:text-gray-300"
-                  >{{ t('admin.dashboard.granularity') }}:</span
-                >
-                <div class="w-28">
-                  <Select
-                    v-model="granularity"
-                    :options="granularityOptions"
-                    @change="loadChartData"
-                  />
-                </div>
+                  {{ option.label }}
+                </button>
               </div>
             </div>
           </div>
 
           <div
-            v-scroll-reveal
-            class="grid grid-cols-1 items-start gap-10 lg:grid-cols-12 lg:gap-12"
+            v-content-reveal="!chartsLoading"
+            class="grid grid-cols-1 items-start gap-4 xl:grid-cols-12"
+            :aria-busy="chartsLoading"
           >
             <ModelDistributionChart
-              class="lg:col-span-7"
+              class="model-panel min-w-0 xl:col-span-7"
               :model-stats="modelStats"
               :enable-ranking-view="true"
               :ranking-items="rankingItems"
@@ -333,18 +194,22 @@
               @ranking-click="goToUserUsage"
             />
             <TokenUsageTrend
-              class="lg:col-span-5 lg:mt-10"
+              class="min-w-0 xl:col-span-5"
               :trend-data="trendData"
               :loading="chartsLoading"
               :granularity="granularity"
             />
           </div>
 
-          <div v-scroll-reveal="80" class="py-3">
+          <div
+            v-content-reveal="!userTrendLoading"
+            class="min-w-0 border-t pt-4"
+            :aria-busy="userTrendLoading"
+          >
             <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
-              {{ t('admin.dashboard.recentUsage') }} (Top 12)
+              {{ t('admin.dashboard.userUsageTrend') }}
             </h3>
-            <div class="h-64">
+            <div class="relative h-96 sm:h-80 lg:h-64">
               <ChartSkeleton v-if="userTrendLoading" height="100%" />
               <Line
                 v-else-if="userTrendChartData"
@@ -391,9 +256,9 @@ import ProfitReminder from '@/components/admin/ProfitReminder.vue'
 import ChartSkeleton from '@/components/common/ChartSkeleton.vue'
 import DashboardSkeleton from '@/components/common/DashboardSkeleton.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { vScrollReveal } from '@/directives/scrollReveal'
+import { vContentReveal } from '@/directives/contentReveal'
+import { vSegmented } from '@/directives/segmented'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
-import Select from '@/components/common/Select.vue'
 import ModelDistributionChart from '@/components/charts/ModelDistributionChart.vue'
 import TokenUsageTrend from '@/components/charts/TokenUsageTrend.vue'
 import { externalTooltipHandler, hideExternalTooltip } from '@/utils/chartExternalTooltip'
@@ -454,6 +319,32 @@ const userTrendLoading = ref(false)
 const rankingLoading = ref(false)
 const rankingError = ref(false)
 
+// usageSummaries pairs each period's token count with the corresponding user
+// deduction, provider cost and standard charge. The chart date range only affects
+// the reports below these summaries.
+const usageSummaries = computed(() => {
+  const totals = stats.value
+  if (!totals) return []
+  return [
+    {
+      today: true,
+      label: t('admin.dashboard.todayTokens'),
+      tokens: totals.today_tokens,
+      actual: totals.today_actual_cost,
+      provider: totals.today_provider_cost,
+      standard: totals.today_cost,
+    },
+    {
+      today: false,
+      label: t('admin.dashboard.totalTokens'),
+      tokens: totals.total_tokens,
+      actual: totals.total_actual_cost,
+      provider: totals.total_provider_cost,
+      standard: totals.total_cost,
+    },
+  ]
+})
+
 // Endpoint collections and ranking totals feed the panels; sequence counters
 // independently reject superseded requests for each request family.
 const trendData = ref<TrendDataPoint[]>([])
@@ -500,8 +391,8 @@ const endDate = ref(defaultRange.end)
 // The granularity selector maps supported day and hour bucket values to translated
 // labels for chart requests.
 const granularityOptions = computed(() => [
-  { value: 'day', label: t('admin.dashboard.day') },
-  { value: 'hour', label: t('admin.dashboard.hour') },
+  { value: 'hour' as const, label: t('admin.dashboard.hour') },
+  { value: 'day' as const, label: t('admin.dashboard.day') },
 ])
 
 // Theme state supplies harmonized warm-stone and obsidian axis, legend, and grid colors
@@ -854,10 +745,86 @@ const loadChartData = async () => {
   await Promise.all([loadDashboardSnapshot(false), loadUsersTrend(), loadUserSpendingRanking()])
 }
 
+// selectGranularity requests fresh charts when the administrator changes the
+// bucket size. Pressing the active option keeps the current results and any
+// in-flight requests for the selected date range.
+const selectGranularity = (bucket: 'hour' | 'day') => {
+  if (granularity.value === bucket) return
+  granularity.value = bucket
+  void loadChartData()
+}
+
 // Load the summary and charts when the dashboard becomes visible.
 onMounted(() => {
   loadDashboardStats()
 })
 </script>
 
-<style scoped></style>
+<style scoped>
+/* Let complete amounts move to a second line when a currency symbol or
+   extra decimal places would otherwise force the cost columns to overlap. */
+.costs {
+  @apply flex flex-wrap gap-x-4 gap-y-2 text-sm tabular-nums;
+}
+
+.costs > div {
+  flex: 1 1 max-content;
+  min-width: 0;
+}
+
+.costs dt,
+.performance dt,
+.activity dt,
+.activity dd:last-child {
+  @apply text-xs font-medium text-gray-600 dark:text-dark-300;
+}
+
+.costs dd,
+.performance dd,
+.activity dd {
+  @apply mt-1 font-medium tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.performance dd,
+.activity dd:first-of-type {
+  @apply text-xl tracking-tight text-gray-950 sm:text-2xl dark:text-dark-50;
+}
+
+.activity {
+  @apply gap-y-4;
+}
+
+.activity > div {
+  @apply min-w-0 px-3 odd:border-r sm:border-r sm:px-4 sm:last:border-r-0;
+}
+
+.activity dt {
+  @apply flex items-center gap-2;
+}
+
+.activity dt :deep(svg) {
+  @apply shrink-0;
+}
+
+/* The ranking switch shares the distribution heading's row on wide screens.
+   Let it occupy a full line before its labels squeeze the heading. */
+.model-panel :deep(> div:first-child) {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 639px) {
+  .time-controls :deep(.input-trigger),
+  .model-panel :deep(.segmented-item) {
+    @apply min-h-11;
+  }
+
+  .time-controls :deep(.date-picker-value) {
+    @apply min-w-0 whitespace-normal;
+  }
+
+  .model-panel :deep(.segmented) {
+    @apply min-w-0 max-w-full;
+  }
+}
+</style>

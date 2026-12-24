@@ -2,7 +2,12 @@
   <p v-if="loading && !state" role="status" class="text-sm text-gray-500 dark:text-gray-400">
     {{ t('loading') }}
   </p>
-  <section v-else-if="visible" data-testid="tax-invoice" class="space-y-4">
+  <section
+    v-else-if="visible"
+    v-content-reveal="statusText"
+    data-testid="tax-invoice"
+    class="space-y-4 max-sm:[&_.btn]:min-h-11 max-sm:[&_.btn]:w-full max-sm:[&_.input]:min-h-11 max-sm:[&_.input]:text-base"
+  >
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h3 class="flex items-center gap-2 text-base font-semibold text-gray-900 dark:text-white">
         <Icon name="document" size="md" class="text-primary-600 dark:text-primary-400" />
@@ -26,7 +31,7 @@
 
     <div v-if="invoice || attemptedBuyer" class="space-y-4">
       <dl
-        class="grid gap-4 rounded-dialog border border-black/[0.07] bg-black/[0.02] p-4 text-sm dark:border-white/10 dark:bg-white/[0.03] sm:grid-cols-2"
+        class="grid grid-cols-1 gap-3 rounded-dialog border border-black/[0.07] bg-black/[0.02] p-3 text-sm dark:border-white/10 dark:bg-white/[0.03] sm:grid-cols-2 sm:gap-4 sm:p-4"
       >
         <div>
           <dt class="text-gray-500 dark:text-gray-400">{{ t('buyerTitle') }}</dt>
@@ -112,12 +117,15 @@
       class="space-y-4"
       @submit.prevent="submitInvoice"
     >
-      <fieldset :disabled="busy || loading" class="space-y-4">
+      <fieldset :disabled="busy || loading" class="min-w-0 space-y-4">
         <legend class="sr-only">{{ t('title') }}</legend>
-        <fieldset>
+        <fieldset class="min-w-0">
           <legend class="input-label">{{ t('buyerType') }}</legend>
-          <div class="mt-2 flex flex-wrap gap-4 text-sm text-gray-900 dark:text-white">
-            <label class="flex items-center gap-2">
+          <div v-segmented class="segmented mt-2 w-full text-sm">
+            <label
+              class="segmented-item flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2"
+              :class="{ 'segmented-item-active': draft.buyer_type === 'INDIVIDUAL' }"
+            >
               <input
                 v-model="draft.buyer_type"
                 type="radio"
@@ -126,7 +134,10 @@
               />
               {{ t('individual') }}
             </label>
-            <label class="flex items-center gap-2">
+            <label
+              class="segmented-item flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2"
+              :class="{ 'segmented-item-active': draft.buyer_type === 'ORGANIZATION' }"
+            >
               <input
                 v-model="draft.buyer_type"
                 type="radio"
@@ -146,7 +157,7 @@
             class="input mt-1 w-full"
             required
             maxlength="160"
-            autocomplete="organization"
+            :autocomplete="draft.buyer_type === 'ORGANIZATION' ? 'organization' : 'name'"
           />
         </div>
         <div v-if="draft.buyer_type === 'ORGANIZATION'">
@@ -160,6 +171,8 @@
             minlength="15"
             maxlength="20"
             pattern="[A-Z0-9]{15,20}"
+            autocapitalize="characters"
+            :spellcheck="false"
             autocomplete="off"
           />
         </div>
@@ -197,6 +210,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import Icon from '@/components/icons/Icon.vue'
+import { vContentReveal } from '@/directives/contentReveal'
+import { vSegmented } from '@/directives/segmented'
 import { useI18n } from 'vue-i18n'
 import { taxInvoicesAPI } from '@/api/taxInvoices'
 import type { TaxInvoiceBuyer, TaxInvoiceState } from '@/api/taxInvoices.types'

@@ -1,12 +1,12 @@
 <template>
   <div
-    class="relative flex min-w-0 flex-col border-t border-black/[0.1] pt-5 dark:border-white/[0.12]"
+    class="card flex min-w-0 flex-col p-4 sm:p-5"
     data-testid="top-models"
     :aria-busy="!modelsLoaded"
   >
-    <div class="mb-5 flex min-h-7 items-center justify-between gap-2">
+    <div class="mb-3 flex min-h-7 items-center justify-between gap-2">
       <div class="flex min-w-0 items-baseline gap-2">
-        <h3 class="font-sans text-sm font-medium tracking-[0.02em] text-gray-900 dark:text-dark-50">
+        <h3 class="shrink-0 text-sm font-semibold text-gray-900 dark:text-dark-50">
           {{ t('dashboard.topModels.title') }}
         </h3>
         <span
@@ -17,7 +17,7 @@
       </div>
       <router-link
         to="/usage"
-        class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-link"
+        class="inline-flex min-h-8 shrink-0 items-center gap-1 text-xs font-medium text-link"
       >
         {{ t('dashboard.topModels.viewAll') }}
         <Icon name="chevronRight" size="xs" :animate-on-hover="false" />
@@ -37,6 +37,16 @@
     </div>
 
     <div
+      v-else-if="modelsFailed"
+      role="status"
+      class="flex flex-1 flex-col items-center justify-center gap-3 py-8 text-sm text-gray-600 dark:text-dark-300"
+    >
+      {{ t('dashboard.topModels.unavailable') }}
+      <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">{{
+        t('common.retry')
+      }}</button>
+    </div>
+    <div
       v-else-if="rows.length === 0"
       data-testid="top-models-empty"
       class="flex flex-1 flex-col items-center justify-center gap-2 py-8 text-sm text-gray-500 dark:text-dark-400"
@@ -45,11 +55,11 @@
       {{ t('dashboard.topModels.empty') }}
     </div>
 
-    <ol v-else class="flex flex-1 flex-col gap-1">
-      <li v-for="(row, index) in rows" :key="`${row.model}-${version}`">
+    <ol v-else ref="list" class="flex flex-1 flex-col gap-1">
+      <li v-for="(row, index) in rows" :key="row.model">
         <button
           type="button"
-          class="group w-full cursor-pointer rounded-control px-2.5 py-2 text-left transition-colors duration-fast"
+          class="group w-full cursor-pointer rounded-control px-1.5 py-2 text-left"
           :class="
             row.active
               ? 'bg-primary-500/10 ring-1 ring-primary-500/20'
@@ -87,13 +97,14 @@
               >{{ row.value }}</span
             >
           </div>
-          <div class="mt-2.5 flex items-center gap-2 pl-7">
-            <div class="h-0.5 flex-1 overflow-hidden bg-black/[0.08] dark:bg-white/[0.09]">
+          <div class="mt-1.5 flex items-center gap-2 pl-7">
+            <div
+              class="h-1 flex-1 overflow-hidden rounded-full bg-black/[0.08] dark:bg-white/[0.09]"
+            >
               <div
-                class="top-model-bar h-full"
+                class="top-model-bar h-full origin-left rounded-full bg-primary-600 dark:bg-primary-500"
                 :style="{
-                  '--bar-w': `${row.share}%`,
-                  '--bar-delay': `${index * TOP_MODEL_BAR_STEP_MS}ms`,
+                  width: `${row.share}%`,
                   opacity: barOpacity(index),
                 }"
               ></div>
@@ -120,6 +131,8 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { gsap } from 'gsap'
+import { motionDuration, motionEase } from '@/utils/motion'
 import { useI18n } from 'vue-i18n'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import Skeleton from '@/components/common/Skeleton.vue'
@@ -128,7 +141,7 @@ import { useBalanceDisplay } from '@/composables/useBalanceDisplay'
 import { formatNumberLocaleString as formatNumber, formatTokensK } from '@/utils/format'
 import type { ModelStat } from '@/api/usage.types'
 import { cacheHitRateOf } from './usageChartData'
-import { TOP_MODEL_BAR_STEP_MS } from './dashboardMotion'
+import { TOP_MODEL_BAR_MS, TOP_MODEL_BAR_STEP_MS } from './dashboardMotion'
 import { injectUsageChartState } from './usageChartState'
 import { rankModels } from './topModels'
 
@@ -145,14 +158,26 @@ const TOP_COUNT = 5
 // shared with the trend chart.
 const { t } = useI18n()
 const { formatBalanceAmount } = useBalanceDisplay()
-const { metric, models, modelsLoaded, filterState, applyModelFilter } = injectUsageChartState()
+const { metric, models, modelsLoaded, modelsFailed, loading, load, filterState, applyModelFilter } =
+  injectUsageChartState()
 
-// version changes when models or metric changes, remounting ranking rows so their share bars
-// replay the entrance animation.
-const version = ref(0)
-watch([models, metric], () => {
-  version.value += 1
-})
+const list = ref<HTMLOListElement | null>(null)
+watch(
+  [models, metric],
+  (_, __, onCleanup) => {
+    const ranking = list.value
+    if (!ranking || !motionDuration(ranking, 'layout')) return
+    const bars = gsap.from(ranking.querySelectorAll('.top-model-bar'), {
+      scaleX: 0,
+      duration: TOP_MODEL_BAR_MS / 1000,
+      stagger: TOP_MODEL_BAR_STEP_MS / 1000,
+      ease: motionEase(ranking),
+      clearProps: 'transform',
+    })
+    onCleanup(() => bars.revert())
+  },
+  { flush: 'post' },
+)
 
 // subtitle identifies the ranking metric using the same selected metric as the dashboard
 // trend and cards.
@@ -215,33 +240,3 @@ const others = computed(() => {
 // barOpacity reduces share-bar opacity by ranking position for the displayed leading models.
 const barOpacity = (index: number): number => 1 - index * 0.15
 </script>
-
-<style scoped>
-/* Each row grows toward its usage share after its stagger delay. Changing the
-   row key recreates the element so refreshed rankings replay the animation. */
-.top-model-bar {
-  width: var(--bar-w);
-  background-color: theme('colors.primary.600');
-  animation: top-model-bar var(--dash-top-model-bar-ms, 600ms) var(--motion-ease) var(--bar-delay)
-    both;
-}
-
-.dark .top-model-bar {
-  background-color: theme('colors.primary.500');
-}
-
-@keyframes top-model-bar {
-  from {
-    width: 0;
-  }
-  to {
-    width: var(--bar-w);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .top-model-bar {
-    animation: none;
-  }
-}
-</style>

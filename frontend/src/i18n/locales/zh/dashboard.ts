@@ -7,6 +7,7 @@ export default {
   dashboard: {
     title: '仪表盘',
     usageChart: {
+      unavailable: '用量数据加载失败',
       metricsLabel: '用量指标',
       metrics: {
         requests: '请求数',
@@ -43,6 +44,7 @@ export default {
       todayCost: '今日消费',
     },
     topModels: {
+      unavailable: '模型排行加载失败',
       title: '模型排行',
       subtitle: '按{metric}',
       others: '其他模型（{count}）',

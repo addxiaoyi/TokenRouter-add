@@ -594,6 +594,7 @@ export default {
     dialNext: '下一个支付方式',
     dialPlaceholder: '点击轮盘或拖动旋转选择通道',
     dialFree: '免手续费',
+    methodUnavailable: '当前不可用',
     fee: '手续费',
     fixedFee: '固定手续费',
     rateFee: '比例手续费',

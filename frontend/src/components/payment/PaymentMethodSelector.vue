@@ -1,6 +1,61 @@
 <template>
-  <!-- Sculpted Urushi-Obsidian Tourbillon Dial paired with a single active-method detail plate. -->
-  <div class="dial-stage">
+  <!-- Keep each payment method and its fee together on touch screens. -->
+  <div
+    v-if="compact"
+    role="group"
+    :aria-label="t('payment.paymentMethod')"
+    class="grid gap-2 sm:grid-cols-2"
+  >
+    <button
+      v-for="method in sortedMethods"
+      :key="method.type"
+      type="button"
+      :disabled="!method.available"
+      :aria-pressed="selected === method.type"
+      class="flex min-h-14 min-w-0 items-center gap-3 rounded-dialog border px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-primary-500/40 disabled:opacity-60"
+      :class="
+        selected === method.type && method.available
+          ? 'border-primary-500 bg-primary-500/8'
+          : 'border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04]'
+      "
+      @click="selectMethod(method)"
+    >
+      <Icon
+        v-if="method.type === 'epusdt' || method.type === 'nowpayments'"
+        name="recharge"
+        size="lg"
+        class="shrink-0 text-primary-600 dark:text-primary-400"
+      />
+      <img
+        v-else
+        :src="paymentMethodIconUrl(method.type)"
+        class="size-6 shrink-0 object-contain"
+        alt=""
+      />
+      <span class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+        <span class="break-words text-sm font-medium text-[color:var(--tr-color-text)]">{{
+          methodLabel(method)
+        }}</span>
+        <span class="text-xs tabular-nums text-gray-500 dark:text-dark-300">{{
+          method.available
+            ? methodFeeLabel(method) || t('payment.dialFree')
+            : t('payment.methodUnavailable')
+        }}</span>
+      </span>
+      <Icon
+        v-if="selected === method.type && method.available"
+        name="checkCircle"
+        size="md"
+        class="shrink-0 text-primary-600 dark:text-primary-400"
+      />
+      <span
+        v-else
+        class="size-4 shrink-0 rounded-full border border-black/20 dark:border-white/20"
+        aria-hidden="true"
+      />
+    </button>
+  </div>
+  <div v-else class="dial-stage">
     <div class="dial-stage-layout">
       <div
         ref="dialElementRef"
@@ -451,16 +506,17 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
+import { MEDIA_MAX_MD } from '@/constants/layout'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { METHOD_ORDER, paymentMethodIconUrl } from '@/utils/payment/paymentMethods'
 
 /**
- * PaymentMethodSelector.vue presents checkout payment methods as a sculpted obsidian-urushi
- * tourbillon chronograph dial paired with one detail plate for the docked method while
- * preserving the narrow `{ methods, selected }` and `select` contract used by checkout callers.
+ * PaymentMethodSelector.vue presents a touch list on phones and a dial on wider screens.
+ * Both layouts use the same ordered methods, availability rules and selection handler.
  *
- * The dial medallions are the picker. Each fact appears once: icons ride the dial, the plate
+ * On desktop, the dial medallions are the picker. Icons ride the dial, the plate
  * carries the method name and fee, and the crown keeps only the station numeral and position.
  * A full roster list renders only when more methods exist than the twelve dial stations, so
  * every method stays reachable with a single click without repeating the dial beside itself.
@@ -566,6 +622,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+// Switch only the presentation so rotating the device preserves the selected gateway.
+const compact = useMediaQuery(MEDIA_MAX_MD)
 
 // Sorting copies the input array so the selector orders built-in methods consistently before
 // custom administrator entries without mutating checkout state owned by the parent view.

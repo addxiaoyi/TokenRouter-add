@@ -4,7 +4,7 @@
       <!-- Swiss statement masthead pairs a serif order count tally with status filtering and quick recharge. -->
       <template #filters>
         <div
-          class="flex flex-wrap items-end justify-between gap-4 border-b border-black/[0.08] pb-4 dark:border-white/[0.08]"
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.08] pb-3 dark:border-white/[0.08] md:pb-4"
         >
           <div class="flex items-baseline gap-2">
             <span
@@ -16,22 +16,24 @@
               {{ t('common.total') }}
             </span>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
             <Select
               v-model="currentFilter"
               :options="statusFilters"
-              class="w-40"
-              @change="fetchOrders"
+              :aria-label="t('payment.orders.status')"
+              class="min-w-0 flex-1 max-md:[&_button]:min-h-11 md:w-40 md:flex-none"
+              @change="handlePageChange(1)"
             />
             <button
               @click="fetchOrders"
               :disabled="loading"
-              class="btn btn-secondary shrink-0 btn-icon"
+              class="btn btn-secondary shrink-0 btn-icon max-md:size-11"
+              :aria-label="t('common.refresh')"
               :title="t('common.refresh')"
             >
               <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
             </button>
-            <button class="btn btn-primary" @click="router.push('/purchase')">
+            <button class="btn btn-primary max-md:min-h-11" @click="router.push('/purchase')">
               {{ t('payment.result.backToRecharge') }}
             </button>
           </div>
@@ -41,7 +43,9 @@
       <template #table>
         <OrderTable :orders="orders" :loading="loading">
           <template #actions="{ row }">
-            <div class="flex items-center gap-2">
+            <div
+              class="flex flex-wrap items-center gap-2 max-lg:[&>button]:min-h-11 max-lg:[&>button]:flex-1 max-lg:[&>button]:justify-center max-lg:[&>button]:text-sm"
+            >
               <button
                 :aria-label="`${t('common.view')} #${row.id}`"
                 class="btn btn-secondary btn-sm"
@@ -116,9 +120,11 @@
         <TaxInvoicePanel :key="detailTarget.id" :order-id="detailTarget.id" />
       </div>
       <template #footer>
-        <button class="btn btn-secondary" @click="closeOrderDetails">{{
-          t('common.close')
-        }}</button>
+        <button
+          class="btn btn-secondary max-sm:min-h-11 max-sm:w-full"
+          @click="closeOrderDetails"
+          >{{ t('common.close') }}</button
+        >
       </template>
     </BaseDialog>
 
@@ -169,7 +175,7 @@
           <textarea
             v-model="refundReason"
             rows="3"
-            class="input mt-1 w-full"
+            class="input mt-1 w-full max-sm:text-base"
             :placeholder="t('payment.refundReasonPlaceholder')"
           />
         </div>

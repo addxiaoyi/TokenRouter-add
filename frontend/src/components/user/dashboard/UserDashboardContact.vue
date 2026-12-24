@@ -1,13 +1,11 @@
 <template>
   <div
     v-if="contactEntries.length"
-    class="flex flex-col border-t border-black/[0.1] pt-5 dark:border-white/[0.12]"
+    class="card flex min-w-0 flex-col p-4 sm:p-5"
     data-testid="dashboard-contact"
   >
     <div class="mb-4 flex items-center">
-      <h2
-        class="truncate font-sans text-sm font-medium tracking-[0.04em] text-gray-900 dark:text-dark-50"
-      >
+      <h2 class="truncate font-sans text-sm font-semibold text-gray-900 dark:text-dark-50">
         {{ t('common.contactSupport') }}
       </h2>
     </div>
@@ -18,7 +16,7 @@
           :href="entry.url"
           target="_blank"
           rel="noopener noreferrer"
-          class="group text-link-area flex w-full items-center gap-3.5 px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
+          class="group text-link-area flex w-full items-center gap-3.5 px-1 py-3.5 text-left hover:text-primary-600"
           :title="entry.value"
           data-testid="dashboard-contact-link"
         >
@@ -40,7 +38,7 @@
         <button
           v-else
           type="button"
-          class="group flex w-full items-center gap-3.5 px-1 py-3.5 text-left transition duration-fast hover:translate-x-1"
+          class="group flex w-full items-center gap-3.5 px-1 py-3.5 text-left hover:text-primary-600"
           :title="t('common.copy')"
           data-testid="dashboard-contact-copy"
           @click="copyToClipboard(entry.value)"

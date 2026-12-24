@@ -1,17 +1,17 @@
 <template>
   <div
     ref="cardRef"
-    class="relative border-t border-black/[0.1] pt-6 dark:border-white/[0.12]"
+    class="relative min-w-0 rounded-surface border border-black/[0.1] bg-[var(--tr-color-surface)] p-4 dark:border-white/[0.1] sm:p-5"
     :aria-busy="loading"
   >
     <!-- Date-shaped placeholders retain the responsive grid while its first request is pending. -->
 
-    <div class="mb-5 flex items-center justify-between gap-2">
-      <h3 class="font-sans text-sm font-medium tracking-[0.02em] text-[color:var(--tr-color-text)]">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-semibold text-[color:var(--tr-color-text)]">
         {{ t('dashboard.activityHeatmap') }}
       </h3>
       <!-- Token-volume intensity legend. -->
-      <div class="flex shrink-0 items-center gap-1.5 text-xs text-[#5e5d59] dark:text-[#b0aea5]">
+      <div class="flex shrink-0 items-center gap-1.5 text-xs text-gray-600 dark:text-dark-300">
         <span>{{ t('dashboard.heatmapLess') }}</span>
         <span
           v-for="level in 5"
@@ -23,6 +23,16 @@
       </div>
     </div>
 
+    <div
+      v-if="unavailable"
+      role="status"
+      class="mb-3 flex flex-wrap items-center gap-3 text-sm text-gray-600 dark:text-dark-300"
+    >
+      {{ t('dashboard.usageChart.unavailable') }}
+      <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">{{
+        t('common.retry')
+      }}</button>
+    </div>
     <!--
       Fixed cell geometry determines how many recent weeks fit the container.
       Distribute leftover width between columns so the grid reaches both edges.
@@ -33,7 +43,6 @@
       @mouseleave="hoveredDay = null"
       @focusout="onGridFocusOut"
       @keydown="onGridKeydown"
-      @animationend="onWaveEnd"
     >
       <!--
         Weekday labels occupy the first column and month labels the first row.
@@ -50,7 +59,7 @@
         <template v-if="loading && days.length === 0">
           <div
             aria-hidden="true"
-            class="h-4 w-8 animate-pulse rounded-compact bg-gray-200 dark:bg-dark-700 motion-reduce:animate-none"
+            class="h-4 w-8 rounded-compact bg-gray-200 dark:bg-dark-700"
             :style="{ gridColumn: 2, gridRow: 1 }"
           ></div>
           <div
@@ -58,7 +67,7 @@
             :key="`loading-${cell}`"
             data-testid="heatmap-skeleton-cell"
             aria-hidden="true"
-            class="heatmap-cell h-3 w-3 animate-pulse bg-gray-200 dark:bg-dark-700 motion-reduce:animate-none"
+            class="heatmap-cell h-3 w-3 bg-gray-200 dark:bg-dark-700"
             :style="{ gridColumn: Math.floor((cell - 1) / 7) + 2, gridRow: ((cell - 1) % 7) + 2 }"
           ></div>
         </template>
@@ -66,7 +75,7 @@
         <div
           v-for="m in monthItems"
           :key="`m-${m.weekIndex}`"
-          class="overflow-visible whitespace-nowrap text-xs leading-4 text-[#5e5d59] dark:text-[#b0aea5]"
+          class="overflow-visible whitespace-nowrap text-xs leading-4 text-gray-600 dark:text-dark-300"
           :style="{ gridColumn: m.weekIndex + 2, gridRow: 1 }"
         >
           {{ m.label }}
@@ -76,7 +85,7 @@
         <div
           v-for="w in weekdayLabels"
           :key="`w-${w.row}`"
-          class="flex items-center pr-1 text-xs leading-none text-[#5e5d59] dark:text-[#b0aea5]"
+          class="flex items-center pr-1 text-xs leading-none text-gray-600 dark:text-dark-300"
           :style="{ gridColumn: 1, gridRow: w.row + 2 }"
         >
           {{ w.label }}
@@ -92,13 +101,11 @@
           :key="day.date"
           data-testid="heatmap-cell"
           :data-date="day.date"
-          :data-wave-last="day.weekIndex === visibleWeeks - 1 ? 'true' : undefined"
           class="heatmap-cell h-3 w-3"
           :class="cellClasses(day)"
           :style="{
             gridColumn: day.weekIndex + 2,
             gridRow: day.dayOfWeek + 2,
-            '--wave-delay': waveDelay(day.weekIndex),
           }"
           :role="day.future ? undefined : 'button'"
           :tabindex="day.future ? undefined : day.date === focusDate ? 0 : -1"
@@ -150,7 +157,8 @@ import {
   formatNumberLocaleString as formatNumber,
   formatTokensK as formatTokens,
 } from '@/utils/format'
-import { HEATMAP_WAVE_MAX_MS, HEATMAP_WAVE_STEP_MS } from './dashboardMotion'
+import { gsap } from 'gsap'
+import { motionDuration, motionEase } from '@/utils/motion'
 import { injectUsageChartState } from './usageChartState'
 
 // UserDashboardHeatmap.vue displays daily usage and lets users select a date for
@@ -244,9 +252,6 @@ let resizeObserver: ResizeObserver | null = null
 // todayKey refreshes at each load so the highlighted local date follows manual refreshes
 // after midnight.
 const todayKey = ref(formatDateLocalInput(new Date()))
-// waveActive enables the initial column stagger until the last visible column reports its
-// animation has ended.
-const waveActive = ref(true)
 // focusOverride remembers the date reached by manual keyboard movement before selection and
 // today are considered for the tab stop.
 const focusOverride = ref<string | null>(null)
@@ -290,6 +295,7 @@ const computeLevel = (tokens: number, sortedNonZero: number[]): number => {
 // totals, and the local today marker refreshes at invocation. Request failures retain the
 // previously published grid and clear loading; overlapping loads publish in completion order
 // because this component has no request generation guard.
+const unavailable = ref(false)
 const load = async () => {
   loading.value = true
   hoveredDay.value = null
@@ -342,7 +348,9 @@ const load = async () => {
       cursor.setDate(cursor.getDate() + 1)
     }
     days.value = result
+    unavailable.value = false
   } catch (error) {
+    unavailable.value = true
     console.error('Failed to load usage heatmap:', error)
   } finally {
     loading.value = false
@@ -429,25 +437,15 @@ const focusDate = computed(() => {
   return null
 })
 
-// waveDelay formats a column entrance delay capped through an adjusted step. Wider histories
-// reduce the per-column stagger so the final columns begin within the configured maximum
-// wave duration.
-const waveDelay = (weekIndex: number): string => {
-  const step = Math.min(HEATMAP_WAVE_STEP_MS, HEATMAP_WAVE_MAX_MS / Math.max(1, visibleWeeks.value))
-  return `${Math.round(weekIndex * step)}ms`
-}
-
 // cellClasses derives hidden, loading, or interactive styling from a grid cell. Future
-// placeholders remain invisible, and loaded cells independently mark today, selection, and
-// the initial entrance animation.
+// placeholders remain invisible, and loaded cells independently mark today and selection.
 const cellClasses = (day: HeatmapDay) => {
   if (day.future) return 'invisible'
-  if (loading.value) return 'animate-pulse bg-gray-200 dark:bg-dark-700 motion-reduce:animate-none'
+  if (loading.value) return 'bg-gray-200 dark:bg-dark-700'
   return [
     levelClass(day.level),
     'heatmap-cell-interactive',
     {
-      'heatmap-cell-enter': waveActive.value,
       'heatmap-cell-today': day.date === todayKey.value,
       'heatmap-cell-selected': day.date === selectedDay.value,
     },
@@ -504,13 +502,6 @@ const onGridKeydown = (event: KeyboardEvent) => {
 // onGridFocusOut hides details when focus leaves the grid entirely.
 const onGridFocusOut = (event: FocusEvent) => {
   if (!gridWrapRef.value?.contains(event.relatedTarget as Node | null)) hoveredDay.value = null
-}
-
-// onWaveEnd disables entrance classes after an element marked as the final column completes
-// animation. Cells added by later resizing then appear directly rather than replaying the
-// initial wave.
-const onWaveEnd = (event: AnimationEvent) => {
-  if ((event.target as HTMLElement).dataset?.waveLast) waveActive.value = false
 }
 
 // onCellHover records the date and card-relative position used by its tooltip. Future
@@ -584,7 +575,8 @@ const updateTooltipSize = async () => {
   }
 }
 
-onMounted(() => {
+let entrance: gsap.core.Tween | undefined
+onMounted(async () => {
   // Observe the grid container rather than the window so layout changes update the
   // visible history even when the browser viewport itself has not resized.
   if (gridWrapRef.value && typeof ResizeObserver !== 'undefined') {
@@ -594,12 +586,26 @@ onMounted(() => {
     })
     resizeObserver.observe(gridWrapRef.value)
   }
-  void load()
+  await load()
+  await nextTick()
+  const grid = gridWrapRef.value
+  if (!grid || !days.value.length || !motionDuration(grid, 'layout')) return
+  entrance = gsap.fromTo(
+    grid,
+    { clipPath: 'inset(-5% 100% -5% -5%)' },
+    {
+      clipPath: 'inset(-5% -5% -5% -5%)',
+      duration: 0.48,
+      ease: motionEase(grid),
+      clearProps: 'clipPath',
+    },
+  )
 })
 
 // Disconnect the component-owned width observer before disposing the grid so detached
 // elements no longer drive viewport calculations.
 onBeforeUnmount(() => {
+  entrance?.revert()
   resizeObserver?.disconnect()
 })
 
@@ -662,28 +668,7 @@ defineExpose({ reload: load })
   --cell-ring: 0 0 0 1px theme('colors.dark.200');
 }
 
-/* Initial cells fade and grow with column delays supplied through --wave-delay. */
-.heatmap-cell-enter {
-  animation: heatmap-cell-enter var(--dash-heatmap-enter-ms, 320ms) var(--motion-ease)
-    var(--wave-delay, 0ms) both;
-}
-
-@keyframes heatmap-cell-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.4);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .heatmap-cell-enter {
-    animation: none;
-  }
-
   .heatmap-cell-interactive:hover,
   .heatmap-cell-interactive:focus-visible {
     transform: none;
