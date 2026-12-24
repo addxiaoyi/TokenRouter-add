@@ -9,7 +9,7 @@
         <!-- Architectural corner viewfinders frame the scannable QR canvas cleanly on white ink stock. -->
         <div
           v-if="qrUrl"
-          class="relative mx-auto mt-6 inline-block rounded-surface border border-black/[0.08] bg-white p-5 dark:border-white/[0.12]"
+          class="relative mx-auto mt-6 flex w-fit max-w-full justify-center rounded-surface border border-black/[0.08] bg-white p-5 dark:border-white/[0.12]"
         >
           <span
             aria-hidden="true"
@@ -27,7 +27,7 @@
             aria-hidden="true"
             class="pointer-events-none absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 border-b-2 border-r-2 border-primary-600/70 dark:border-primary-400/70"
           />
-          <canvas ref="qrCanvas" class="mx-auto block"></canvas>
+          <canvas ref="qrCanvas" class="block aspect-square w-[256px] !h-auto max-w-full"></canvas>
         </div>
 
         <!-- Scan prompt for QR code -->

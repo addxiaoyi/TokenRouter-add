@@ -131,11 +131,11 @@
              cashier page itself renders blank inside a cross-origin frame. -->
         <div
           :class="[
-            'relative mx-auto mt-5 inline-block max-w-full rounded-control border bg-white p-3',
+            'relative mx-auto mt-5 flex w-fit max-w-full justify-center rounded-control border bg-white p-3',
             qrBorderClass,
           ]"
         >
-          <canvas ref="qrCanvas" class="mx-auto block !h-auto !max-w-full"></canvas>
+          <canvas ref="qrCanvas" class="block aspect-square w-[220px] !h-auto max-w-full"></canvas>
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span :class="['rounded-full p-2 shadow ring-2 ring-white', qrLogoBgClass]">
               <img :src="qrLogoIcon" alt="" class="h-5 w-5 brightness-0 invert" />
@@ -483,7 +483,6 @@ const isMobileAlipayDeepLink = computed(
   () => props.mobileAlipayDeepLink === true && isAlipay.value && !!qrUrl.value,
 )
 const showQRCode = computed(() => !!qrUrl.value)
-
 
 const qrBorderClass = computed(() => {
   if (isAlipay.value) return 'border-[#00AEEF]/40'
