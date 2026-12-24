@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"fmt"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +32,13 @@ import (
 // error. Checkout page data also combines independent configuration, limit and
 // sale-plan reads; plan-list errors are discarded, and official Alipay source
 // resolution controls the exposed mobile-precreate preference.
+
+var (
+	// Wallet addresses and WeChat collection tokens are QR payloads. Restrict
+	// their alphabet so they cannot introduce a second URL scheme or path.
+	depositAddress        = regexp.MustCompile(`^[a-zA-Z0-9]+$`)
+	wechatCollectionToken = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+)
 
 // PaymentHandler adapts buyer payment requests using runtime, configuration
 // and sale-plan dependencies.
@@ -274,6 +283,10 @@ type PublicOrderVerifyResult struct {
 // PaymentOrderResult exposes selected persisted order fields to an
 // authenticated buyer.
 type PaymentOrderResult struct {
+	// TaxInvoice is present only on order pages requesting invoice actions.
+	// The summary carries neither buyer details nor temporary document links.
+	TaxInvoice *payment.TaxInvoiceSummary `json:"tax_invoice,omitempty"`
+
 	// AmountCurrency labels subscription Amount; balance quantities use the
 	// site's configurable unit and therefore omit this monetary currency field.
 	AmountCurrency string  `json:"amount_currency,omitempty"`
@@ -327,6 +340,15 @@ type PaymentOrderResult struct {
 	// display. Its pointer is shared from the order and does not expose provider
 	// credentials or merchant snapshot fields.
 	ProviderInstanceID *string `json:"provider_instance_id,omitempty"`
+}
+
+// buyerOrderDetail adds checkout references exclusively to authenticated detail reads.
+type buyerOrderDetail struct {
+	*PaymentOrderResult // sanitized buyer order fields
+	// QRCode and PayURL belong to the original checkout. Only an unexpired
+	// pending balance order may expose them after the runtime verifies its owner.
+	QRCode string `json:"qr_code,omitempty"` // scannable payment reference
+	PayURL string `json:"pay_url,omitempty"` // cashier launch URL
 }
 
 // NewPaymentHandler retains the supplied runtime, configuration and plan
@@ -592,10 +614,9 @@ func UserApplyWeChatPaymentResumeClaims(req *CreateOrderRequest, claims *payment
 	return nil
 }
 
-// GetMyOrders lists selected order filters for the authenticated buyer and
-// writes sanitized paginated values. Missing authentication returns
-// immediately; repository errors use the shared HTTP response before
-// count/page data is emitted.
+// GetMyOrders lists sanitized order values for the authenticated buyer.
+// The invoice center requests a summary per order using include_tax_invoice.
+// Other callers retain the ordinary page query and response fields.
 func (h *PaymentHandler) GetMyOrders(c *gin.Context) {
 	subject, ok := UserRequireAuth(c)
 	if !ok {
@@ -614,13 +635,26 @@ func (h *PaymentHandler) GetMyOrders(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Paginated(c, UserSanitizePaymentOrdersForResponse(orders), int64(total), page, pageSize)
+	items := UserSanitizePaymentOrdersForResponse(orders)
+	if c.Query("include_tax_invoice") == "true" && h.taxInvoices != nil {
+		c.Header("Cache-Control", "no-store")
+		summaries, err := h.taxInvoices.Summaries(c.Request.Context(), subject.UserID, orders)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+		for i := range items {
+			items[i].TaxInvoice = summaries[items[i].ID]
+		}
+	}
+	response.Paginated(c, items, int64(total), page, pageSize)
 }
 
-// GetOrder parses a numeric route ID and writes the authenticated buyer's
-// selected order fields. Parse errors return bad request, while runtime
-// ownership/read errors use the shared HTTP response.
+// GetOrder returns the authenticated buyer's order and any active recharge
+// checkout references. Ownership is checked before accessing those references.
+// Only this detail response allows another device to resume the same checkout.
 func (h *PaymentHandler) GetOrder(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	subject, ok := UserRequireAuth(c)
 	if !ok {
 		return
@@ -637,7 +671,63 @@ func (h *PaymentHandler) GetOrder(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, UserSanitizePaymentOrderForResponse(order))
+	detail := buyerOrderDetail{PaymentOrderResult: UserSanitizePaymentOrderForResponse(order)}
+	// The expiry worker may still show a pending status after the provider's
+	// checkout window closes. Check the stored deadline on each detail read.
+	if order.OrderType == payment.OrderTypeBalance && order.Status == payment.OrderStatusPending &&
+		order.ExpiresAt.After(time.Now()) {
+		method := payment.GetBasePaymentType(order.PaymentType)
+		detail.QRCode = checkoutReference(order.QrCode, method)
+		detail.PayURL = checkoutReference(order.PayURL, method)
+		if order.ProviderKey != nil && *order.ProviderKey == payment.TypeNOWPayments &&
+			order.QrCode != nil && depositAddress.MatchString(*order.QrCode) {
+			detail.QRCode = *order.QrCode
+		}
+	}
+	response.Success(c, detail)
+}
+
+// checkoutReference accepts HTTPS cashier URLs and payment links belonging
+// to the selected wallet. Returning the original text preserves provider query
+// signatures. Missing or unsupported destinations are omitted from the response.
+func checkoutReference(saved *string, method string) string {
+	if saved == nil {
+		return ""
+	}
+	raw := strings.TrimSpace(*saved)
+	target, err := url.Parse(raw)
+	if err != nil || target.Hostname() == "" || target.User != nil || strings.Contains(raw, "\\") {
+		return ""
+	}
+	switch target.Scheme {
+	case "https":
+		return raw
+	case "weixin":
+		// PerPay's native checkout uses one payment reference at either of
+		// these two WeChat wallet endpoints, including the upgraded QR path.
+		params, err := url.ParseQuery(target.RawQuery)
+		payPath := target.EscapedPath() == "/bizpayurl" || target.EscapedPath() == "/bizpayurl/up"
+		if err == nil && method == payment.TypeWxpay && target.Host == "wxpay" && payPath &&
+			target.Fragment == "" && len(params["pr"]) == 1 && params.Get("pr") != "" {
+			return raw
+		}
+	case "wxp":
+		if method == payment.TypeWxpay && wechatCollectionToken.MatchString(target.Host) &&
+			target.Path == "" && target.RawQuery == "" && target.Fragment == "" {
+			return raw
+		}
+	case "alipays":
+		// Only Alipay's scanner may open a precreated QR code. Other startapp
+		// destinations can launch unrelated mini programs inside the wallet.
+		params, err := url.ParseQuery(target.RawQuery)
+		if err == nil && method == payment.TypeAlipay && target.Host == "platformapi" &&
+			target.EscapedPath() == "/startapp" && target.Fragment == "" && len(params) == 2 &&
+			len(params["saId"]) == 1 && params.Get("saId") == "10000007" && len(params["qrcode"]) == 1 &&
+			strings.HasPrefix(params.Get("qrcode"), "https://qr.alipay.com/") {
+			return raw
+		}
+	}
+	return ""
 }
 
 // GetOrderInvoice parses a numeric order ID and asks the runtime for the

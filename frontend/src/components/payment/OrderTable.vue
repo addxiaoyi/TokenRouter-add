@@ -61,6 +61,9 @@
     <template #cell-status="{ value }">
       <OrderStatusBadge :status="value" />
     </template>
+    <template v-if="invoiceColumn" #cell-tax_invoice="{ row }">
+      <slot name="tax-invoice" :row="row" />
+    </template>
     <template #cell-created_at="{ value }">
       <span class="text-xs text-gray-500 dark:text-gray-400">{{ formatDate(value) }}</span>
     </template>
@@ -94,6 +97,7 @@ const props = defineProps<{
   orders: PaymentOrder[] // current page order records
   loading: boolean // order retrieval loading state
   showUser?: boolean // optional purchaser email column
+  invoiceColumn?: string // Invoice center column heading.
 }>()
 
 /**
@@ -135,6 +139,7 @@ const columns = computed((): Column[] => {
     { key: 'pay_amount', label: t('payment.orders.payAmount') },
     { key: 'payment_type', label: t('payment.orders.paymentMethod') },
     { key: 'status', label: t('payment.orders.status') },
+    ...(props.invoiceColumn ? [{ key: 'tax_invoice', label: props.invoiceColumn }] : []),
     { key: 'created_at', label: t('payment.orders.createdAt') },
     { key: 'actions', label: t('common.actions') },
   )

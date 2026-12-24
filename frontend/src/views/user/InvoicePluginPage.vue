@@ -62,27 +62,36 @@
       </p>
     </div>
     <template v-else-if="orders.length">
-      <p
-        v-if="!loading && !candidateOrders.length"
-        role="status"
-        class="text-sm text-gray-600 dark:text-dark-300"
-      >
-        {{ t('payment.orders.noInvoiceEligibleOrders') }}
-      </p>
-      <OrderTable :orders="orders" :loading="loading">
-        <template #actions="{ row }">
-          <button
-            type="button"
-            class="btn btn-sm max-lg:min-h-11 max-lg:w-full max-lg:text-sm"
-            :class="isInvoiceCandidate(row) ? 'btn-primary' : 'btn-secondary'"
-            @click="selectOrder(row)"
+      <OrderTable :orders="orders" :loading="loading" :invoice-column="invoiceText('column')">
+        <template #tax-invoice="{ row }">
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap"
+            :class="statusColor(row.tax_invoice)"
           >
-            {{
-              isInvoiceCandidate(row)
-                ? t('payment.orders.checkInvoiceEligibility')
-                : t('payment.orders.viewInvoiceRecord')
-            }}
-          </button>
+            <Icon v-if="row.tax_invoice?.status === 'ISSUED'" name="checkCircle" size="sm" />
+            {{ statusLabel(row.tax_invoice) }}
+          </span>
+        </template>
+        <template #actions="{ row }">
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <TaxInvoiceFiles
+              v-if="row.tax_invoice?.can_download"
+              :key="row.id"
+              :order-id="row.id"
+              :number="'order-' + row.id"
+              compact
+            />
+            <button
+              type="button"
+              class="btn btn-sm max-lg:min-h-11 max-lg:text-sm"
+              :class="row.tax_invoice?.eligible ? 'btn-primary' : 'btn-secondary'"
+              @click="selectOrder(row)"
+            >
+              {{
+                row.tax_invoice?.eligible ? t('payment.orders.selectForInvoice') : t('common.view')
+              }}
+            </button>
+          </div>
         </template>
       </OrderTable>
     </template>
@@ -131,7 +140,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import TaxInvoiceFiles from '@/components/payment/TaxInvoiceFiles.vue'
+import type { TaxInvoiceSummary } from '@/api/taxInvoices.types'
+import en from '@/i18n/locales/en/taxInvoice'
+import zh from '@/i18n/locales/zh/taxInvoice'
 import { useI18n } from 'vue-i18n'
 import { paymentAPI } from '@/api/payment'
 import type { PaymentOrder } from '@/api/payment.types'
@@ -149,13 +162,10 @@ import { formatPaymentAmount } from '@/utils/payment/currency'
 // plugin use this page. The order table includes older and refunded orders
 // so the customer can still look up a previous application.
 //
-// Payment status, currency and the amount paid determine the action label.
-// Opening either action retrieves the server's decision for that order.
-// Keying the panel by order ID keeps buyer details and pending application
-// updates tied to the payment the customer selected.
-
-// The minimum applies to actual yuan paid, independently of the balance credited.
-const MIN_INVOICE_PAYMENT_CNY = 10
+// The order page returns a buyer-free summary for each payment. Opening the
+// panel refreshes the individual decision before collecting a buyer title.
+// Only issued documents with a current merchant binding expose file actions.
+const { t: invoiceText } = useI18n({ useScope: 'local', messages: { en, 'zh-Hans': zh } })
 const { t } = useI18n()
 const orders = ref<PaymentOrder[]>([])
 // Ask the server for completed payments first, across all pages. The full
@@ -169,17 +179,24 @@ const loading = ref(false)
 const error = ref('')
 const selectedOrder = ref<PaymentOrder | null>(null)
 const pagination = reactive({ page: 1, pageSize: 20, total: 0 })
-const candidateOrders = computed(() => orders.value.filter(isInvoiceCandidate))
 let disposed = false
 
-// Every owned order retains access to its saved application, including refunded orders.
-// The server decides merchant, provider and new-application eligibility when opened.
-function isInvoiceCandidate(order: PaymentOrder): boolean {
-  return (
-    order.status === 'COMPLETED' &&
-    (order.currency || '').trim().toUpperCase() === 'CNY' &&
-    order.pay_amount > MIN_INVOICE_PAYMENT_CNY
-  )
+// statusLabel distinguishes a missing summary from a confirmed eligibility refusal.
+function statusLabel(summary?: TaxInvoiceSummary) {
+  if (!summary) return invoiceText('check')
+  if (summary.status === 'PROCESSING') return invoiceText('processing')
+  if (summary.status) return invoiceText('status.' + summary.status)
+  return invoiceText(summary.eligible ? 'available' : 'ineligible')
+}
+
+// statusColor separates issued documents, open applications and unavailable payments.
+function statusColor(summary?: TaxInvoiceSummary) {
+  if (summary?.status === 'ISSUED')
+    return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+  if (summary?.eligible) return 'bg-primary-500/10 text-primary-700 dark:text-primary-300'
+  if (summary?.status && summary.status !== 'REVERSED')
+    return 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
+  return 'bg-black/5 text-gray-600 dark:bg-white/10 dark:text-dark-300'
 }
 
 async function loadOrders(): Promise<void> {
@@ -188,6 +205,7 @@ async function loadOrders(): Promise<void> {
   error.value = ''
   try {
     const reply = await paymentAPI.getMyOrders({
+      include_tax_invoice: true,
       page: pagination.page,
       page_size: pagination.pageSize,
       status: orderStatus.value || undefined,
@@ -235,8 +253,10 @@ function selectOrder(order: PaymentOrder): void {
   selectedOrder.value = order
 }
 
+// Reload the page after a submission or a pending status read in the dialog.
 function closeOrder(): void {
   selectedOrder.value = null
+  void loadOrders()
 }
 
 onMounted(loadOrders)

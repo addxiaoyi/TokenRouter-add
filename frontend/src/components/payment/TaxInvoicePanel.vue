@@ -28,6 +28,13 @@
       </span>
     </div>
     <p v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
+    <p
+      v-if="titleNotice === 'titleSaveError'"
+      role="status"
+      class="text-sm text-gray-600 dark:text-dark-300"
+    >
+      {{ t(titleNotice) }}
+    </p>
 
     <div v-if="invoice || attemptedBuyer" class="space-y-4">
       <dl
@@ -83,48 +90,12 @@
         >
           {{ busy ? t('submitting') : t('retrySubmission') }}
         </button>
-        <button
-          v-if="canDownload"
-          type="button"
-          class="btn btn-secondary flex-1 gap-2 whitespace-nowrap"
+        <TaxInvoiceFiles
+          v-if="canDownload && invoice?.invoice_no"
+          :order-id="orderId"
+          :number="invoice.invoice_no"
           :disabled="busy || loading"
-          @click="previewOpen = true"
-        >
-          <Icon name="eye" size="sm" />
-          {{ t('preview') }}
-        </button>
-        <button
-          v-if="canDownload"
-          data-testid="invoice-file"
-          class="btn btn-primary flex-1 gap-2 whitespace-nowrap"
-          :aria-busy="busy"
-          :disabled="loading || busy"
-          @click="requestFile"
-        >
-          <Icon :name="busy ? 'loader' : 'download'" :class="{ 'animate-spin': busy }" size="sm" />
-          {{ busy ? t('requestFile') : t('download') }}
-        </button>
-      </div>
-      <TaxInvoicePreview
-        v-if="previewOpen && canDownload && invoice?.invoice_no"
-        :order-id="orderId"
-        :number="invoice.invoice_no"
-        @close="previewOpen = false"
-      />
-      <div
-        v-if="downloadURL"
-        role="status"
-        class="text-center text-sm text-gray-500 dark:text-dark-300"
-      >
-        {{ t('downloadHint') }}
-        <a
-          ref="documentLink"
-          :href="downloadURL"
-          referrerpolicy="no-referrer"
-          rel="noopener noreferrer"
-          class="text-link text-sm"
-          >{{ t('openPdf') }}</a
-        >
+        />
       </div>
     </div>
 
@@ -135,6 +106,35 @@
     >
       <fieldset :disabled="busy || loading" class="min-w-0 space-y-4">
         <legend class="sr-only">{{ t('title') }}</legend>
+        <div v-if="titles.length" class="min-w-0">
+          <label :for="`invoice-saved-title-${orderId}`" class="input-label">{{
+            t('savedTitles')
+          }}</label>
+          <div class="mt-1 flex min-w-0 items-center gap-2">
+            <Select
+              :id="`invoice-saved-title-${orderId}`"
+              :aria-label="t('savedTitles')"
+              class="min-w-0 flex-1"
+              :model-value="selectedTitle ? invoiceTitleKey(selectedTitle) : ''"
+              :options="titleOptions"
+              :disabled="busy || loading"
+              @update:model-value="selectTitle"
+            />
+            <button
+              v-if="selectedTitle"
+              type="button"
+              class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-control px-2 text-sm text-gray-600 hover:bg-red-500/5 hover:text-red-600 dark:text-dark-300 dark:hover:text-red-400"
+              :aria-label="t('removeTitleLabel', { title: selectedTitle.title })"
+              @click="removeTitle"
+            >
+              <Icon name="trash" size="sm" />
+              {{ t('removeTitle') }}
+            </button>
+          </div>
+        </div>
+        <p v-if="titleNotice" role="status" class="text-sm text-gray-600 dark:text-dark-300">
+          {{ t(titleNotice) }}
+        </p>
         <fieldset class="min-w-0">
           <legend class="input-label">{{ t('buyerType') }}</legend>
           <div v-segmented class="segmented mt-2 w-full text-sm">
@@ -205,6 +205,17 @@
             autocomplete="email"
           />
         </div>
+        <label v-if="canSaveTitle" class="flex cursor-pointer items-start gap-2.5 text-sm">
+          <input v-model="rememberTitle" type="checkbox" class="mt-0.5 shrink-0" />
+          <span>
+            <span class="font-medium text-gray-900 dark:text-white">{{
+              selectedTitle ? t('updateTitle') : t('rememberTitle')
+            }}</span>
+            <span class="mt-1 block text-xs leading-5 text-gray-500 dark:text-dark-300">{{
+              t('rememberHint')
+            }}</span>
+          </span>
+        </label>
       </fieldset>
       <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('buyerHint') }}</p>
       <button type="submit" class="btn btn-primary" :disabled="busy || loading">
@@ -224,9 +235,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import Select from '@/components/common/Select.vue'
+import { invoiceTitleKey, useInvoiceTitles, validInvoiceBuyer } from './useInvoiceTitles'
 import Icon from '@/components/icons/Icon.vue'
-import TaxInvoicePreview from './TaxInvoicePreview.vue'
+import TaxInvoiceFiles from './TaxInvoiceFiles.vue'
 import { vContentReveal } from '@/directives/contentReveal'
 import { vSegmented } from '@/directives/segmented'
 import { useI18n } from 'vue-i18n'
@@ -259,10 +272,6 @@ const { t } = useI18n({ useScope: 'local', messages: { en, 'zh-Hans': zh } })
 // remains available after this limit and no timer ever submits an application.
 const POLL_INTERVAL_MS = 30_000
 const MAX_POLLS = 20
-// Buyer limits mirror the invoice API boundary, including its delivery email
-// byte limit; client checks prevent invalid drafts from becoming locked attempts.
-const MAX_TITLE_LENGTH = 160
-const MAX_EMAIL_BYTES = 214
 
 // Panel-owned request state survives transient failures, while draft fields are
 // replaced by attemptedBuyer as soon as the customer dispatches an application.
@@ -270,20 +279,28 @@ const state = ref<TaxInvoiceState | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-const downloadURL = ref('')
-const previewOpen = ref(false)
-// The short fallback is available if browser policy blocks an automatic download.
-// Remove it well before the server's two-minute link lifetime ends.
-const documentLink = ref<HTMLAnchorElement | null>(null)
-const FALLBACK_LINK_MS = 45_000
-let linkTimer: ReturnType<typeof setTimeout> | undefined
 const attemptedBuyer = ref<TaxInvoiceBuyer | null>(null)
-const draft = reactive<TaxInvoiceBuyer>({
-  buyer_type: 'INDIVIDUAL',
-  title: '',
-  tax_id: '',
-  email: '',
-})
+const {
+  draft,
+  titles,
+  selectedTitle,
+  rememberTitle,
+  canSaveTitle,
+  titleNotice,
+  selectTitle,
+  removeTitle,
+  saveAcceptedTitle,
+} = useInvoiceTitles()
+const titleOptions = computed(() => [
+  { value: '', label: t('manualTitle') },
+  ...titles.value.map((buyer) => ({
+    value: invoiceTitleKey(buyer),
+    label:
+      buyer.buyer_type === 'ORGANIZATION'
+        ? `${t('organization')} · ${buyer.title} · …${buyer.tax_id.slice(-4)}`
+        : `${t('individual')} · ${buyer.title}`,
+  })),
+])
 
 // The lifetime controller and poll timer belong to this mounted order detail.
 // disposed rejects late results even when a transport does not honor cancellation.
@@ -298,6 +315,20 @@ let rejectedSubmission = false
 // Derived display state keeps server history visible independently of whether new
 // creation is enabled and requires both issuance status and a document number.
 const invoice = computed(() => state.value?.invoice)
+// A recovered response may belong to an earlier application for this order.
+watch(invoice, (record) => {
+  const buyer = attemptedBuyer.value
+  if (
+    !record ||
+    !buyer ||
+    record.buyer_type !== buyer.buyer_type ||
+    record.title !== buyer.title ||
+    record.tax_id !== buyer.tax_id ||
+    record.email !== buyer.email
+  )
+    return
+  saveAcceptedTitle(buyer)
+})
 const savedBuyer = computed(() => invoice.value || attemptedBuyer.value)
 const visible = computed(
   () => !!(state.value?.enabled || state.value?.reason || savedBuyer.value || error.value),
@@ -366,7 +397,6 @@ async function refreshInvoice() {
   clearPoll()
   loading.value = true
   error.value = ''
-  downloadURL.value = ''
   try {
     const reply = await taxInvoicesAPI.read(props.orderId, controller.signal)
     if (!disposed) {
@@ -423,16 +453,7 @@ async function submitInvoice() {
     tax_id: draft.buyer_type === 'ORGANIZATION' ? draft.tax_id.trim() : '',
     email: draft.email.trim(),
   }
-  const validTitle =
-    snapshot.title.length > 0 &&
-    snapshot.title.length <= MAX_TITLE_LENGTH &&
-    !/\p{Cc}/u.test(snapshot.title)
-  const validEmail =
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(snapshot.email) &&
-    new TextEncoder().encode(snapshot.email).length <= MAX_EMAIL_BYTES
-  const validTaxID =
-    snapshot.buyer_type === 'INDIVIDUAL' || /^[A-Z0-9]{15,20}$/.test(snapshot.tax_id)
-  if (!validTitle || !validEmail || !validTaxID) {
+  if (!validInvoiceBuyer(snapshot)) {
     error.value = t('invalidBuyer')
     return
   }
@@ -464,31 +485,6 @@ async function submitInvoice() {
   }
 }
 
-// requestFile asks for a new validated link on every click. Following the anchor
-// in the current tab avoids opening an empty popup during the provider lookup.
-async function requestFile() {
-  if (disposed || busy.value || loading.value || !canDownload.value) return
-  busy.value = true
-  error.value = ''
-  clearTimeout(linkTimer)
-  downloadURL.value = ''
-  try {
-    const reply = await taxInvoicesAPI.file(props.orderId, controller.signal)
-    if (disposed) return
-    downloadURL.value = reply.data.url
-    await nextTick()
-    if (disposed) return
-    documentLink.value?.click()
-    linkTimer = setTimeout(() => {
-      downloadURL.value = ''
-    }, FALLBACK_LINK_MS)
-  } catch {
-    if (!disposed) error.value = t('fileError')
-  } finally {
-    if (!disposed) busy.value = false
-  }
-}
-
 // visibilityChanged pauses reads in hidden browser documents and resumes bounded
 // polling when visible. Returning to the page does not resubmit buyer details
 // or reset the mounted panel's polling budget.
@@ -506,7 +502,6 @@ onBeforeUnmount(() => {
   // promise completions cannot publish state or schedule work for a closed panel.
   disposed = true
   controller.abort()
-  clearTimeout(linkTimer)
   clearPoll()
   document.removeEventListener('visibilitychange', visibilityChanged)
 })

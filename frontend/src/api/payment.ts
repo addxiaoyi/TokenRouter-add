@@ -77,9 +77,11 @@ export const paymentAPI = {
    * getMyOrders retrieves current user's orders and returns the server result.
    */
   getMyOrders(params?: {
+    include_tax_invoice?: boolean // Include invoice actions for the current page.
     page?: number // Requested page number.
     page_size?: number // Requested page size.
     status?: string // Current server-reported status.
+    order_type?: PaymentOrder['order_type'] // Restrict the page to recharges or subscriptions.
   }) {
     return apiClient.get<BasePaginationResponse<PaymentOrder>>('/payment/orders/my', { params })
   },

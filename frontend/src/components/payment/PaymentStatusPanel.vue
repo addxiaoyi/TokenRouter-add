@@ -93,7 +93,11 @@
     </div>
 
     <!-- The gateway accepted processing and the panel waits for an asynchronous terminal status. -->
-    <div v-else-if="isProcessing" role="status" class="card p-6 text-center sm:p-8">
+    <div
+      v-else-if="isProcessing || remainingSeconds <= 0"
+      role="status"
+      class="card p-6 text-center sm:p-8"
+    >
       <Icon
         name="loader"
         size="xl"
@@ -263,7 +267,9 @@
           displayPaymentAmount
         }}</p>
         <p class="mt-2 text-sm text-gray-500 dark:text-dark-400">{{
-          t('payment.qr.alipayWaitingHint')
+          continuedOrder && !payUrl && !payWithWechat
+            ? t('payment.qr.resumeUnavailable')
+            : t('payment.qr.alipayWaitingHint')
         }}</p>
         <button
           v-if="payWithWechat"
@@ -305,6 +311,15 @@
         </button>
       </div>
     </div>
+    <button
+      v-if="continuedOrder && !outcome"
+      type="button"
+      class="btn btn-secondary mt-3 min-h-11 w-full"
+      :disabled="cancelling"
+      @click="emit('back')"
+    >
+      {{ t('payment.qr.backToPending') }}
+    </button>
   </div>
 </template>
 
@@ -385,6 +400,7 @@ const props = defineProps<{
   mobileAlipayDeepLink?: boolean
   payWithWechat?: (() => Promise<void>) | null // In-memory WeChat JSAPI handoff.
   submitting?: boolean // A bridge invocation is in progress.
+  continuedOrder?: boolean // Opened from the buyer's pending top-ups.
 }>()
 
 /**
@@ -394,6 +410,7 @@ type PaymentOutcome = 'success' | 'cancelled' | 'expired'
 
 const emit = defineEmits<{
   done: [] // waiting panel dismissal event
+  back: [] // keep the order open and select another pending recharge
 
   success: [] // resolved payment success event
 
@@ -617,6 +634,7 @@ function saveQRCode() {
 // The request guard spans local lookup and optional upstream recovery, preventing another
 // interval tick from issuing overlapping work for this panel.
 let pollInFlight = false
+let disposed = false
 /**
  * pollStatus refreshes this order while preventing overlapping requests and updates after
  * a known outcome. Stripe can verify its trade reference upstream directly; other paths
@@ -626,7 +644,7 @@ let pollInFlight = false
  * in-flight flag is released in finally.
  */
 async function pollStatus() {
-  if (!props.orderId || outcome.value || pollInFlight || cancelling.value) return
+  if (disposed || !props.orderId || outcome.value || pollInFlight || cancelling.value) return
   pollInFlight = true
   try {
     // Stripe verifies upstream directly; pending WeChat and Alipay precreate orders throttle
@@ -636,9 +654,9 @@ async function pollStatus() {
       upstreamOutTradeNo && props.paymentType === 'stripe'
         ? await verifyOrderWithUpstream(upstreamOutTradeNo)
         : await paymentStore.pollOrderStatus(props.orderId)
-    if (outcome.value || cancelling.value) return
+    if (disposed || outcome.value || cancelling.value) return
     order = await tryRecoverPendingOrder(order)
-    if (outcome.value || cancelling.value) return
+    if (disposed || outcome.value || cancelling.value) return
     applyResolvedOrderStatus(order)
   } finally {
     pollInFlight = false
@@ -751,34 +769,23 @@ async function tryRecoverPendingOrder(order: PaymentOrder | null): Promise<Payme
   }
 }
 
-/**
- * startCountdown starts or replaces the expiry display using seconds. PROCESSING
- * suppresses countdown work, and reaching zero triggers a status poll instead of declaring
- * expiry locally. This allows a payment accepted near its deadline to resolve from server
- * status. Replacing a running countdown clears its interval first, while the polling owner
- * continues to choose terminal outcomes from order responses and cancellation results.
- */
-function startCountdown(seconds: number) {
+// Recompute from the original deadline so time spent outside the browser counts.
+// The server still decides whether a last-second payment succeeded or expired.
+const gatewayExpiry = Date.parse(props.expiresAt)
+const deadline = Number.isFinite(gatewayExpiry) ? gatewayExpiry : Date.now() + 30 * 60_000
+function updateRemainingTime() {
+  remainingSeconds.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+  if (remainingSeconds.value > 0) return
+  if (countdownTimer) clearInterval(countdownTimer)
+  countdownTimer = null
+  void pollStatus()
+}
+
+function startCountdown() {
   if (isProcessing.value) return
-  remainingSeconds.value = Math.max(0, seconds)
-  if (remainingSeconds.value <= 0) {
-    void pollStatus()
-    return
-  }
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-    countdownTimer = null
-  }
-  countdownTimer = setInterval(() => {
-    if (isProcessing.value) return
-    remainingSeconds.value--
-    if (remainingSeconds.value <= 0) {
-      remainingSeconds.value = 0
-      if (countdownTimer) clearInterval(countdownTimer)
-      countdownTimer = null
-      void pollStatus()
-    }
-  }, 1000)
+  if (countdownTimer) clearInterval(countdownTimer)
+  updateRemainingTime()
+  if (remainingSeconds.value > 0) countdownTimer = setInterval(updateRemainingTime, 1000)
 }
 
 /**
@@ -809,7 +816,7 @@ async function handleCancel() {
         ? await verifyOrderWithUpstream(upstreamOutTradeNo)
         : await paymentStore.pollOrderStatus(props.orderId)
       if (!applyResolvedOrderStatus(order)) {
-        startCountdown(remainingSeconds.value)
+        startCountdown()
         startPolling()
       }
     } else {
@@ -869,22 +876,16 @@ qrUrl.value = props.qrCode
 isProcessing.value = false
 verifyAttempts = 0
 lastVerifyAt = 0
-// An absent gateway deadline uses thirty minutes of countdown display until server order
-// status supplies its terminal result.
-let seconds = 30 * 60
-if (props.expiresAt) {
-  // Convert the gateway expiry difference from milliseconds to whole seconds for the countdown
-  // display, discarding the partial second.
-  seconds = Math.floor((new Date(props.expiresAt).getTime() - Date.now()) / 1000)
-}
-startCountdown(seconds)
+startCountdown()
 startPolling()
 renderQR()
 
 watch([() => qrUrl.value, showQRCode], () => renderQR())
 // Recheck immediately on return from a payment app or cashier tab.
 function refreshOnReturn() {
-  if (!document.hidden) void pollStatus()
+  if (document.hidden || outcome.value) return
+  if (countdownTimer) updateRemainingTime()
+  void pollStatus()
 }
 
 onMounted(() => {
@@ -892,6 +893,7 @@ onMounted(() => {
   window.addEventListener('focus', refreshOnReturn)
 })
 onUnmounted(() => {
+  disposed = true
   document.removeEventListener('visibilitychange', refreshOnReturn)
   window.removeEventListener('focus', refreshOnReturn)
   cleanup()

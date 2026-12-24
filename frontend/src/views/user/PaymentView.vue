@@ -120,6 +120,79 @@
             @retry="loadCheckout"
           />
           <template v-else>
+            <section
+              v-if="pendingOwner && (pendingRecharges.length || pendingFailed || pendingLoading)"
+              v-content-reveal
+              class="rounded-surface border border-black/10 bg-white/50 px-4 py-2 dark:border-white/10 dark:bg-white/[0.035]"
+              :aria-busy="pendingLoading"
+              aria-labelledby="pending-recharge-heading"
+            >
+              <div class="flex items-center justify-between gap-3">
+                <h2
+                  id="pending-recharge-heading"
+                  class="flex items-center gap-2 text-sm font-semibold"
+                >
+                  <Icon name="clock" size="sm" class="text-primary-600 dark:text-primary-400" />
+                  {{ t('payment.qr.pendingRecharges') }}
+                </h2>
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm gap-1.5 max-sm:min-h-11"
+                  :disabled="pendingLoading || submitting"
+                  @click="reloadPending"
+                >
+                  <Icon name="refresh" size="sm" />{{
+                    pendingLoading ? t('common.loading') : t('common.refresh')
+                  }}
+                </button>
+              </div>
+              <p
+                v-if="pendingFailed"
+                role="alert"
+                class="py-2 text-sm text-amber-700 dark:text-amber-300"
+                >{{ t('payment.qr.pendingLoadFailed') }}</p
+              >
+              <div
+                v-for="order in pendingRecharges"
+                :key="order.id"
+                class="mt-2 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-black/[0.08] pt-3 pb-1 dark:border-white/10 md:grid-cols-[minmax(0,1fr)_auto_auto] md:gap-x-6"
+              >
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <strong class="text-lg tabular-nums">{{
+                      formatPaymentAmount(order.pay_amount, order.currency, localeCode)
+                    }}</strong>
+                    <span class="text-sm">{{
+                      t('payment.methods.' + order.payment_type, order.payment_type)
+                    }}</span>
+                  </div>
+                  <p class="mt-1 break-all font-mono text-xs text-gray-500 dark:text-dark-300">{{
+                    order.out_trade_no || '#' + order.id
+                  }}</p>
+                </div>
+                <p class="text-xs text-gray-500 dark:text-dark-300 max-md:col-start-1">
+                  {{ t('payment.qr.expiresIn') }}
+                  <time
+                    :datetime="order.expires_at"
+                    class="ml-1 font-semibold tabular-nums text-amber-700 dark:text-amber-300"
+                    >{{ remainingTime(order) }}</time
+                  >
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-primary min-h-11 max-md:col-start-2 max-md:row-span-2 max-md:row-start-1"
+                  :disabled="submitting"
+                  :aria-label="t('payment.qr.continuePayment') + ' #' + order.id"
+                  @click="resumeRecharge(order)"
+                >
+                  {{
+                    resumingOrderId === order.id
+                      ? t('common.processing')
+                      : t('payment.qr.continuePayment')
+                  }}
+                </button>
+              </div>
+            </section>
             <template
               v-if="paymentPhase === 'select' && activeTab === 'subscription' && !selectedPlan"
             >
@@ -530,6 +603,8 @@
                   :key="paymentState.orderId"
                   :order-id="paymentState.orderId"
                   :pay-with-wechat="payWithWechat"
+                  :continued-order="continuedOrder"
+                  @back="backToPending"
                   :submitting="submitting"
                   :amount="paymentState.amount"
                   :pay-amount="paymentState.payAmount"
@@ -755,7 +830,7 @@
                           aria-hidden="true"
                           class="h-4 w-4 shrink-0 rounded-compact bg-white/95 object-contain p-0.5"
                         />
-                        <span>{{ t('payment.createOrder') }}</span>
+                        <span>{{ checkoutAction }}</span>
                         <span class="tabular-nums">{{
                           formatSelectedPaymentAmount(checkoutTotalAmount)
                         }}</span>
@@ -887,7 +962,7 @@
         :disabled="!checkoutCanSubmit || submitting"
         @click="handleCheckoutSubmit"
       >
-        {{ submitting ? t('common.processing') : t('payment.createOrder') }}
+        {{ submitting ? t('common.processing') : checkoutAction }}
       </button>
     </div>
     <!-- Renewal plan selection dialog. -->
@@ -955,7 +1030,12 @@ import { useAppStore } from '@/stores'
 import { usePluginsStore } from '@/stores/plugins'
 import { paymentAPI } from '@/api/payment'
 import { extractI18nErrorMessage } from '@/utils/apiError'
-import type { BillingInfo, SubscriptionPlan, CheckoutInfoResponse } from '@/api/payment.types'
+import type {
+  BillingInfo,
+  PaymentOrder,
+  SubscriptionPlan,
+  CheckoutInfoResponse,
+} from '@/api/payment.types'
 import LoadErrorState from '@/components/common/LoadErrorState.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import { vContentReveal } from '@/directives/contentReveal'
@@ -984,6 +1064,7 @@ import {
 import { planValiditySuffix as validitySuffixOf } from '@/utils/payment/validity'
 import type { PaymentMethodOption } from '@/components/payment/PaymentMethodSelector.vue'
 import { usePaymentCheckout } from './payment/usePaymentCheckout'
+import { usePendingRecharges } from './payment/usePendingRecharges'
 import { usePaymentSelection } from './payment/usePaymentSelection'
 
 /**
@@ -1152,6 +1233,10 @@ const {
   onPaymentSuccess,
   onPaymentSettled,
   createOrder,
+  continuePayment,
+  continuedOrder,
+  resumingOrderId,
+  backToPending,
   restorePayment,
   resumeWechatPaymentFromQuery,
 } = usePaymentCheckout({
@@ -1164,8 +1249,30 @@ const {
 
 const paymentArea = ref<HTMLElement | null>(null)
 const resumedOrder = computed(
-  () => paymentPhase.value === 'paying' && !selectedPlan.value && amount.value === null,
+  () =>
+    continuedOrder.value ||
+    (paymentPhase.value === 'paying' && !selectedPlan.value && amount.value === null),
 )
+const pendingOwner = computed(() =>
+  !loading.value &&
+  !checkoutLoadFailed.value &&
+  activeTab.value === 'recharge' &&
+  paymentPhase.value === 'select'
+    ? authStore.user?.id
+    : undefined,
+)
+const {
+  pending: pendingRecharges,
+  loading: pendingLoading,
+  failed: pendingFailed,
+  remainingTime,
+  reload: reloadPending,
+} = usePendingRecharges(pendingOwner)
+
+// A stale row needs a refreshed list, never a new checkout request.
+async function resumeRecharge(order: PaymentOrder) {
+  if (!(await continuePayment(order))) await reloadPending()
+}
 
 // A restored order also needs a focus target after the checkout skeleton disappears.
 watch(
@@ -1649,8 +1756,22 @@ const checkoutFeeRows = computed(() => {
 const checkoutTotalAmount = computed(() =>
   isSubscriptionCheckout.value ? subTotalAmount.value : totalAmount.value,
 )
+// A repeated amount, currency and gateway use the existing unpaid order.
+const matchingRecharge = computed(() =>
+  pendingRecharges.value.find(
+    (order) =>
+      (normalizeVisibleMethod(order.payment_type) || order.payment_type) === selectedMethod.value &&
+      order.pay_amount === checkoutTotalAmount.value &&
+      normalizePaymentCurrency(order.currency) === selectedCurrency.value &&
+      order.amount === creditedAmount.value,
+  ),
+)
+const checkoutAction = computed(() =>
+  matchingRecharge.value ? t('payment.qr.continuePayment') : t('payment.createOrder'),
+)
 const checkoutCanSubmit = computed(
   () =>
+    !pendingLoading.value &&
     selectedMethod.value !== '' &&
     (isSubscriptionCheckout.value ? canSubmitSubscription.value : canSubmit.value),
 )
@@ -1669,6 +1790,11 @@ const checkoutBaseText = computed(() => {
  * submission.
  */
 function handleCheckoutSubmit() {
+  if (submitting.value || pendingLoading.value || paymentPhase.value !== 'select') return
+  if (matchingRecharge.value) {
+    void resumeRecharge(matchingRecharge.value)
+    return
+  }
   if (isSubscriptionCheckout.value) {
     void confirmSubscribe()
     return
@@ -1771,7 +1897,7 @@ async function loadCheckout() {
       })
       selectedMethod.value = sorted[0]
     }
-    restorePayment()
+    await restorePayment()
     await resumeWechatPaymentFromQuery()
     if (
       amount.value === null &&

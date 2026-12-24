@@ -5,11 +5,13 @@ import { useAuthStore } from '@/stores/auth'
 import { usePaymentStore } from '@/stores/payment'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { useAppStore } from '@/stores'
+import { paymentAPI } from '@/api/payment'
 import type {
   BillingInfo,
   CheckoutInfoResponse,
   CreateOrderResult,
   OrderType,
+  PaymentOrder,
   SubscriptionPlan,
 } from '@/api/payment.types'
 import { extractApiErrorMessage, extractI18nErrorMessage } from '@/utils/apiError'
@@ -87,6 +89,8 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
   const submitting = ref(false)
   const errorMessage = ref('')
   const errorHintMessage = ref('')
+  const resumingOrderId = ref<number | null>(null)
+  const continuedOrder = ref(false)
   const paymentPhase = ref<'select' | 'authorize' | 'paying'>('select')
   const wechatAuthorizeUrl = ref('')
   // Keep the signed WeChat invocation in memory only for this order.
@@ -225,22 +229,28 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
   }
 
   // Release browser recovery once the order settles or is dismissed.
-  function removeRecoverySnapshot() {
+  function removeRecoverySnapshot(orderId?: number) {
     if (typeof window === 'undefined') return
+    if (orderId) {
+      const saved = readPaymentRecoverySnapshot(
+        window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
+      )
+      if (saved && saved.orderId !== orderId) return
+    }
     clearPaymentRecoverySnapshot(window.localStorage, PAYMENT_RECOVERY_STORAGE_KEY)
   }
 
   /**
    * resetPayment returns checkout to selection and discards its stored recovery entry. The
-   * displayed order state is cleared before storage removal; callers copy needed order
-   * identifiers before invoking this reset.
+   * matching order identity protects an unrelated checkout in another browser tab.
    */
   function resetPayment() {
+    if (paymentState.value.orderId) removeRecoverySnapshot(paymentState.value.orderId)
+    continuedOrder.value = false
     wechatAuthorizeUrl.value = ''
     payWithWechat.value = null
     paymentPhase.value = 'select'
     paymentState.value = emptyPaymentState()
-    removeRecoverySnapshot()
   }
 
   /**
@@ -328,7 +338,7 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
   // Dismissal returns to the editor, settlement alone releases the recovery entry.
   function onPaymentSettled() {
     payWithWechat.value = null
-    removeRecoverySnapshot()
+    removeRecoverySnapshot(paymentState.value.orderId)
   }
 
   /**
@@ -752,42 +762,131 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
     }
   }
 
-  /**
-   * restorePayment applies a valid stored order after checkout methods are loaded. WeChat
-   * resume parameters clear the previous snapshot before parsing, giving the authorization
-   * return its own order identity. A supplied route token must match the stored entry, and
-   * invalid or expired entries are removed. Accepted recovery replaces the waiting state
-   * and chooses a known alias or configured custom method; an unrecognized restored method
-   * leaves the existing selection unchanged while the recovered order remains displayed.
-   */
-  function restorePayment() {
-    if (typeof window !== 'undefined') {
-      if (hasWechatResumeQuery(route.query)) {
-        removeRecoverySnapshot()
+  // A login, method change or different trade can invalidate browser recovery.
+  // Only a fresh read of the signed-in buyer's original order enables payment.
+  async function continuePayment(listed: PaymentOrder): Promise<boolean> {
+    if (submitting.value || paymentPhase.value !== 'select') return false
+    submitting.value = true
+    resumingOrderId.value = listed.id
+    try {
+      const { data: order } = await paymentAPI.getOrder(listed.id)
+      if (
+        order.id !== listed.id ||
+        order.user_id !== authStore.user?.id ||
+        order.out_trade_no !== listed.out_trade_no ||
+        order.order_type !== 'balance' ||
+        order.status !== 'PENDING' ||
+        !(Date.parse(order.expires_at) > Date.now())
+      ) {
+        appStore.showInfo(t('payment.qr.orderChanged'))
+        return false
       }
-      const routeResumeToken =
-        typeof route.query.resume_token === 'string'
-          ? route.query.resume_token
-          : typeof route.query.wechat_resume_token === 'string'
-            ? route.query.wechat_resume_token
-            : undefined
-      const restored = readPaymentRecoverySnapshot(
+      const method = normalizeVisibleMethod(order.payment_type) || order.payment_type
+      const saved = readPaymentRecoverySnapshot(
         window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
-        { resumeToken: routeResumeToken },
       )
-      if (restored) {
-        paymentState.value = restored
-        paymentPhase.value = 'paying'
-        const restoredMethod =
-          normalizeVisibleMethod(restored.paymentType) ||
-          (visibleMethods.value[restored.paymentType] ? restored.paymentType : '')
-        if (restoredMethod) {
-          selectedMethod.value = restoredMethod
-        }
-      } else {
-        removeRecoverySnapshot()
+      const previous =
+        saved &&
+        saved.orderId === order.id &&
+        saved.orderType === 'balance' &&
+        saved.outTradeNo &&
+        saved.outTradeNo === order.out_trade_no &&
+        (normalizeVisibleMethod(saved.paymentType) || saved.paymentType) === method
+          ? saved
+          : emptyPaymentState()
+      // Keep SDK details only for a matching local checkout. Wallet links and
+      // QR content otherwise come directly from the authenticated order detail.
+      const snapshot: PaymentRecoverySnapshot = {
+        ...previous,
+        orderId: order.id,
+        orderType: order.order_type,
+        outTradeNo: order.out_trade_no,
+        amount: order.amount,
+        payAmount: order.pay_amount,
+        currency: order.currency || previous.currency,
+        paymentType: method,
+        expiresAt: order.expires_at,
+        qrCode: order.qr_code || previous.qrCode,
+        payUrl: order.pay_url || previous.payUrl,
+        createdAt: Date.parse(order.created_at),
       }
+      if (snapshot.payUrl || snapshot.qrCode) persistRecoverySnapshot(snapshot)
+      continuedOrder.value = true
+      paymentState.value = snapshot
+      paymentPhase.value = 'paying'
+      return true
+    } catch (err: unknown) {
+      appStore.showError(
+        extractI18nErrorMessage(err, t, 'payment.errors', t('payment.qr.pendingLoadFailed')),
+      )
+      return false
+    } finally {
+      resumingOrderId.value = null
+      submitting.value = false
     }
+  }
+
+  // Leave the order payable and keep its original recovery details when switching orders.
+  function backToPending() {
+    continuedOrder.value = false
+    paymentState.value = emptyPaymentState()
+    paymentPhase.value = 'select'
+  }
+
+  // Normal pending recharges appear in the buyer list. Preserve explicit gateway
+  // returns and already-settling orders so their existing status panel can finish.
+  async function restorePayment() {
+    if (typeof window === 'undefined') return
+    if (hasWechatResumeQuery(route.query)) {
+      removeRecoverySnapshot()
+      return
+    }
+    const resumeToken =
+      typeof route.query.resume_token === 'string' ? route.query.resume_token : undefined
+    const restored = readPaymentRecoverySnapshot(
+      window.localStorage.getItem(PAYMENT_RECOVERY_STORAGE_KEY),
+      { resumeToken },
+    )
+    if (!restored) {
+      removeRecoverySnapshot()
+      return
+    }
+    let order: PaymentOrder
+    try {
+      order = (await paymentAPI.getOrder(restored.orderId)).data
+    } catch (err: unknown) {
+      appStore.showError(
+        extractI18nErrorMessage(err, t, 'payment.errors', t('payment.qr.pendingLoadFailed')),
+      )
+      return
+    }
+    if (
+      order.user_id !== authStore.user?.id ||
+      order.id !== restored.orderId ||
+      (restored.outTradeNo && order.out_trade_no !== restored.outTradeNo)
+    )
+      return
+    if (order.status === 'PENDING') {
+      if (!(Date.parse(order.expires_at) > Date.now())) return
+      restored.expiresAt = order.expires_at
+      if (!resumeToken && order.order_type === 'balance' && !checkout.value.balance_disabled) return
+    } else if (
+      ['PROCESSING', 'PAID', 'RECHARGING', 'COMPLETED', 'FAILED', 'EXPIRED', 'CANCELLED'].includes(
+        order.status,
+      )
+    ) {
+      restored.qrCode = ''
+      restored.payUrl = ''
+    } else {
+      removeRecoverySnapshot(restored.orderId)
+      return
+    }
+    paymentState.value = restored
+    paymentPhase.value = 'paying'
+    const restoredMethod =
+      normalizeVisibleMethod(restored.paymentType) ||
+      (visibleMethods.value[restored.paymentType] ? restored.paymentType : '')
+    if (restoredMethod) selectedMethod.value = restoredMethod
   }
   return {
     submitting,
@@ -802,6 +901,10 @@ export function usePaymentCheckout(inputs: CheckoutInputs) {
     onPaymentSuccess,
     onPaymentSettled,
     createOrder,
+    continuePayment,
+    resumingOrderId,
+    continuedOrder,
+    backToPending,
     restorePayment,
     resumeWechatPaymentFromQuery,
   }

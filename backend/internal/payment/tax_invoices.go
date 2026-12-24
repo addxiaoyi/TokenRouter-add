@@ -42,6 +42,10 @@ const (
 	// Link issuance and file retrieval share one deadline inside the browser
 	// client's thirty-second timeout so it can still receive a structured error.
 	taxInvoicePreviewTimeout = 25 * time.Second
+
+	// Bound the shared seller check so a slow provider cannot delay access
+	// to saved invoices for the entire order page request timeout.
+	taxInvoiceListTimeout = 4 * time.Second
 )
 
 // Invoice identifiers and buyer values follow the existing merchant API contract;
@@ -107,6 +111,77 @@ func (s *TaxInvoices) View(ctx context.Context, orderID, userID int64) (*TaxInvo
 	}
 	_, reason := s.admission(ctx, order)
 	return &TaxInvoiceView{Enabled: s.config.Enabled, Eligible: reason == "", Reason: reason}, nil
+}
+
+// Summaries reports saved states and application candidates for one owned page.
+// The payment query already supplies the checkout and refund facts. A single
+// second query loads approvals and invoice bindings by order ID, so missing
+// or foreign rows cannot be treated as fresh applications.
+//
+// Only locally eligible candidates share the merchant readiness call. Opening
+// the form and submitting it still match StarPAY payments against the provider
+// ledger individually. Existing applications use their saved state even when
+// the seller check fails or the deployment has switched merchants.
+func (s *TaxInvoices) Summaries(ctx context.Context, userID int64, orders []*Order) (map[int64]*TaxInvoiceSummary, error) {
+	ids := make([]int64, 0, len(orders))
+	for _, order := range orders {
+		if order != nil && order.UserID == userID {
+			ids = append(ids, order.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	store, ok := s.store.(TaxInvoiceListStore)
+	if !ok {
+		return nil, apperror.ServiceUnavailable("TAX_INVOICE_UNAVAILABLE", "Invoice summaries are unavailable")
+	}
+	facts, err := store.ListFacts(ctx, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	summaries := make(map[int64]*TaxInvoiceSummary, len(facts))
+	var candidates []*TaxInvoiceSummary
+	for _, order := range orders {
+		if order == nil || order.UserID != userID {
+			continue
+		}
+		entry, found := facts[order.ID]
+		if !found {
+			continue
+		}
+		summary := &TaxInvoiceSummary{Enabled: s.config.Enabled, Status: entry.Invoice.Status}
+		summaries[order.ID] = summary
+		if summary.Status != "" {
+			summary.Enabled = s.config.Enabled && s.sameBinding(&entry.Invoice)
+			summary.CanDownload = summary.Enabled && summary.Status == "ISSUED" && entry.HasDocument
+			continue
+		}
+		summary.Reason = s.refusal(&TaxInvoiceOrder{Order: order, Approved: entry.Approved})
+		if summary.Reason != "" {
+			continue
+		}
+		if order.PaymentType == TypeStarPay && s.identityResolver == nil {
+			summary.Reason = "payment_mapping_missing"
+			continue
+		}
+		candidates = append(candidates, summary)
+	}
+	if len(candidates) == 0 {
+		return summaries, nil
+	}
+	// Release the seller deadline as soon as the one readiness request
+	// settles, before the handler starts writing the order page.
+	checkCtx, cancel := context.WithTimeout(ctx, taxInvoiceListTimeout)
+	ready := s.sellerReady(checkCtx)
+	cancel()
+	for _, summary := range candidates {
+		summary.Eligible = ready
+		if !ready {
+			summary.Reason = "invoice_channel_unavailable"
+		}
+	}
+	return summaries, nil
 }
 
 // Apply reserves immutable buyer details and attempts the original invoice request.
@@ -189,12 +264,7 @@ func (s *TaxInvoices) admission(ctx context.Context, order *TaxInvoiceOrder) (*T
 	if reason := s.refusal(order); reason != "" {
 		return nil, reason
 	}
-	seller, ok := s.gateway.(TaxInvoiceReadiness)
-	if !ok {
-		return nil, "invoice_channel_unavailable"
-	}
-	ready, err := seller.CanRequest(ctx)
-	if err != nil || !ready {
+	if !s.sellerReady(ctx) {
 		return nil, "invoice_channel_unavailable"
 	}
 	identity, err := s.resolvePaymentIdentity(ctx, order.Order)
@@ -202,6 +272,18 @@ func (s *TaxInvoices) admission(ctx context.Context, order *TaxInvoiceOrder) (*T
 		return nil, "payment_mapping_missing"
 	}
 	return identity, ""
+}
+
+// sellerReady checks the merchant once for either a page or an individual
+// application. Missing support and upstream errors both suspend new requests
+// while leaving saved applications available to their owners.
+func (s *TaxInvoices) sellerReady(ctx context.Context) bool {
+	seller, ok := s.gateway.(TaxInvoiceReadiness)
+	if !ok {
+		return false
+	}
+	ready, err := seller.CanRequest(ctx)
+	return err == nil && ready
 }
 
 // resolvePaymentIdentity selects the PerPay ledger reference for a completed

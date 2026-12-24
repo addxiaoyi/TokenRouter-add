@@ -4,6 +4,11 @@
 
 export default {
   title: 'Tax invoice',
+  column: 'Invoice status',
+  available: 'Eligible',
+  ineligible: 'Not eligible',
+  check: 'Check eligibility',
+  processing: 'Processing',
   loading: 'Checking invoice availability…',
   unavailable: 'This order is not currently available for invoicing.',
   refusal: {
@@ -28,6 +33,18 @@ export default {
   fileError: 'Could not retrieve the invoice document. Try again later.',
   invalidBuyer: 'Check the invoice title, tax registration number, and email.',
   buyerType: 'Buyer type',
+  savedTitles: 'Saved invoice details',
+  manualTitle: 'Enter manually',
+  removeTitle: 'Delete',
+  removeTitleLabel: 'Delete “{title}” from saved invoice details',
+  rememberTitle: 'Save these invoice details',
+  updateTitle: 'Update these saved details',
+  rememberHint:
+    'Once accepted, the title, tax ID (if any) and email will be saved in this browser for this account.',
+  titleReadError: 'Saved details are unavailable. Enter the buyer details manually.',
+  titleSaveError: 'Your application was accepted, but this browser could not save the details.',
+  titleRemoveError: 'Could not delete these saved details. Try again.',
+  titleRemoved: 'Saved details deleted. Your current entries are still in the form.',
   individual: 'Individual',
   organization: 'Organization',
   buyerTitle: 'Invoice title',
@@ -49,6 +66,7 @@ export default {
   requestFile: 'Preparing PDF…',
   download: 'Download invoice PDF',
   preview: 'Preview invoice',
+  quickPreview: 'Preview',
   previewLoading: 'Loading invoice…',
   previewError: 'Could not load the preview. Retry or go back to download the original PDF.',
   retryPreview: 'Reload preview',

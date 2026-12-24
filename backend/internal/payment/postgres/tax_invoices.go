@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/TokenFlux/TokenRouter/internal/payment"
 	"github.com/TokenFlux/TokenRouter/internal/pkg/apperror"
 )
@@ -71,6 +73,46 @@ func (s *TaxInvoiceStore) Read(ctx context.Context, orderID, userID int64) (*pay
 		return order, nil, nil
 	}
 	return order, invoice, err
+}
+
+// ListFacts reads one buyer's invoice status and financial approval for a page
+// of orders in a single query. The buyer filter applies to both tables, and
+// document identifiers stay in the database as a presence check.
+func (s *TaxInvoiceStore) ListFacts(ctx context.Context, userID int64, orderIDs []int64) (facts map[int64]payment.TaxInvoiceListFacts, err error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id, e.order_id IS NOT NULL,
+		COALESCE(i.status,''), COALESCE(i.remote_id<>'' AND i.invoice_no<>'',false),
+		COALESCE(i.endpoint,''), COALESCE(i.merchant_id,''), COALESCE(i.epay_pid,''),
+		COALESCE(i.provider_instance_id,''), COALESCE(i.trade_no,''), COALESCE(i.platform_trade_no,'')
+		FROM payment_orders p
+		LEFT JOIN payment_tax_invoice_eligibility e ON e.order_id=p.id AND e.revoked_at IS NULL
+		LEFT JOIN payment_tax_invoices i ON i.order_id=p.id AND i.user_id=p.user_id
+		WHERE p.user_id=$1 AND p.id=ANY($2)`, userID, pq.Array(orderIDs))
+	if err != nil {
+		return nil, fmt.Errorf("read order invoice summaries: %w", err)
+	}
+	// A failed row stream must not turn an existing application into a new
+	// candidate. Propagate close errors alongside any scan or iteration error.
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("close invoice summaries: %w", closeErr))
+		}
+	}()
+	facts = make(map[int64]payment.TaxInvoiceListFacts, len(orderIDs))
+	for rows.Next() {
+		var id int64
+		var entry payment.TaxInvoiceListFacts
+		invoice := &entry.Invoice
+		if err := rows.Scan(&id, &entry.Approved, &invoice.Status, &entry.HasDocument,
+			&invoice.Endpoint, &invoice.MerchantID, &invoice.EpayPID, &invoice.ProviderInstanceID,
+			&invoice.TradeNo, &invoice.PlatformTradeNo); err != nil {
+			return nil, fmt.Errorf("scan order invoice summary: %w", err)
+		}
+		facts[id] = entry
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate order invoice summaries: %w", err)
+	}
+	return facts, nil
 }
 
 // Reserve commits the first immutable application while holding its payment row.

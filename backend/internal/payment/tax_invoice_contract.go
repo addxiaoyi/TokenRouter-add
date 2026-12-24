@@ -139,6 +139,35 @@ type TaxInvoiceView struct {
 	Invoice *TaxInvoice `json:"invoice,omitempty"` // existing owned invoice application
 }
 
+// TaxInvoiceSummary exposes order actions without buyer details or document links.
+type TaxInvoiceSummary struct {
+	// Status identifies a saved application, or is empty before submission.
+	// Only a new application can be eligible. Existing applications retain their
+	// status when the merchant is disabled, but file retrieval requires a match.
+	Status      string `json:"status"`           // saved invoice workflow status
+	Enabled     bool   `json:"enabled"`          // active merchant binding
+	Eligible    bool   `json:"eligible"`         // candidate for the application form
+	CanDownload bool   `json:"can_download"`     // issued document available for retrieval
+	Reason      string `json:"reason,omitempty"` // public eligibility refusal code
+}
+
+// TaxInvoiceListFacts holds the approval and saved binding for one owned order.
+type TaxInvoiceListFacts struct {
+	Approved    bool `json:"-"` // active financial approval
+	HasDocument bool `json:"-"` // invoice number and remote ID present
+	// Invoice contains only the status and fields needed to match the saved
+	// merchant. An empty status means this order has no saved application.
+	Invoice TaxInvoice `json:"-"`
+}
+
+// TaxInvoiceListStore reads the invoice facts for one authenticated order page.
+type TaxInvoiceListStore interface {
+	// ListFacts returns facts keyed by order ID for this owner only. The
+	// caller supplies the IDs from the current page and keeps missing orders
+	// out of eligibility decisions.
+	ListFacts(ctx context.Context, userID int64, orderIDs []int64) (map[int64]TaxInvoiceListFacts, error)
+}
+
 // TaxInvoiceRemote represents an observation returned by the signed invoice API.
 type TaxInvoiceRemote struct {
 	// ID, RequestID, TradeNo, Title and AmountCents identify the returned application.

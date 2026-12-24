@@ -1,4 +1,5 @@
 import type { LocalizedUpdate } from '@/i18n/content'
+import type { TaxInvoiceSummary } from './taxInvoices.types'
 
 // payment.types.ts describes payment orders, checkout methods, subscription plans, and
 // billing reports. Checkout responses include method limits and charges, while order
@@ -130,6 +131,9 @@ export interface CheckoutInfoResponse {
 
 // PaymentOrder records a purchase, its provider payment identifiers, and refund state.
 export interface PaymentOrder {
+  // Only the invoice center requests this summary. Order details load buyer
+  // and document information separately after the customer selects a payment.
+  tax_invoice?: TaxInvoiceSummary
   id: number // Record numeric identifier.
   user_id: number // Owning account identifier.
   amount: number // Purchased resource face amount.
@@ -144,6 +148,8 @@ export interface PaymentOrder {
   fee_amount: number // Total payment fee.
   payment_type: string // Selected payment method.
   out_trade_no: string // Merchant transaction identifier.
+  qr_code?: string // Original QR content on a payable buyer order.
+  pay_url?: string // Original cashier URL on a payable buyer order.
   status: OrderStatus // Current lifecycle state.
   order_type: OrderType // Purchased resource kind.
   created_at: string // Record creation timestamp.

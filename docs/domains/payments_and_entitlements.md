@@ -2,11 +2,15 @@
 
 数电开票处理经财务确认或符合自助策略的自营微信、支付宝和 StarPAY 余额订单，整笔实付 CNY 与余额单位分开。购方与资格快照在申请后固定，未知结果复用原申请恢复；配置、资格及退款互斥规则见[自营订单数电开票](../operations/tax_invoicing.md)。
 
+开票中心通过 `GET /api/v1/payment/orders/my?include_tax_invoice=true` 获取本人订单。每条订单的 `tax_invoice` 只返回开关状态 `enabled`、申请资格 `eligible`、已有申请状态 `status`、文件可用性 `can_download` 和可选的拒绝原因 `reason`。未申请时 `status` 为空字符串。每页批量查询审批及开票记录，有候选订单时核对一次商户资格。打开表单和提交申请时仍逐笔核实 StarPAY 余额流水。已有申请按本地状态显示，渠道暂时不可用时仍可查看历史。
+
 登录用户通过 `GET /api/v1/payment/orders/:id/tax-invoice/preview` 预览本人已开具的发票。预览沿用下载时的订单归属、发票号和商户绑定检查。后端先访问已配置的 PerPay HTTPS 同源地址 `/pay/epay/tax-invoices/files/<token>`。若该地址返回 302，只允许跳转一次至 `https://dppt.shanghai.chinatax.gov.cn:8443/kpfw/fpjfzz/v1/exportDzfpwjEwm`，要求 `Wjgs=PDF` 且唯一的 `Fphm` 与本地已开具的 20 位发票号一致。后端用独立请求读取税务局文件，不转发凭据和来源地址。
 
 整个预览请求限时 25 秒，文件上限 16 MiB。校验 PDF 文件头后，接口返回 `application/pdf` 并禁用缓存。浏览器在预览时按需加载 PDF.js。保存截图会导出当前整页的 PNG，放大和滚动只影响屏幕显示。
 
 充值页在订单摘要区显示付款码、处理进度和最终回执。需要外部收银台或钱包授权时，用户点击按钮打开，返回后继续查询原订单。支付渠道已收款但权益仍在发放时，页面显示处理中，直到订单状态为 `COMPLETED` 才显示成功并刷新余额。
+
+换设备后，充值页用 `GET /api/v1/payment/orders/my?status=PENDING&order_type=balance` 列出当前登录用户的待付充值订单。列表返回 `user_id` 和 `order_type`，用户归属由登录身份确定。选择订单后，`GET /api/v1/payment/orders/:id` 再核对归属，仅对尚未到期且仍为 `PENDING` 的余额订单返回原付款码 `qr_code` 或收银台地址 `pay_url`。详情禁用缓存，仅接受 HTTPS、对应钱包的支付协议及 NOWPayments 付款码中的收款地址。订单列表和公共查询均省略这两个字段。
 
 本文说明余额、订阅、兑换码和支付订单如何发放和撤销可消费权益。修改支付或权益流程时，用本文核对金额、状态机和幂等不变量。支付提供商接入参数、运营配置和对外接口手册见库外支付指南。
 

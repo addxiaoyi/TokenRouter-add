@@ -693,6 +693,13 @@ export default {
       waitingPayment: 'Waiting for payment...',
       cancelOrder: 'Cancel Order',
       openCashier: 'Open checkout',
+      pendingRecharges: 'Unpaid top-ups',
+      continuePayment: 'Continue payment',
+      pendingLoadFailed: 'Could not load unpaid top-ups.',
+      orderChanged: 'The order has changed. Check its current status before paying.',
+      resumeUnavailable:
+        'The original checkout is unavailable here. Check your payment status or continue on the original device.',
+      backToPending: 'Back to unpaid orders',
       wechatAuthorization: 'Authorize payment in WeChat',
       openWechat: 'Continue to WeChat',
       payInWechat: 'Pay with WeChat',

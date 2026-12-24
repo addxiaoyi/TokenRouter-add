@@ -9,6 +9,15 @@
 export type TaxInvoiceStatus =
   'UNKNOWN' | 'PROCESSING' | 'ISSUED' | 'FAILED' | 'REVERSING' | 'REVERSED'
 
+// TaxInvoiceSummary describes the actions available for a single owned payment.
+export interface TaxInvoiceSummary {
+  status: TaxInvoiceStatus | '' // Empty before the first application.
+  enabled: boolean // Merchant service enabled.
+  eligible: boolean // Application form available.
+  can_download: boolean // Issued document available.
+  reason?: string // Eligibility refusal code.
+}
+
 // TaxInvoiceBuyer contains the immutable customer details submitted for one order.
 export interface TaxInvoiceBuyer {
   buyer_type: 'INDIVIDUAL' | 'ORGANIZATION' // Customer legal identity category.
