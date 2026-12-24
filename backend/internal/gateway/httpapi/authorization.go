@@ -194,11 +194,11 @@ func NewAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscriptionSer
 				case admission.MaintenanceFailed:
 					keyhttp.AbortWithError(c, 500, "SUBSCRIPTION_MAINTENANCE_FAILED", "Failed to maintain subscription usage windows")
 				case admission.SubscriptionLimitExceeded:
-					keyhttp.AbortWithError(c, 429, "USAGE_LIMIT_EXCEEDED", failure.Error())
+					keyhttp.AbortWithError(c, 429, "USAGE_LIMIT_EXCEEDED", subscriptionQuotaMessage(failure))
 				case admission.SubscriptionInvalid:
 					keyhttp.AbortWithError(c, 403, "SUBSCRIPTION_INVALID", failure.Error())
 				case admission.InsufficientBalance:
-					keyhttp.AbortWithError(c, 403, "INSUFFICIENT_BALANCE", "Insufficient account balance")
+					keyhttp.AbortWithError(c, 403, "INSUFFICIENT_BALANCE", insufficientFundingMessage(billingContext))
 				}
 				return
 			}
@@ -331,11 +331,11 @@ func NewGoogleAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscript
 					message = "Failed to maintain subscription usage windows"
 				case admission.SubscriptionLimitExceeded:
 					status = 429
-					message = failure.Error()
+					message = subscriptionQuotaMessage(failure)
 				case admission.SubscriptionInvalid:
 					message = failure.Error()
 				case admission.InsufficientBalance:
-					message = "Insufficient account balance"
+					message = insufficientFundingMessage(billingContext)
 				}
 				keyhttp.AbortGoogleError(c, status, message)
 				return
@@ -369,6 +369,34 @@ func NewGoogleAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscript
 		defer release()
 		c.Next()
 	}
+}
+
+// subscriptionQuotaMessage explains an exhausted subscription window in terms
+// users can act on. The underlying billing error only names the window, which
+// reads like a connection failure in coding clients, so the message states
+// that quota is exhausted and names the two ways to continue.
+func subscriptionQuotaMessage(failure *admission.ConsumptionFailure) string {
+	window := "subscription"
+	switch {
+	case errors.Is(failure, billing.ErrDailyLimitExceeded):
+		window = "daily subscription"
+	case errors.Is(failure, billing.ErrWeeklyLimitExceeded):
+		window = "weekly subscription"
+	case errors.Is(failure, billing.ErrMonthlyLimitExceeded):
+		window = "monthly subscription"
+	}
+	return "订阅额度已用完（" + window + " quota exhausted），请等待额度重置或充值余额后重试。"
+}
+
+// insufficientFundingMessage explains a nonpositive balance after funding
+// resolution. Auto and subscription keys reach this branch when every
+// subscription window is exhausted and no balance remains, so those modes
+// name quota exhaustion instead of reporting a plain balance failure.
+func insufficientFundingMessage(billingContext *billing.APIKeyBillingContext) string {
+	if billingContext != nil && billingContext.Mode != billing.APIKeyBillingModeBalance {
+		return "订阅额度已用完且余额不足，请等待额度重置或充值余额后重试。(Subscription quota exhausted and account balance is insufficient.)"
+	}
+	return "Insufficient account balance"
 }
 
 // AbortAPIKeyQuotaError rejects exhausted key quota using the endpoint's error shape.

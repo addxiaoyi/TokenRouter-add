@@ -1557,7 +1557,7 @@ func TestAPIKeyAuthPreferredSubscriptionDoesNotFallBackAfterQuotaExhaustion(t *t
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusTooManyRequests, w.Code)
-	requireAPIKeyAuthError(t, w, "USAGE_LIMIT_EXCEEDED", billingcore.ErrDailyLimitExceeded.Error())
+	requireAPIKeyAuthError(t, w, "USAGE_LIMIT_EXCEEDED", "订阅额度已用完（daily subscription quota exhausted），请等待额度重置或充值余额后重试。")
 }
 
 // TestAPIKeyAuthUsageKeepsPreferredSubscriptionSource reads both usage aliases
@@ -3156,7 +3156,7 @@ func TestAPIKeyAuthRejectsExhaustedBalance(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	require.Equal(t, http.StatusForbidden, w.Code)
-	requireAPIKeyAuthError(t, w, "INSUFFICIENT_BALANCE", "Insufficient account balance")
+	requireAPIKeyAuthError(t, w, "INSUFFICIENT_BALANCE", "订阅额度已用完且余额不足，请等待额度重置或充值余额后重试。(Subscription quota exhausted and account balance is insufficient.)")
 }
 
 // TestAPIKeyAuthOpenAIQuotaErrorFormat sends an exhausted key to a Responses
