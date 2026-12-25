@@ -2,6 +2,8 @@ import { apiClient, buildApiUrl } from './client'
 import { prepareOAuthBindAccessTokenCookie } from './auth'
 import type { User } from '@/api/identity.types'
 import type {
+  GoogleCalendarEvent,
+  GoogleCalendarResponse,
   OAuthConnectionsResponse,
   OAuthConnectionsState,
   OAuthNotificationPreference,
@@ -10,7 +12,8 @@ import type {
 /**
  * oauthConnections.ts sends OAuth connection center requests for the signed-in user.
  * Listing normalizes the catalog, granted connections and optional notification
- * preferences into one state object. Connecting a capability prepares the binding
+ * preferences into one state object, and the Google Calendar read returns the user's
+ * own events for the read-only list. Connecting a capability prepares the binding
  * cookie and navigates to the provider bind-start endpoint, while revoking removes
  * the whole provider connection.
  */
@@ -45,6 +48,18 @@ export async function getOAuthConnections(): Promise<OAuthConnectionsState> {
     catalog: Array.isArray(data?.catalog) ? data.catalog : [],
     notifications: normalizeNotifications(data?.notifications),
   }
+}
+
+/**
+ * getGoogleCalendarEvents retrieves the signed-in user's own upcoming Google Calendar
+ * events for the connection center's read-only list. The backend audits each read and
+ * only answers when the calendar capability is connected.
+ */
+export async function getGoogleCalendarEvents(): Promise<GoogleCalendarEvent[]> {
+  const { data } = await apiClient.get<GoogleCalendarResponse>(
+    '/user/oauth-connections/google/calendar',
+  )
+  return Array.isArray(data?.events) ? data.events : []
 }
 
 /**
@@ -136,6 +151,7 @@ export function extractLinuxDoTrustLevel(
  */
 export const oauthConnectionsAPI = {
   getOAuthConnections,
+  getGoogleCalendarEvents,
   buildOAuthConnectionStartURL,
   startOAuthConnection,
   revokeOAuthConnection,

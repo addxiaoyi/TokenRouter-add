@@ -171,6 +171,88 @@
         </section>
       </div>
 
+      <!-- Google Calendar events render read-only here for their owner. They are not
+           offered to chat, MCP tools or any model. -->
+      <div
+        v-if="googleCalendarConsented"
+        class="mt-5 border-t border-gray-100 pt-4 dark:border-dark-700"
+        data-testid="oauth-google-calendar"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="min-w-0 flex-1 basis-48">
+            <h3 class="text-sm font-medium text-gray-900 dark:text-white">
+              {{ t('profile.oauthConnections.calendar.title') }}
+            </h3>
+            <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
+              {{ t('profile.oauthConnections.calendar.description') }}
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm shrink-0"
+            :disabled="calendarLoading"
+            data-testid="oauth-google-calendar-refresh"
+            @click="loadGoogleCalendar"
+          >
+            {{ t('profile.oauthConnections.refresh') }}
+          </button>
+        </div>
+        <p v-if="calendarLoading" class="py-3 text-sm text-gray-500 dark:text-gray-400">
+          {{ t('profile.oauthConnections.calendar.loading') }}
+        </p>
+        <div v-else-if="calendarFailed" class="py-3">
+          <p class="text-sm text-red-600 dark:text-red-300">
+            {{ t('profile.oauthConnections.calendar.loadFailed') }}
+          </p>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm mt-3"
+            data-testid="oauth-google-calendar-retry"
+            @click="loadGoogleCalendar"
+          >
+            {{ t('profile.oauthConnections.retry') }}
+          </button>
+        </div>
+        <p
+          v-else-if="calendarLoaded && calendarEvents.length === 0"
+          class="py-3 text-sm text-gray-500 dark:text-gray-400"
+        >
+          {{ t('profile.oauthConnections.calendar.empty') }}
+        </p>
+        <ul
+          v-else-if="calendarEvents.length"
+          class="mt-3 divide-y divide-gray-100 dark:divide-dark-700"
+        >
+          <li v-for="event in calendarEvents" :key="event.id" class="py-3 first:pt-0 last:pb-0">
+            <p class="break-words text-sm font-medium text-gray-900 dark:text-white">
+              <a
+                v-if="event.url"
+                :href="event.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hover:underline"
+              >
+                {{ event.summary || t('profile.oauthConnections.calendar.untitled') }}
+              </a>
+              <span v-else>{{
+                event.summary || t('profile.oauthConnections.calendar.untitled')
+              }}</span>
+            </p>
+            <p class="mt-0.5 break-words text-xs leading-5 text-gray-500 dark:text-gray-400">
+              {{ formatEventTime(event.start) }}
+              <template v-if="event.end"> – {{ formatEventTime(event.end) }}</template>
+              <template v-if="event.location"> · {{ event.location }}</template>
+            </p>
+            <p
+              v-if="event.description"
+              class="mt-0.5 break-words text-xs leading-5 text-gray-500 dark:text-gray-400"
+            >
+              {{ event.description }}
+            </p>
+          </li>
+        </ul>
+      </div>
+
       <!-- Notification toggles stay visible as a placeholder until the API exposes them. -->
       <div class="mt-5 border-t border-gray-100 pt-4 dark:border-dark-700">
         <h3 class="text-sm font-medium text-gray-900 dark:text-white">
@@ -230,6 +312,7 @@ import ContentSkeleton from '@/components/common/ContentSkeleton.vue'
 import { oauthConnectionsAPI } from '@/api/oauthConnections'
 import type { User } from '@/api/identity.types'
 import type {
+  GoogleCalendarEvent,
   OAuthCapabilityCatalogEntry,
   OAuthConnection,
   OAuthNotificationPreference,
@@ -239,8 +322,9 @@ import { useAppStore } from '@/stores/app'
 // ProfileOAuthConnectionsCard.vue is the profile connection center. It lists providers
 // from the capability catalog merged with granted connections, starts capability consent
 // through the bind-start endpoint, revokes whole provider connections, shows the LinuxDO
-// trust level when metadata carries one, and renders notification toggles that persist
-// through the same API when the backend exposes them.
+// trust level when metadata carries one, renders the owner's Google Calendar events
+// read-only when that capability is connected, and renders notification toggles that
+// persist through the same API when the backend exposes them.
 
 // user supplies profile auth bindings so the LinuxDO trust level can fall back to binding
 // metadata when the connection listing does not carry it.
@@ -267,6 +351,10 @@ const notifications = ref<OAuthNotificationPreference[] | null>(null)
 const busyProvider = ref('')
 const busyCapability = ref('')
 const togglingKey = ref('')
+const calendarEvents = ref<GoogleCalendarEvent[]>([])
+const calendarLoading = ref(false)
+const calendarFailed = ref(false)
+const calendarLoaded = ref(false)
 
 // Placeholder toggles preview the notification section while the backend exposes no
 // preferences; they render disabled and never send requests.
@@ -282,6 +370,18 @@ const displayedNotifications = computed(() => notifications.value ?? placeholder
 // linuxdoTrustLevel resolves the trust level from connection or binding metadata.
 const linuxdoTrustLevel = computed(() =>
   oauthConnectionsAPI.extractLinuxDoTrustLevel(props.user, { connections: connections.value }),
+)
+
+// googleCalendarConsented gates the read-only calendar list on the catalog entry, so
+// events are only requested while the capability is connected and enabled.
+const googleCalendarConsented = computed(() =>
+  catalog.value.some(
+    (entry) =>
+      entry.provider === 'google' &&
+      entry.key === 'calendar.read' &&
+      entry.consented === true &&
+      entry.enabled !== false,
+  ),
 )
 
 // providerGroups unions catalog and connection providers in catalog order, appending
@@ -358,11 +458,42 @@ async function loadConnections(): Promise<void> {
     connections.value = state.connections
     catalog.value = state.catalog
     notifications.value = state.notifications
+    if (googleCalendarConsented.value) {
+      void loadGoogleCalendar()
+    } else {
+      calendarEvents.value = []
+      calendarLoaded.value = false
+    }
   } catch {
     loadFailed.value = true
   } finally {
     loading.value = false
   }
+}
+
+// loadGoogleCalendar refreshes the read-only event list. A failure stays inside the
+// calendar section so the rest of the connection center keeps working.
+async function loadGoogleCalendar(): Promise<void> {
+  calendarLoading.value = true
+  calendarFailed.value = false
+  try {
+    calendarEvents.value = await oauthConnectionsAPI.getGoogleCalendarEvents()
+    calendarLoaded.value = true
+  } catch {
+    calendarFailed.value = true
+  } finally {
+    calendarLoading.value = false
+  }
+}
+
+// formatEventTime renders an RFC3339 timestamp in the viewer's locale and keeps
+// date-only or unparsable values exactly as the provider sent them.
+function formatEventTime(value?: string): string {
+  if (!value) {
+    return ''
+  }
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) || !value.includes('T') ? value : parsed.toLocaleString()
 }
 
 // connectCapability starts consent for one capability; navigation leaves the profile, so
@@ -393,6 +524,10 @@ async function revokeConnection(provider: string): Promise<void> {
     catalog.value = catalog.value.map((entry) =>
       entry.provider === provider ? { ...entry, consented: false } : entry,
     )
+    if (provider === 'google') {
+      calendarEvents.value = []
+      calendarLoaded.value = false
+    }
     appStore.showSuccess(t('profile.oauthConnections.revokeSuccess', { providerName: name }))
   } catch {
     appStore.showError(t('profile.oauthConnections.revokeFailed'))

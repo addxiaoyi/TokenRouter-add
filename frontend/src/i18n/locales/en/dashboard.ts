@@ -962,6 +962,15 @@ export default {
         revoked: 'Revoked',
         expired: 'Expired',
       },
+      calendar: {
+        title: 'Google Calendar',
+        description:
+          'Your events are shown here read-only, for you only. They are not shared with chat, MCP tools or any model.',
+        loading: 'Loading events…',
+        loadFailed: 'Failed to load events. Please try again.',
+        empty: 'No events in the next 30 days.',
+        untitled: '(Untitled event)',
+      },
       notifications: {
         title: 'Connection Notifications',
         description: 'Choose which updates connected providers may send you.',

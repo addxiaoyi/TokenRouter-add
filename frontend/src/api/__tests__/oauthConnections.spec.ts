@@ -23,6 +23,7 @@ vi.mock('@/api/auth', () => ({
 import {
   buildOAuthConnectionStartURL,
   extractLinuxDoTrustLevel,
+  getGoogleCalendarEvents,
   getOAuthConnections,
   revokeOAuthConnection,
   updateOAuthNotificationPreference,
@@ -74,6 +75,19 @@ describe('oauth connections api', () => {
       { key: 'announcements', enabled: true },
       { key: 'balance', enabled: false },
     ])
+  })
+
+  // The calendar read hits the in-site endpoint and returns the event list, with an
+  // empty list when the payload carries none.
+  it('reads google calendar events for the connection center', async () => {
+    get.mockResolvedValue({
+      data: { provider: 'google', events: [{ id: 'evt-1', summary: 'Dentist' }] },
+    })
+    await expect(getGoogleCalendarEvents()).resolves.toEqual([{ id: 'evt-1', summary: 'Dentist' }])
+    expect(get).toHaveBeenCalledWith('/user/oauth-connections/google/calendar')
+
+    get.mockResolvedValue({ data: {} })
+    await expect(getGoogleCalendarEvents()).resolves.toEqual([])
   })
 
   // Connecting a capability navigates to the provider bind-start endpoint. The test

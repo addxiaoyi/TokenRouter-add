@@ -213,7 +213,8 @@ Email 绑定与换绑规则：
 
 - 登录 scope 保持最小；`git.read`/`git.write`、`calendar.read`、`drive.read`/`files.read`、`docs.read` 等能力在当前用户 bind 时按目录增量请求 scope 并显式同意，grant 加密存入连接保险库并审计，个人资料页可查看已授权能力并整连接撤销。微软能力额外请求 `offline_access` 以取得 refresh token。
 - 功能开关默认开启、各能力默认开启，管理员以显式 `false` 设置关闭（`oauth_connections_enabled`、`oauth_capability_<provider>:<key>_enabled` 或下划线写法）；支付宝周期扣款（`pay.periodic`）默认关闭，且须平台产品审批与用户签署平台协议后才可启用，开关单独 不足以开启。
-- 工作区 connected 工具（git 搜索/读/提交/PR、日历/文件/文档读）每次调用复查开关与已同意能力并经保险库加载 grant（审计）；写工具须逐次显式确认，未确认只返回预览不执行。
+- 工作区 connected 工具（git 搜索/读/提交/PR、微软日历/文件读、飞书文档读）每次调用复查开关与已同意能力并经保险库加载 grant（审计）；写工具须逐次显式确认，未确认只返回预览不执行。
+- Google 数据隔离（Limited Use）：Google 日历与 Drive 不进入 connected/MCP 工具目录，MCP 客户端可能是模型 agent，Google 用户数据不得经该路径转发给任何模型。Google 日历仅经已登录端点 `GET /user/oauth-connections/google/calendar` 在连接中心只读展示给本人（`Cache-Control: no-store`、窗口与条数有界）；每次成功读取在返回前写入连接审计（`calendar_read`，仅记条数，不记内容），审计失败则不返回事件。
 - 连接通知偏好（announcements/balance/security）按用户保存、默认关闭；向已绑定 Discord/Telegram/飞书账号发送须配置对应 bot token 或飞书应用凭据，缺失时明确报错。
 
 事务与解绑约束：

@@ -27,8 +27,8 @@ import (
 // oauth_connections.go assembles the OAuth connection center: it adapts the
 // oauthconnections catalog and encrypted vault to identity's capability
 // connect contract, serves the signed-in user's connection list, revocation,
-// and notification preferences, and sends notifications to bound
-// Discord/Telegram/Feishu accounts. Feature flags are read from settings on
+// notification preferences, and read-only Google Calendar view, and sends
+// notifications to bound Discord/Telegram/Feishu accounts. Feature flags are read from settings on
 // every request so an admin toggle takes effect without a restart; absent
 // settings mean the feature and every catalog capability are on, except
 // Alipay periodic deduction, which additionally needs platform approval and
@@ -65,9 +65,27 @@ type oauthConnectionService struct {
 	// notifierFactory builds a sender for one provider from its bot or
 	// tenant token; tests substitute a recording fake.
 	notifierFactory func(provider, token string) (oauthconnections.Notifier, error)
+	// googleCalendarFactory builds the read-only Google Calendar client for
+	// the in-site calendar view; tests substitute a fake. This is the only
+	// production path that reads Google Calendar data, and it serves the
+	// signed-in user in the connection center, never a model or MCP client.
+	googleCalendarFactory func(token string) (googleCalendarReader, error)
 	// httpClient and feishuBase serve the Feishu tenant-token exchange.
 	httpClient *http.Client
 	feishuBase string
+}
+
+// googleCalendarReader is the Google Calendar surface the connection
+// center's read-only calendar view uses.
+type googleCalendarReader interface {
+	ListEvents(ctx context.Context, calendarID string, timeMin, timeMax time.Time, limit int) ([]oauthconnections.CalendarEvent, error)
+}
+
+// defaultGoogleCalendarReader builds the production Google client. Only
+// its calendar listing is reachable through googleCalendarReader, so Drive
+// data has no consumer in the connection center.
+func defaultGoogleCalendarReader(token string) (googleCalendarReader, error) {
+	return oauthconnections.NewGoogleClient(token)
 }
 
 // provideOAuthConnections constructs the connection service from shared
@@ -91,9 +109,10 @@ WHERE user_id=$1 AND provider_type=$2 ORDER BY updated_at DESC LIMIT 1`,
 				userID, provider).Scan(&subject)
 			return subject, err
 		},
-		notifierFactory: defaultOAuthNotifier,
-		httpClient:      &http.Client{Timeout: 15 * time.Second},
-		feishuBase:      "https://open.feishu.cn",
+		notifierFactory:       defaultOAuthNotifier,
+		googleCalendarFactory: defaultGoogleCalendarReader,
+		httpClient:            &http.Client{Timeout: 15 * time.Second},
+		feishuBase:            "https://open.feishu.cn",
 	}
 }
 
@@ -285,6 +304,7 @@ func (s *oauthConnectionService) ConnectedAudit(ctx context.Context, userID int6
 // so route inventory assembly with a nil service stays safe.
 func (s *oauthConnectionService) registerOAuthConnectionRoutes(group *gin.RouterGroup) {
 	group.GET("/user/oauth-connections", s.listConnections)
+	group.GET("/user/oauth-connections/google/calendar", s.googleCalendarEvents)
 	group.DELETE("/user/oauth-connections/:provider", s.revokeConnection)
 	group.PUT("/user/oauth-connections/notifications", s.updateNotificationPreference)
 	group.POST("/user/oauth-connections/notifications/test", s.testNotification)
@@ -392,6 +412,137 @@ func (s *oauthConnectionService) listConnections(c *gin.Context) {
 		"enabled": flags.Enabled, "catalog": catalog,
 		"connections": connections, "notifications": prefs,
 	})
+}
+
+// googleCalendarEvents returns the signed-in user's own Google Calendar
+// events for the connection center's read-only list. This endpoint is the
+// sole consumer of the google calendar.read capability: Google user data
+// is shown to its owner in the browser and is never exposed to MCP tools
+// or model agents, per the Google API Services User Data Policy (Limited
+// Use). The response is no-store, the window and page size are bounded,
+// and every successful read is written to the connection audit trail
+// before any event leaves the server; if that audit write fails, the
+// events are withheld. Audit detail carries only the event count, never
+// event content.
+func (s *oauthConnectionService) googleCalendarEvents(c *gin.Context) {
+	userID, ok := oauthConnectionUser(c)
+	if !ok {
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	ctx := c.Request.Context()
+
+	entry, found := catalogCapability("google", "calendar.read")
+	if !found {
+		httpx.Error(c, http.StatusInternalServerError, "Google Calendar is not available")
+		return
+	}
+	vault, flags, err := s.vault(ctx)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, "Failed to load Google Calendar")
+		return
+	}
+	if !flags.Allowed(entry, false) {
+		httpx.Forbidden(c, "Google Calendar connection is disabled")
+		return
+	}
+
+	now := time.Now().UTC()
+	timeMin, timeMax, limit, valid := parseCalendarWindow(c, now)
+	if !valid {
+		httpx.BadRequest(c, "Invalid calendar window")
+		return
+	}
+
+	consented, err := vault.HasCapability(ctx, userID, "google", "calendar.read")
+	if errors.Is(err, sql.ErrNoRows) {
+		consented, err = false, nil
+	}
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, "Failed to load Google Calendar")
+		return
+	}
+	if !consented {
+		httpx.Forbidden(c, "Connect Google Calendar in the connection center before viewing events")
+		return
+	}
+
+	grant, err := vault.LoadGrant(ctx, userID, "google", "calendar.read")
+	if err != nil {
+		if errors.Is(err, oauthconnections.ErrGrantExpired) {
+			httpx.Error(c, http.StatusConflict, "The Google Calendar grant has expired; reconnect it in the connection center")
+			return
+		}
+		httpx.Error(c, http.StatusBadGateway, "Failed to load the Google Calendar grant")
+		return
+	}
+	factory := s.googleCalendarFactory
+	if factory == nil {
+		factory = defaultGoogleCalendarReader
+	}
+	client, err := factory(grant.AccessToken)
+	if err != nil {
+		httpx.Error(c, http.StatusBadGateway, "Failed to load Google Calendar")
+		return
+	}
+	events, err := client.ListEvents(ctx, "primary", timeMin, timeMax, limit)
+	if err != nil {
+		httpx.Error(c, http.StatusBadGateway, "Failed to load Google Calendar events")
+		return
+	}
+	if err := s.store.Audit(ctx, nil, userID, "google", "calendar_read",
+		fmt.Sprintf("events=%d", len(events))); err != nil {
+		httpx.Error(c, http.StatusInternalServerError, "Failed to record the calendar read")
+		return
+	}
+
+	out := make([]gin.H, 0, len(events))
+	for _, event := range events {
+		out = append(out, gin.H{
+			"id": event.ID, "summary": event.Summary, "description": event.Description,
+			"location": event.Location, "start": event.Start, "end": event.End,
+			"time_zone": event.TimeZone, "url": event.URL, "organizer": event.Organizer,
+		})
+	}
+	httpx.Success(c, gin.H{"provider": "google", "events": out})
+}
+
+// parseCalendarWindow reads the optional time_min, time_max (RFC3339) and
+// limit query parameters for the calendar view. Defaults cover the next
+// 30 days with at most 50 events; explicit windows are capped at 92 days
+// and 100 events so one request stays a list view, not an export.
+func parseCalendarWindow(c *gin.Context, now time.Time) (time.Time, time.Time, int, bool) {
+	timeMin := now
+	timeMax := now.Add(30 * 24 * time.Hour)
+	limit := 50
+	if raw := strings.TrimSpace(c.Query("time_min")); raw != "" {
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return time.Time{}, time.Time{}, 0, false
+		}
+		timeMin = parsed
+	}
+	if raw := strings.TrimSpace(c.Query("time_max")); raw != "" {
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			return time.Time{}, time.Time{}, 0, false
+		}
+		timeMax = parsed
+	}
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 {
+			return time.Time{}, time.Time{}, 0, false
+		}
+		limit = parsed
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if !timeMax.After(timeMin) || timeMax.Sub(timeMin) > 92*24*time.Hour {
+		return time.Time{}, time.Time{}, 0, false
+	}
+	return timeMin, timeMax, limit, true
 }
 
 // revokeConnection revokes every capability granted through one provider.

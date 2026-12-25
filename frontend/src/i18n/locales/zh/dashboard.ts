@@ -924,6 +924,14 @@ export default {
         revoked: '已撤销',
         expired: '已过期',
       },
+      calendar: {
+        title: 'Google 日历',
+        description: '你的日程只在这里只读展示，不会提供给聊天、MCP 工具或任何模型。',
+        loading: '正在加载日程…',
+        loadFailed: '加载日程失败，请重试。',
+        empty: '未来 30 天暂无日程。',
+        untitled: '（无标题日程）',
+      },
       notifications: {
         title: '连接通知',
         description: '选择已连接服务可以向你发送的更新。',

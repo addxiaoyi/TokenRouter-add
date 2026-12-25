@@ -47,3 +47,24 @@ export interface OAuthConnectionsState {
   catalog: OAuthCapabilityCatalogEntry[] // Consentable capabilities per provider.
   notifications: OAuthNotificationPreference[] | null // Toggles, or null when unsupported.
 }
+
+// GoogleCalendarEvent is one read-only event from the signed-in user's own Google
+// Calendar, as shown in the connection center. Times keep the provider's RFC3339 or
+// date form; the list never edits or forwards events anywhere.
+export interface GoogleCalendarEvent {
+  id: string // Provider event identifier.
+  summary?: string // Event title.
+  description?: string // Event description, when set.
+  location?: string // Event location, when set.
+  start?: string // Start time or date.
+  end?: string // End time or date.
+  time_zone?: string // IANA time zone name, when supplied.
+  url?: string // Link back to the event in Google Calendar.
+  organizer?: string // Organizer address, when supplied.
+}
+
+// GoogleCalendarResponse is the payload of GET /user/oauth-connections/google/calendar.
+export interface GoogleCalendarResponse {
+  provider?: string // Always google for this endpoint.
+  events?: GoogleCalendarEvent[] // Upcoming events, soonest first.
+}

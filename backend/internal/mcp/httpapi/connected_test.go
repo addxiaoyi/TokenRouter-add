@@ -18,6 +18,9 @@ import (
 // connected_test.go verifies workspace connected-tool discovery filtering
 // and call admission: flags, consent, write confirmation previews, audited
 // execution, and unknown-tool rejection, all against fake grants/clients.
+// It also pins the Google data isolation rule: Google Calendar and Drive
+// never appear in the MCP catalog and calls naming them are rejected,
+// because an MCP client may forward tool results to a model.
 
 // fakeConnectedSource is an in-memory ConnectedGrantSource.
 type fakeConnectedSource struct {
@@ -125,8 +128,12 @@ func TestConnectedToolsFiltering(t *testing.T) {
 		[]string{"git_search", "git_read", "git_commit", "git_pr", "calendar_read", "files_read", "docs_read"},
 		connectedToolNames())
 	source := &fakeConnectedSource{
-		flags:     allConnectedFlags(),
-		consented: map[string]bool{"github:git.read": true, "github:git.write": true, "feishu:docs.read": true},
+		flags: allConnectedFlags(),
+		consented: map[string]bool{
+			"github:git.read": true, "github:git.write": true, "feishu:docs.read": true,
+			"google:calendar.read": true, "google:drive.read": true,
+			"microsoft:calendar.read": true, "microsoft:files.read": true,
+		},
 	}
 	source.flags.Capability["feishu:docs.read"] = false
 	router := connectedTestRouter(source, &fakeConnectedGit{})
@@ -140,9 +147,9 @@ func TestConnectedToolsFiltering(t *testing.T) {
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &payload))
-	require.Len(t, payload.Data, 4, "github read/write tools only; feishu flag-disabled")
+	require.Len(t, payload.Data, 6, "github read/write plus microsoft calendar/files; feishu flag-disabled")
 	for _, tool := range payload.Data {
-		require.Equal(t, "github", tool.Provider)
+		require.NotEqual(t, "google", tool.Provider, "Google data must not reach MCP clients")
 	}
 }
 
@@ -189,6 +196,17 @@ func TestConnectedCallAdmission(t *testing.T) {
 	recorder := connectedPost(router, "/api/v1/user/chat/mcp/connected/call",
 		`{"name":"git_read","provider":"feishu","arguments":{}}`)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
+
+	// Google calendar/files are not MCP tools at all, even fully consented:
+	// the pairing does not resolve, so no grant is loaded.
+	source.consented["google:calendar.read"] = true
+	source.consented["google:drive.read"] = true
+	for _, name := range []string{"calendar_read", "files_read"} {
+		recorder = connectedPost(router, "/api/v1/user/chat/mcp/connected/call",
+			`{"name":"`+name+`","provider":"google","arguments":{}}`)
+		require.Equal(t, http.StatusBadRequest, recorder.Code, name+" via google must be rejected")
+	}
+	require.Zero(t, source.loads)
 
 	recorder = connectedPost(router, "/api/v1/user/chat/mcp/connected/call",
 		`{"name":"git_read","provider":"github","arguments":{}}`)

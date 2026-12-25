@@ -19,10 +19,14 @@ import (
 
 // connected.go exposes the signed-in workspace user's consented OAuth
 // connections as MCP-style tools: git search/read/commit/PR over
-// GitHub/GitLab/Gitee, calendar and file reads over Google/Microsoft, and
-// Feishu document listing. Every call re-checks current feature flags and
-// the consented capability, then loads the grant through the vault, which
-// audits the use. Write tools never execute on first sight: without
+// GitHub/GitLab/Gitee, calendar and file reads over Microsoft, and Feishu
+// document listing. Google Calendar and Drive data are deliberately absent
+// from this catalog: an MCP client may be a model agent, so Google user
+// data must never be reachable here (Google API Services User Data Policy,
+// Limited Use). Google Calendar is shown read-only inside the connection
+// center instead, behind its own audited endpoint. Every call re-checks
+// current feature flags and the consented capability, then loads the grant
+// through the vault, which audits the use. Write tools never execute on first sight: without
 // confirm=true the call returns a confirmation_required preview and no
 // grant is even decrypted, so a model cannot mutate a repository from an
 // unreviewed tool call.
@@ -62,9 +66,7 @@ var connectedTools = []connectedTool{
 	{Name: "git_pr", Provider: "github", Capability: "git.write", Write: true, Description: "Open a GitHub pull request (requires confirmation)", InputSchema: schema(map[string]string{"owner": "string", "repo": "string", "title": "string", "body": "string", "head": "string", "base": "string"}, "owner", "repo", "title", "head", "base")},
 	{Name: "git_pr", Provider: "gitlab", Capability: "git.write", Write: true, Description: "Open a GitLab merge request (requires confirmation)", InputSchema: schema(map[string]string{"owner": "string", "repo": "string", "title": "string", "body": "string", "head": "string", "base": "string"}, "owner", "repo", "title", "head", "base")},
 	{Name: "git_pr", Provider: "gitee", Capability: "git.write", Write: true, Description: "Open a Gitee pull request (requires confirmation)", InputSchema: schema(map[string]string{"owner": "string", "repo": "string", "title": "string", "body": "string", "head": "string", "base": "string"}, "owner", "repo", "title", "head", "base")},
-	{Name: "calendar_read", Provider: "google", Capability: "calendar.read", Description: "List or read Google Calendar events", InputSchema: schema(map[string]string{"calendar_id": "string", "event_id": "string", "time_min": "string", "time_max": "string", "limit": "integer"})},
 	{Name: "calendar_read", Provider: "microsoft", Capability: "calendar.read", Description: "List or read Microsoft calendar events", InputSchema: schema(map[string]string{"event_id": "string", "time_min": "string", "time_max": "string", "limit": "integer"})},
-	{Name: "files_read", Provider: "google", Capability: "drive.read", Description: "List or read Google Drive files", InputSchema: schema(map[string]string{"file_id": "string", "query": "string", "limit": "integer", "download": "boolean"})},
 	{Name: "files_read", Provider: "microsoft", Capability: "files.read", Description: "List or read OneDrive files", InputSchema: schema(map[string]string{"file_id": "string", "folder_id": "string", "limit": "integer", "download": "boolean"})},
 	{Name: "docs_read", Provider: "feishu", Capability: "docs.read", Description: "List Feishu Drive documents", InputSchema: schema(map[string]string{"folder_token": "string", "limit": "integer"})},
 }
@@ -80,15 +82,6 @@ func schema(properties map[string]string, required ...string) map[string]any {
 		out["required"] = required
 	}
 	return out
-}
-
-// googleWorkspace is the Google client surface connected tools use.
-type googleWorkspace interface {
-	ListEvents(ctx context.Context, calendarID string, timeMin, timeMax time.Time, limit int) ([]oauthconnections.CalendarEvent, error)
-	GetEvent(ctx context.Context, calendarID, eventID string) (oauthconnections.CalendarEvent, error)
-	ListDriveFiles(ctx context.Context, query string, limit int) ([]oauthconnections.DriveFile, error)
-	GetDriveFile(ctx context.Context, fileID string) (oauthconnections.DriveFile, error)
-	ReadDriveFile(ctx context.Context, fileID string) (oauthconnections.DriveFileContent, error)
 }
 
 // microsoftWorkspace is the Microsoft Graph surface connected tools use.
@@ -109,7 +102,6 @@ type feishuWorkspace interface {
 // Production uses the oauthconnections constructors; tests inject fakes.
 type connectedClients struct {
 	git       func(provider, token string) (oauthconnections.GitClient, error)
-	google    func(token string) (googleWorkspace, error)
 	microsoft func(token string) (microsoftWorkspace, error)
 	feishu    func(token string) (feishuWorkspace, error)
 }
@@ -127,9 +119,6 @@ func defaultConnectedClients() connectedClients {
 				return oauthconnections.NewGiteeClient(token)
 			}
 			return nil, fmt.Errorf("connected tools: unsupported git provider %q", provider)
-		},
-		google: func(token string) (googleWorkspace, error) {
-			return oauthconnections.NewGoogleClient(token)
 		},
 		microsoft: func(token string) (microsoftWorkspace, error) {
 			return oauthconnections.NewMicrosoftClient(token)
@@ -365,18 +354,6 @@ func (h *connectedHandler) execute(ctx context.Context, tool connectedTool, toke
 		if err != nil {
 			return nil, err
 		}
-		if tool.Provider == "google" {
-			client, err := h.clients.google(token)
-			if err != nil {
-				return nil, err
-			}
-			if eventID := argString(arguments, "event_id"); eventID != "" {
-				event, err := client.GetEvent(ctx, argString(arguments, "calendar_id"), eventID)
-				return eventJSON(event), err
-			}
-			events, err := client.ListEvents(ctx, argString(arguments, "calendar_id"), timeMin, timeMax, argLimit(arguments))
-			return eventsJSON(events), err
-		}
 		client, err := h.clients.microsoft(token)
 		if err != nil {
 			return nil, err
@@ -388,22 +365,6 @@ func (h *connectedHandler) execute(ctx context.Context, tool connectedTool, toke
 		events, err := client.ListEvents(ctx, timeMin, timeMax, argLimit(arguments))
 		return eventsJSON(events), err
 	case "files_read":
-		if tool.Provider == "google" {
-			client, err := h.clients.google(token)
-			if err != nil {
-				return nil, err
-			}
-			if fileID := argString(arguments, "file_id"); fileID != "" {
-				if argBool(arguments, "download") {
-					content, err := client.ReadDriveFile(ctx, fileID)
-					return driveContentJSON(content), err
-				}
-				file, err := client.GetDriveFile(ctx, fileID)
-				return driveFileJSON(file), err
-			}
-			files, err := client.ListDriveFiles(ctx, argString(arguments, "query"), argLimit(arguments))
-			return driveFilesJSON(files), err
-		}
 		client, err := h.clients.microsoft(token)
 		if err != nil {
 			return nil, err

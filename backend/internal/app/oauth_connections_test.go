@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -381,4 +382,79 @@ func TestSendConnectionNotification(t *testing.T) {
 	require.ErrorContains(t, err, "feishu app credentials are not configured")
 	err = service.SendConnectionNotification(ctx, 7, "github", "hi")
 	require.ErrorContains(t, err, "not supported")
+}
+
+// fakeGoogleCalendarReader returns fixed events and records its window.
+type fakeGoogleCalendarReader struct {
+	events []oauthconnections.CalendarEvent // events returned to the handler
+	calls  int                              // ListEvents calls performed
+}
+
+// ListEvents records the call and returns the fixed events.
+func (f *fakeGoogleCalendarReader) ListEvents(_ context.Context, _ string, _, _ time.Time, _ int) ([]oauthconnections.CalendarEvent, error) {
+	f.calls++
+	return f.events, nil
+}
+
+// TestGoogleCalendarEvents checks the in-site calendar endpoint admission
+// and audit trail: unauthenticated and unconsented reads are rejected, a
+// consented read returns only the owner's events with no-store caching,
+// and the read is audited before the response. This endpoint is the sole
+// consumer of google calendar.read; MCP tools never see Google data.
+func TestGoogleCalendarEvents(t *testing.T) {
+	ctx := context.Background()
+	service, _, store := newOAuthConnectionTestService(nil)
+	reader := &fakeGoogleCalendarReader{events: []oauthconnections.CalendarEvent{
+		{ID: "evt-1", Summary: "Dentist", Start: "2026-12-26T09:00:00Z", End: "2026-12-26T10:00:00Z"},
+	}}
+	service.googleCalendarFactory = func(token string) (googleCalendarReader, error) {
+		require.Equal(t, "access", token)
+		return reader, nil
+	}
+	router := oauthConnectionRouter(service)
+	path := "/api/v1/user/oauth-connections/google/calendar"
+
+	// No consented capability yet: rejected before any calendar read.
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
+	require.Zero(t, reader.calls)
+
+	// Unauthenticated: rejected even though the route exists.
+	gin.SetMode(gin.TestMode)
+	anon := gin.New()
+	service.registerOAuthConnectionRoutes(anon.Group("/api/v1"))
+	recorder = httptest.NewRecorder()
+	anon.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusUnauthorized, recorder.Code, recorder.Body.String())
+
+	require.NoError(t, service.SaveOAuthConnectionGrant(ctx, identity.OAuthConnectionGrant{
+		UserID: 7, Provider: "google", ProviderSubject: "sub-1", Capability: "calendar.read",
+		Scopes:         []string{"https://www.googleapis.com/auth/calendar.readonly"},
+		ConsentVersion: oauthConnectionConsentVersion,
+		Grant:          identity.OAuthGrant{AccessToken: "access"},
+	}))
+
+	recorder = httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path+"?limit=0", nil))
+	require.Equal(t, http.StatusBadRequest, recorder.Code, "invalid window")
+	require.Zero(t, reader.calls)
+
+	recorder = httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	require.Equal(t, "no-store", recorder.Header().Get("Cache-Control"))
+	require.Contains(t, recorder.Body.String(), "Dentist")
+	require.Equal(t, 1, reader.calls)
+	require.Contains(t, store.audits, "calendar_read", "every calendar read is audited")
+	require.Contains(t, store.audits, "grant_used", "vault grant use is audited too")
+
+	// A disabled capability flag rejects the read even with consent.
+	service.settings.(*fakeOAuthSettings).values = map[string]string{
+		"oauth_capability_google:calendar.read_enabled": "false",
+	}
+	recorder = httptest.NewRecorder()
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+	require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
+	require.Equal(t, 1, reader.calls, "flag-disabled read must not reach Google")
 }

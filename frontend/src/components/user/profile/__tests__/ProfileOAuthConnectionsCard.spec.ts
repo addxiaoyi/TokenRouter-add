@@ -12,6 +12,7 @@ import type { OAuthConnectionsState } from '@/api/oauthConnections.types'
 // revocation and toggle requests without navigating or calling a live server.
 const mocks = vi.hoisted(() => ({
   getOAuthConnections: vi.fn(),
+  getGoogleCalendarEvents: vi.fn(),
   startOAuthConnection: vi.fn(),
   revokeOAuthConnection: vi.fn(),
   updateOAuthNotificationPreference: vi.fn(),
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/oauthConnections', () => ({
   oauthConnectionsAPI: {
     getOAuthConnections: mocks.getOAuthConnections,
+    getGoogleCalendarEvents: mocks.getGoogleCalendarEvents,
     startOAuthConnection: mocks.startOAuthConnection,
     revokeOAuthConnection: mocks.revokeOAuthConnection,
     updateOAuthNotificationPreference: mocks.updateOAuthNotificationPreference,
@@ -95,6 +97,7 @@ describe('ProfileOAuthConnectionsCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.getOAuthConnections.mockResolvedValue(connectedState())
+    mocks.getGoogleCalendarEvents.mockResolvedValue([])
     mocks.startOAuthConnection.mockResolvedValue(undefined)
     mocks.revokeOAuthConnection.mockResolvedValue(undefined)
     mocks.updateOAuthNotificationPreference.mockResolvedValue(undefined)
@@ -147,6 +150,42 @@ describe('ProfileOAuthConnectionsCard', () => {
     expect(mocks.revokeOAuthConnection).toHaveBeenCalledWith('linuxdo')
     expect(wrapper.find('[data-testid="oauth-revoke-linuxdo"]').exists()).toBe(false)
     expect(mocks.showSuccess).toHaveBeenCalled()
+  })
+
+  // A consented Google calendar capability loads the owner's events into the
+  // read-only list; without that consent nothing is requested.
+  it('shows google calendar events read-only when consented', async () => {
+    const wrapper = mountCard()
+    await flushPromises()
+    expect(mocks.getGoogleCalendarEvents).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="oauth-google-calendar"]').exists()).toBe(false)
+
+    const state = connectedState()
+    state.catalog.push({
+      provider: 'google',
+      key: 'calendar.read',
+      description: 'Read calendar',
+      enabled: true,
+      consented: true,
+    })
+    mocks.getOAuthConnections.mockResolvedValue(state)
+    mocks.getGoogleCalendarEvents.mockResolvedValue([
+      {
+        id: 'evt-1',
+        summary: 'Dentist',
+        start: '2026-12-26T09:00:00Z',
+        end: '2026-12-26T10:00:00Z',
+        location: 'Clinic',
+      },
+    ])
+    const consented = mountCard()
+    await flushPromises()
+
+    expect(mocks.getGoogleCalendarEvents).toHaveBeenCalledTimes(1)
+    const calendar = consented.get('[data-testid="oauth-google-calendar"]')
+    expect(calendar.text()).toContain('Dentist')
+    expect(calendar.text()).toContain('Clinic')
+    expect(calendar.text()).toContain('profile.oauthConnections.calendar.description')
   })
 
   // Live notification preferences render as enabled switches. The test protects the
