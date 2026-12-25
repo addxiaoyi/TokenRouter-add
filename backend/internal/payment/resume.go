@@ -352,17 +352,22 @@ func ResumeVisibleMethodSourceSettingKey(method string) string {
 
 // CanonicalizeReturnURL validates an optional absolute HTTP/HTTPS result
 // destination and rebuilds it from accepted scheme/host and the fixed internal
-// path. Blank input returns empty,nil; malformed authority/path or disallowed
-// host returns INVALID_RETURN_URL.
+// path. Blank input returns empty,nil; malformed authority/path returns
+// INVALID_RETURN_URL.
 //
 // Userinfo and host parameter delimiters are rejected before host comparison
 // because provider return fields can enter signature input. Request host or
 // parsed referer host can authorize host/port using ResumeSameOriginHost,
-// which does not compare schemes or default-port equivalence. Rebuilding
-// removes caller query, fragment and encoded path spelling;
-// ResumeBuildPaymentReturnURL adds server order/session parameters afterward.
-// Callers retain that separation before passing a redirect to payment
-// adapters.
+// which does not compare schemes or default-port equivalence. A return host
+// matching neither is rewritten to the request host instead of rejected:
+// alternate entry domains (for example a CDN mirror) serve the same frontend
+// while the origin pull rewrites Host and Referer to the canonical site host,
+// so the browser-supplied origin legitimately differs from both observations.
+// Rewriting keeps the destination on the request host with the fixed internal
+// path, so it cannot become an open redirect. Rebuilding removes caller
+// query, fragment and encoded path spelling; ResumeBuildPaymentReturnURL adds
+// server order/session parameters afterward. Callers retain that separation
+// before passing a redirect to payment adapters.
 // @project-doc docs/domains/payments_and_entitlements.md#callback_security
 func CanonicalizeReturnURL(raw string, srcHost string, srcURL string) (string, error) {
 	raw = strings.TrimSpace(raw)
@@ -388,15 +393,24 @@ func CanonicalizeReturnURL(raw string, srcHost string, srcURL string) (string, e
 	if parsed.Path != ResumePaymentResultReturnPath {
 		return "", infraerrors.BadRequest("INVALID_RETURN_URL", "return_url must target the canonical internal payment result page")
 	}
+	host := parsed.Host
 	if !ResumeAllowedReturnURLHost(parsed.Host, srcHost, srcURL) {
-		return "", infraerrors.BadRequest("INVALID_RETURN_URL", "return_url must use the same host as the current site or browser origin")
+		// The browser origin can be an alternate entry domain whose CDN pull
+		// rewrites Host and Referer to the canonical site host. Rewrite the
+		// destination to the request host rather than failing checkout; the
+		// fixed internal path below keeps this from becoming an open redirect.
+		requestHost := strings.TrimSpace(srcHost)
+		if requestHost == "" || strings.ContainsAny(requestHost, "&=/\\?#@ \t\r\n") {
+			return "", infraerrors.BadRequest("INVALID_RETURN_URL", "return_url must use the same host as the current site or browser origin")
+		}
+		host = requestHost
 	}
 	// Rebuild the accepted scheme, host and fixed path so user query/fragment and
 	// alternate encoded path spelling disappear together. Server order/session
 	// values are added only after this canonical result returns.
 	canonical := url.URL{
 		Scheme: parsed.Scheme,
-		Host:   parsed.Host,
+		Host:   host,
 		Path:   ResumePaymentResultReturnPath,
 	}
 	return canonical.String(), nil

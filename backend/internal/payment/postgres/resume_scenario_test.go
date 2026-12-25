@@ -80,14 +80,24 @@ func TestCanonicalizeReturnURLRejectsRelativeURL(t *testing.T) {
 	}
 }
 
-// TestCanonicalizeReturnURLRejectsExternalHost supplies a result URL on a host
-// differing from the request host. It expects rejection when no approved
-// frontend-host observation is supplied.
-func TestCanonicalizeReturnURLRejectsExternalHost(t *testing.T) {
+// TestCanonicalizeReturnURLRewritesExternalHost supplies a result URL on a
+// host differing from the request host and referer, as happens when checkout
+// runs on an alternate entry domain whose CDN pull rewrites Host and Referer
+// to the canonical site host. It expects the destination to be rewritten to
+// the request host with the fixed internal path, never kept external.
+func TestCanonicalizeReturnURLRewritesExternalHost(t *testing.T) {
 	t.Parallel()
 
-	if _, err := payment.CanonicalizeReturnURL("https://evil.example/payment/result", "app.example.com", ""); err == nil {
-		t.Fatal("CanonicalizeReturnURL should reject external hosts")
+	got, err := payment.CanonicalizeReturnURL(
+		"https://cdn.example.net/payment/result",
+		"app.example.com",
+		"https://app.example.com/purchase",
+	)
+	if err != nil {
+		t.Fatalf("CanonicalizeReturnURL returned error: %v", err)
+	}
+	if got != "https://app.example.com/payment/result" {
+		t.Fatalf("CanonicalizeReturnURL = %q, want %q", got, "https://app.example.com/payment/result")
 	}
 }
 

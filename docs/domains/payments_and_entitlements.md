@@ -179,7 +179,7 @@ Webhook 路由不使用用户 JWT，依靠提供商验签、订单绑定和金�
 
 结果页与查单错误处理：
 
-- 结果页地址：`CanonicalizeReturnURL` 拒绝 userinfo 及主机名中的 `&`、`=`，以校验后的 scheme、host 和 `/payment/result` 重建 URL，再拼接 `order_id`、`out_trade_no`、`resume_token` 和 `status`。参数仅用于找回和展示，确认依赖上游查单与回调验签。
+- 结果页地址：`CanonicalizeReturnURL` 拒绝 userinfo 及主机名中的 `&`、`=`，以校验后的 scheme、host 和 `/payment/result` 重建 URL，再拼接 `order_id`、`out_trade_no`、`resume_token` 和 `status`。return_url 主机与请求 Host、Referer 均不一致时（例如经 CDN 备用入口域名访问、回源改写了 Host 与 Referer），主机重写为请求 Host 而非拒绝下单，路径仍固定为站内结果页，不构成开放重定向。参数仅用于找回和展示，确认依赖上游查单与回调验签。
 - 统一入口：主动 verify、查单、后台 reconcile 与回调共用同一状态迁移和履约函数，加余额只在履约函数中发生。
 - V1 查单兼容与脱敏：易支付查单在单次 POST 的 URL query 和表单中同时提交相同参数。传输失败输出固定错误文本，仅保留取消和超时标识，不把可能包含商户密钥的底层错误带入调用方错误链。
 - 查单结果语义：HTTP 与业务状态均成功才解析订单；已支付需有效金额和真实交易号，返回的商户和订单号如存在须匹配。查单失败、未支付或字段冲突时拒绝成功通知待渠道重试。渠道明确返回订单不存在时：连接测试视为可达，取消和过期视为未付款（兼容未打开收银台的弹窗订单），成功回调仍拒绝。
