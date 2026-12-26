@@ -65,6 +65,8 @@ const (
 	FieldBalanceNotifyExtraEmails = "balance_notify_extra_emails"
 	// FieldTotalRecharged holds the string denoting the total_recharged field in the database.
 	FieldTotalRecharged = "total_recharged"
+	// FieldTrainingDataConsent holds the string denoting the training_data_consent field in the database.
+	FieldTrainingDataConsent = "training_data_consent"
 	// FieldRpmLimit holds the string denoting the rpm_limit field in the database.
 	FieldRpmLimit = "rpm_limit"
 	// FieldAPIKeyLimit holds the string denoting the api_key_limit field in the database.
@@ -250,6 +252,7 @@ var Columns = []string{
 	FieldBalanceNotifyThreshold,
 	FieldBalanceNotifyExtraEmails,
 	FieldTotalRecharged,
+	FieldTrainingDataConsent,
 	FieldRpmLimit,
 	FieldAPIKeyLimit,
 }
@@ -329,6 +332,8 @@ var (
 	DefaultBalanceNotifyExtraEmails string
 	// DefaultTotalRecharged holds the default value on creation for the "total_recharged" field.
 	DefaultTotalRecharged float64
+	// DefaultTrainingDataConsent holds the default value on creation for the "training_data_consent" field.
+	DefaultTrainingDataConsent bool
 	// DefaultRpmLimit holds the default value on creation for the "rpm_limit" field.
 	DefaultRpmLimit int
 	// DefaultAPIKeyLimit holds the default value on creation for the "api_key_limit" field.
@@ -468,6 +473,11 @@ func ByBalanceNotifyExtraEmails(opts ...sql.OrderTermOption) OrderOption {
 // ByTotalRecharged orders the results by the total_recharged field.
 func ByTotalRecharged(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTotalRecharged, opts...).ToFunc()
+}
+
+// ByTrainingDataConsent orders the results by the training_data_consent field.
+func ByTrainingDataConsent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTrainingDataConsent, opts...).ToFunc()
 }
 
 // ByRpmLimit orders the results by the rpm_limit field.

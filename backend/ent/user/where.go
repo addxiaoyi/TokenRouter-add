@@ -180,6 +180,11 @@ func TotalRecharged(v float64) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldTotalRecharged, v))
 }
 
+// TrainingDataConsent applies equality check predicate on the "training_data_consent" field. It's identical to TrainingDataConsentEQ.
+func TrainingDataConsent(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldTrainingDataConsent, v))
+}
+
 // RpmLimit applies equality check predicate on the "rpm_limit" field. It's identical to RpmLimitEQ.
 func RpmLimit(v int) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldRpmLimit, v))
@@ -1483,6 +1488,16 @@ func TotalRechargedLT(v float64) predicate.User {
 // TotalRechargedLTE applies the LTE predicate on the "total_recharged" field.
 func TotalRechargedLTE(v float64) predicate.User {
 	return predicate.User(sql.FieldLTE(FieldTotalRecharged, v))
+}
+
+// TrainingDataConsentEQ applies the EQ predicate on the "training_data_consent" field.
+func TrainingDataConsentEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldTrainingDataConsent, v))
+}
+
+// TrainingDataConsentNEQ applies the NEQ predicate on the "training_data_consent" field.
+func TrainingDataConsentNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldTrainingDataConsent, v))
 }
 
 // RpmLimitEQ applies the EQ predicate on the "rpm_limit" field.

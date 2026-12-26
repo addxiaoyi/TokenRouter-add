@@ -30,6 +30,12 @@
           <!-- The connection center loads its own catalog and granted connections. -->
           <ProfileOAuthConnectionsCard :user="user" />
 
+          <!-- Training-data consent is always available so users can opt out; no public setting gates it. -->
+          <ProfileTrainingDataConsentCard
+            v-if="user"
+            :enabled="user.training_data_consent ?? true"
+          />
+
           <ProfileBalanceNotifyCard
             v-if="user && balanceLowNotifyEnabled"
             :enabled="user.balance_notify_enabled ?? true"
@@ -48,6 +54,7 @@
 import { computed, onMounted, ref } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import ProfileBalanceNotifyCard from '@/components/user/profile/ProfileBalanceNotifyCard.vue'
+import ProfileTrainingDataConsentCard from '@/components/user/profile/ProfileTrainingDataConsentCard.vue'
 import ProfileInfoCard from '@/components/user/profile/ProfileInfoCard.vue'
 import ProfilePasswordForm from '@/components/user/profile/ProfilePasswordForm.vue'
 import ProfileTotpCard from '@/components/user/profile/ProfileTotpCard.vue'

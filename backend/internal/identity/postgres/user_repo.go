@@ -1916,6 +1916,7 @@ func IdentityApplyUserEntityToService(dst *identitycore.User, src *dbent.User) {
 	dst.SignupSource = src.SignupSource
 	dst.LastLoginAt = src.LastLoginAt
 	dst.LastActiveAt = src.LastActiveAt
+	dst.TrainingDataConsent = src.TrainingDataConsent
 	dst.CreatedAt = src.CreatedAt
 	dst.UpdatedAt = src.UpdatedAt
 }
@@ -2015,13 +2016,18 @@ func (r *UserStore) IdentityUpdateWithClient(ctx context.Context, client *dbent.
 	if fields.BalanceNotifyExtraEmails {
 		updateOp = updateOp.SetBalanceNotifyExtraEmails(IdentityMarshalExtraEmails(userIn.BalanceNotifyExtraEmails))
 	}
+	if fields.TrainingDataConsent {
+		updateOp = updateOp.SetTrainingDataConsent(userIn.TrainingDataConsent)
+	}
 	return updateOp.Save(ctx)
 }
 
 // IdentityCreateWithClient stores prepared account fields through the caller
 // client and applies initial funds through billing. Signup source receives its
 // supported default, and the enclosing creator owns permissions, email
-// identity, and transaction completion.
+// identity, and transaction completion. TrainingDataConsent is deliberately
+// not set here so the Ent/database default (true) applies instead of the
+// domain zero value.
 func (r *UserStore) IdentityCreateWithClient(ctx context.Context, client *dbent.Client, userIn *identitycore.User) (*dbent.User, error) {
 	createOp := client.User.Create().
 		SetEmail(userIn.Email).

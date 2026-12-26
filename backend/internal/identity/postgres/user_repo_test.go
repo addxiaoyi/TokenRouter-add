@@ -427,3 +427,43 @@ func seedAliasUser(t *testing.T, repo *UserStore, email string) *identity.User {
 	require.NoError(t, repo.Create(context.Background(), user))
 	return user
 }
+
+// TestUserRepositoryTrainingDataConsentDefaultsAndMaskedUpdate creates an
+// account without setting consent, then opts out through the field mask and
+// finally renames without the mask. Creation must keep the default true
+// instead of writing the zero value, the masked update must persist false,
+// and the unmasked rename must leave consent untouched.
+func TestUserRepositoryTrainingDataConsentDefaultsAndMaskedUpdate(t *testing.T) {
+	repo, _ := newUserEntRepo(t)
+	ctx := context.Background()
+
+	user := &identity.User{
+		Email:        "consent@example.com",
+		Username:     "consent-user",
+		PasswordHash: "hash",
+		Role:         identity.RoleUser,
+		Status:       identity.StatusActive,
+	}
+	require.NoError(t, repo.Create(ctx, user))
+	require.True(t, user.TrainingDataConsent, "creation must apply the default true")
+
+	got, err := repo.GetByID(ctx, user.ID)
+	require.NoError(t, err)
+	require.True(t, got.TrainingDataConsent)
+
+	got.TrainingDataConsent = false
+	require.NoError(t, repo.Update(ctx, got, identity.UserUpdateFields{TrainingDataConsent: true}))
+
+	got, err = repo.GetByID(ctx, user.ID)
+	require.NoError(t, err)
+	require.False(t, got.TrainingDataConsent)
+
+	got.TrainingDataConsent = true
+	got.Username = "consent-renamed"
+	require.NoError(t, repo.Update(ctx, got, identity.UserUpdateFields{Username: true}))
+
+	got, err = repo.GetByID(ctx, user.ID)
+	require.NoError(t, err)
+	require.Equal(t, "consent-renamed", got.Username)
+	require.False(t, got.TrainingDataConsent, "unmasked update must not write consent")
+}

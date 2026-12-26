@@ -1442,6 +1442,11 @@ func TestUpdateProfile_OnlyDeclaresRequestedColumns(t *testing.T) {
 			want: identity.UserUpdateFields{BalanceNotifySettings: true},
 		},
 		{
+			name: "training data consent off only",
+			req:  identity.UpdateProfileRequest{TrainingDataConsent: boolPtr(false)},
+			want: identity.UserUpdateFields{TrainingDataConsent: true},
+		},
+		{
 			name: "username and notify threshold",
 			req:  identity.UpdateProfileRequest{Username: &username, BalanceNotifyThreshold: float64Ptr(1.5)},
 			want: identity.UserUpdateFields{Username: true, BalanceNotifySettings: true},

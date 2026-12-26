@@ -2730,12 +2730,16 @@ func init() {
 	userDescTotalRecharged := userFields[21].Descriptor()
 	// user.DefaultTotalRecharged holds the default value on creation for the total_recharged field.
 	user.DefaultTotalRecharged = userDescTotalRecharged.Default.(float64)
+	// userDescTrainingDataConsent is the schema descriptor for training_data_consent field.
+	userDescTrainingDataConsent := userFields[22].Descriptor()
+	// user.DefaultTrainingDataConsent holds the default value on creation for the training_data_consent field.
+	user.DefaultTrainingDataConsent = userDescTrainingDataConsent.Default.(bool)
 	// userDescRpmLimit is the schema descriptor for rpm_limit field.
-	userDescRpmLimit := userFields[22].Descriptor()
+	userDescRpmLimit := userFields[23].Descriptor()
 	// user.DefaultRpmLimit holds the default value on creation for the rpm_limit field.
 	user.DefaultRpmLimit = userDescRpmLimit.Default.(int)
 	// userDescAPIKeyLimit is the schema descriptor for api_key_limit field.
-	userDescAPIKeyLimit := userFields[23].Descriptor()
+	userDescAPIKeyLimit := userFields[24].Descriptor()
 	// user.DefaultAPIKeyLimit holds the default value on creation for the api_key_limit field.
 	user.DefaultAPIKeyLimit = userDescAPIKeyLimit.Default.(int)
 	// user.APIKeyLimitValidator is a validator for the "api_key_limit" field. It is called by the builders before save.

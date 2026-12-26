@@ -112,6 +112,9 @@ type APIKeyAuthActorSnapshot struct {
 	Status   string `json:"status"`   // member account lifecycle state
 	Email    string `json:"email"`    // member account email address
 	Username string `json:"username"` // member account display username
+	// TrainingDataConsent carries the assigned member's raw-capture consent;
+	// the actor's decision, not the payer's, gates capture for team keys.
+	TrainingDataConsent bool `json:"training_data_consent"`
 }
 
 // APIKeyAuthTeamSnapshot stores the team identity and state checked during
@@ -142,6 +145,9 @@ type APIKeyAuthUserSnapshot struct {
 	// thresholds at that consumer.
 	// balance notice enablement flag.
 	BalanceNotifyEnabled bool `json:"balance_notify_enabled"`
+	// TrainingDataConsent carries the payer's raw-capture consent for personal
+	// credentials, where the payer is also the acting user.
+	TrainingDataConsent bool `json:"training_data_consent"`
 	// configured balance threshold mode.
 	BalanceNotifyThresholdType string `json:"balance_notify_threshold_type"`
 	// optional configured balance threshold.

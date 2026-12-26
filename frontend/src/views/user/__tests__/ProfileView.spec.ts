@@ -57,6 +57,7 @@ describe('ProfileView', () => {
       concurrency: 2,
       status: 'active',
       allowed_groups: null,
+      training_data_consent: true,
       balance_notify_enabled: true,
       balance_notify_threshold: null,
       balance_notify_extra_emails: [],
@@ -77,7 +78,8 @@ describe('ProfileView', () => {
   })
 
   // The profile page loads ordinary account and public settings data. The test protects
-  // placement of password and TOTP sections inside the profile card's companion column.
+  // placement of password, TOTP, and training-data consent sections inside the profile
+  // card's companion column, with consent shown without any public-setting gate.
   it('renders the profile shell with security cards in the info card side column', async () => {
     const wrapper = mount(ProfileView, {
       global: {
@@ -92,6 +94,13 @@ describe('ProfileView', () => {
           },
           ProfilePasswordForm: { template: '<div data-testid="profile-password-form" />' },
           ProfileTotpCard: { template: '<div data-testid="profile-totp-card" />' },
+          ProfilePasskeyCard: { template: '<div data-testid="profile-passkey-card" />' },
+          ProfileOAuthConnectionsCard: {
+            template: '<div data-testid="profile-oauth-connections-card" />',
+          },
+          ProfileTrainingDataConsentCard: {
+            template: '<div data-testid="profile-training-data-consent-card" />',
+          },
           Icon: true,
         },
       },
@@ -106,6 +115,9 @@ describe('ProfileView', () => {
     expect(wrapper.get('[data-testid="profile-shell"]').html()).toContain('profile-totp-card')
     expect(wrapper.get('[data-testid="profile-info-card"]').html()).toContain(
       'profile-password-form',
+    )
+    expect(wrapper.get('[data-testid="profile-info-card"]').html()).toContain(
+      'profile-training-data-consent-card',
     )
   })
 })

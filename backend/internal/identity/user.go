@@ -147,6 +147,11 @@ type User struct {
 	BalanceNotifyExtraEmails []NotifyEmailEntry // saved additional notification recipients
 	TotalRecharged           float64            // cumulative recharge amount in USD
 
+	// TrainingDataConsent records whether the user's request data may be
+	// used for model training. It defaults to true at account creation and
+	// the user can turn it off from their profile.
+	TrainingDataConsent bool // training data consent switch
+
 	// RPMLimit is the per-user requests-per-minute limit; zero means unlimited. It
 	// applies when the group has no rpm_limit and the user/group pair has no
 	// rpm_override, using rpm:u:{userID}:{min}.

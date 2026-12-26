@@ -2145,6 +2145,7 @@ var (
 		{Name: "balance_notify_threshold", Type: field.TypeFloat64, Nullable: true, SchemaType: map[string]string{"postgres": "decimal(20,8)"}},
 		{Name: "balance_notify_extra_emails", Type: field.TypeString, Default: "[]", SchemaType: map[string]string{"postgres": "text"}},
 		{Name: "total_recharged", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(20,8)"}},
+		{Name: "training_data_consent", Type: field.TypeBool, Default: true},
 		{Name: "rpm_limit", Type: field.TypeInt, Default: 0},
 		{Name: "api_key_limit", Type: field.TypeInt, Default: 100},
 	}

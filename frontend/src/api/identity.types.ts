@@ -95,6 +95,7 @@ export interface User {
   status: 'active' | 'disabled' // Current account access status.
   allowed_groups: number[] | null // Permitted exclusive group identifiers.
   disabled_public_groups?: number[] | null // Disabled public group identifiers.
+  training_data_consent: boolean // Training-data collection consent switch.
   balance_notify_enabled: boolean // Low-balance notification switch.
   balance_notify_threshold: number | null // Low-balance notification threshold.
   balance_notify_extra_emails: NotifyEmailEntry[] // Additional balance notification recipients.

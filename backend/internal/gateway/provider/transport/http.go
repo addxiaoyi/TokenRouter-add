@@ -12,6 +12,7 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/egress"
 	egressprovider "github.com/TokenFlux/TokenRouter/internal/egress/provider"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport/rawcapture"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	proxyinfra "github.com/TokenFlux/TokenRouter/internal/infra/httpclient/proxy"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/tlsfingerprint"
@@ -35,6 +36,11 @@ import (
 // compatibility failures exclude timeouts before updating the shared proxy
 // recovery policy, so timeout evidence alone cannot activate that recovery
 // path.
+//
+// Raw upstream capture is consent-gated inside the single exchange path:
+// a session begins only when the request context carries an affirmative
+// training-data consent for the acting user, so non-user traffic and users
+// who declined are never recorded.
 
 const (
 	// Pool defaults govern cached clients and connection limits when supplied
@@ -99,6 +105,10 @@ type Client struct {
 	source          func() *Options
 	pool            upstreamPool           // shared connection pool
 	transportPolicy egress.TransportPolicy // proxy protocol recovery state
+	// capturer records raw upstream exchanges for allowlisted models. It is
+	// consulted only after the request context proves training-data consent;
+	// a nil capturer disables capture.
+	capturer *rawcapture.Capturer
 }
 
 // httpClientForEgressPolicy supplies request-specific redirect checks through a
@@ -439,9 +449,11 @@ func defaultPoolSettings(cfg *Options) poolSettings {
 
 // New creates a Client with a shared technical upstream pool and an options
 // source. The source is read when preparing requests; nil selects built-in
-// settings, and callers release successful response bodies.
+// settings, and callers release successful response bodies. Raw capture is
+// configured from the environment and stays inert until both its opt-in and
+// a per-request training-data consent are present.
 func New(source func() *Options) *Client {
-	return &Client{source: source, pool: httpclient.NewUpstreamPool()}
+	return &Client{source: source, pool: httpclient.NewUpstreamPool(), capturer: rawcapture.NewFromEnv()}
 }
 
 // options reads the application options source or returns nil for a missing
@@ -514,32 +526,36 @@ func (s *Client) transportOptions(req *http.Request, proxyURL string, providerID
 	return opts, nil
 }
 
-// Do applies Grok identity headers, validates the destination, and exchanges
-// through the resolved pool. Successful responses remain open for the caller;
-// closing their bodies releases pool accounting after the caller finishes
-// reading.
+// Do exchanges req through the resolved pool without a TLS fingerprint.
+// Successful responses remain open for the caller; closing their bodies
+// releases pool accounting after the caller finishes reading.
 func (s *Client) Do(req *http.Request, proxyURL string, providerID int64, concurrency int) (*http.Response, error) {
-	applyGrokCLIProxyHeaders(req)
-	if err := s.validateRequestHost(req); err != nil {
-		return nil, err
-	}
-	opts, err := s.transportOptions(req, proxyURL, providerID, concurrency, nil)
-	if err != nil {
-		return nil, err
-	}
-	return s.pool.Do(req, opts)
+	return s.exchange(req, proxyURL, providerID, concurrency, nil)
 }
 
 // DoWithTLS sends through the technical pool with a selected TLS fingerprint
-// after destination validation. A nil profile or plain HTTP target delegates to
-// Do with the configured proxy; callers close successful response bodies after
-// reading.
+// after destination validation. A nil profile or plain HTTP target exchanges
+// without a fingerprint while retaining the configured proxy; callers close
+// successful response bodies after reading.
 func (s *Client) DoWithTLS(req *http.Request, proxyURL string, providerID int64, concurrency int, profile *tlsfingerprint.Profile) (*http.Response, error) {
 	// Plain HTTP has no TLS handshake to fingerprint, so retain proxy routing and
-	// ordinary validation by delegating the same request to Do.
+	// ordinary validation by exchanging without a profile.
 	if profile == nil || (req != nil && req.URL != nil && strings.EqualFold(req.URL.Scheme, "http")) {
-		return s.Do(req, proxyURL, providerID, concurrency)
+		profile = nil
 	}
+	return s.exchange(req, proxyURL, providerID, concurrency, profile)
+}
+
+// exchange is the single upstream exchange path behind Do and DoWithTLS, so
+// header application, destination validation and raw capture each happen
+// exactly once per call. Capture begins only when the request context carries
+// an affirmative training-data consent: a missing decision means non-user
+// traffic and a refused decision means the user declined, and both are
+// fail-closed. A captured response is teed through WrapResponse and
+// finalises when the caller closes its body; a transport error without a
+// response is recorded through Fail. Session methods are nil-safe, so an
+// uncaptured call passes through unchanged.
+func (s *Client) exchange(req *http.Request, proxyURL string, providerID int64, concurrency int, profile *tlsfingerprint.Profile) (*http.Response, error) {
 	applyGrokCLIProxyHeaders(req)
 	if err := s.validateRequestHost(req); err != nil {
 		return nil, err
@@ -548,7 +564,23 @@ func (s *Client) DoWithTLS(req *http.Request, proxyURL string, providerID int64,
 	if err != nil {
 		return nil, err
 	}
-	return s.pool.Do(req, opts)
+	var session *rawcapture.Session
+	if userID, allowed, ok := rawcapture.TrainingConsentFromContext(req.Context()); ok && allowed {
+		// Begin after validation so rejected destinations are never recorded;
+		// a nil capturer or non-allowlisted model yields a nil session.
+		session = s.capturer.Begin(req, providerID, userID)
+	}
+	resp, err := s.pool.Do(req, opts)
+	if resp != nil {
+		// A response returned alongside an error (for example a rejected
+		// redirect) still owns a body; wrapping records it on close instead
+		// of finalising early through Fail.
+		return session.WrapResponse(resp), err
+	}
+	if err != nil {
+		session.Fail(err)
+	}
+	return resp, err
 }
 
 // CloseIdleConnections asks a capable pool to release its idle transports. A

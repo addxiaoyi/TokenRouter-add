@@ -34,6 +34,7 @@ export async function getProfile(): Promise<User> {
 export async function updateProfile(profile: {
   username?: string // Account display username.
   avatar_url?: string | null // Recorded avatar url.
+  training_data_consent?: boolean // Training-data collection consent.
   balance_notify_enabled?: boolean // Balance notify enabled.
   balance_notify_threshold?: number | null // Balance notify threshold.
   balance_notify_extra_emails?: NotifyEmailEntry[] // Balance notify extra emails.

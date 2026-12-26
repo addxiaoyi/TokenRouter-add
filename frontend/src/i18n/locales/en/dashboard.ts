@@ -983,6 +983,13 @@ export default {
         },
       },
     },
+    trainingDataConsent: {
+      title: 'Allow data collection for model training',
+      description:
+        'When this is on, the site collects model request and response data to train models, after removing credentials such as API keys. It is on by default, and you can turn it off at any time; once off, the site will no longer collect this data.',
+      enabled: 'On (collection allowed)',
+      disabled: 'Off (no collection)',
+    },
     balanceNotify: {
       title: 'Balance Low Notification',
       description: 'Send email alert when account balance falls below threshold',

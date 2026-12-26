@@ -944,6 +944,13 @@ export default {
         },
       },
     },
+    trainingDataConsent: {
+      title: '允许收集数据训练模型',
+      description:
+        '开启时，本站会收集经脱敏处理（去除 API 密钥等凭据）的模型调用请求与回复数据，用于训练模型。此选项默认开启，你可随时关闭；关闭后本站将不再收集此类数据。',
+      enabled: '已开启（允许收集）',
+      disabled: '已关闭（不收集）',
+    },
     balanceNotify: {
       title: '余额不足提醒',
       description: '当账户余额低于阈值时发送邮件提醒',

@@ -64,6 +64,7 @@ func UserFromEntity(u *dbent.User) *identitycore.User {
 		BalanceNotifyThresholdType: u.BalanceNotifyThresholdType,
 		BalanceNotifyThreshold:     u.BalanceNotifyThreshold,
 		TotalRecharged:             u.TotalRecharged,
+		TrainingDataConsent:        u.TrainingDataConsent,
 		RPMLimit:                   u.RpmLimit,
 		APIKeyLimit:                u.APIKeyLimit,
 		CreatedAt:                  u.CreatedAt,

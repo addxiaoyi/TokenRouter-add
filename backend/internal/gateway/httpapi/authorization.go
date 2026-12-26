@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	keyhttp "github.com/TokenFlux/TokenRouter/internal/apikey/httpapi"
 	"github.com/TokenFlux/TokenRouter/internal/billing"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport/rawcapture"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
 )
 
@@ -23,6 +25,12 @@ import (
 // authenticated actor data remains available for ownership reporting. Standard
 // and Google endpoints share these checks but write different error shapes and
 // bind funding details at their respective points in the flow.
+//
+// Both authorization paths also publish the acting user's training-data
+// consent into the standard request context beside the access snapshot. The
+// provider transport reads that value to gate raw upstream capture, and
+// because it is a separate context value, snapshot-copying helpers such as
+// WithFastModePolicy and WithRuntimeAPIKey preserve it unchanged.
 //
 // Consumption eligibility and request-capacity reservation are separate decisions.
 // Usage and existing-task operations can skip funding enforcement, while model
@@ -117,6 +125,22 @@ func EffectiveAPIKey(c *gin.Context) (*apikey.APIKey, bool) {
 	return key, ok
 }
 
+// withTrainingConsent publishes the acting user's training-data consent
+// decision into ctx for the provider transport's raw-capture gate. The actor
+// decides: a team credential's assigned member (ActorUser) supplies both the
+// user ID and the decision, while personal credentials fall back to the key
+// user. The value lives beside the access snapshot rather than inside it, so
+// WithFastModePolicy, WithForceClaude1hCache and WithRuntimeAPIKey, which
+// copy the snapshot into a wrapped context, cannot drop or overwrite it. A
+// refused decision is stored explicitly; capture treats it and a missing
+// value alike as no consent.
+func withTrainingConsent(ctx context.Context, apiKey *apikey.APIKey) context.Context {
+	if apiKey.ActorUser != nil {
+		return rawcapture.WithTrainingConsent(ctx, apiKey.ActorUser.ID, apiKey.ActorUser.TrainingDataConsent)
+	}
+	return rawcapture.WithTrainingConsent(ctx, apiKey.User.ID, apiKey.User.TrainingDataConsent)
+}
+
 // NewAPIKeyAuthorization constructs standard gateway authentication and admission.
 // The returned middleware resolves composite groups before key model aliases,
 // checks group permissions and funding, then publishes the selected key for
@@ -155,6 +179,7 @@ func NewAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscriptionSer
 		requestAccess := *access
 		requestAccess.PayerUserID = apiKey.User.ID
 		ctx := apikey.WithAccessSnapshot(c.Request.Context(), requestAccess)
+		ctx = withTrainingConsent(ctx, apiKey)
 		ctx = apikey.WithFastModePolicy(ctx, apiKey.FastModePolicy)
 		c.Request = c.Request.WithContext(apikey.WithForceClaude1hCache(ctx, apiKey.ForceClaude1hCache))
 		ApplyAPIKeyModelRedirect(c, apiKey)
@@ -287,6 +312,7 @@ func NewGoogleAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscript
 		requestAccess := *access
 		requestAccess.PayerUserID = apiKey.User.ID
 		ctx := apikey.WithAccessSnapshot(c.Request.Context(), requestAccess)
+		ctx = withTrainingConsent(ctx, apiKey)
 		ctx = apikey.WithFastModePolicy(ctx, apiKey.FastModePolicy)
 		c.Request = c.Request.WithContext(apikey.WithForceClaude1hCache(ctx, apiKey.ForceClaude1hCache))
 		ApplyAPIKeyModelRedirect(c, apiKey)

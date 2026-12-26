@@ -61,6 +61,9 @@ type User[K any] struct {
 	// Copied notification recipient entries.
 	BalanceNotifyExtraEmails []NotifyEmailEntry `json:"balance_notify_extra_emails"`
 	TotalRecharged           float64            `json:"total_recharged"` // USD
+	// TrainingDataConsent records whether the user's request data may be
+	// used for model training; it defaults to true and can be turned off.
+	TrainingDataConsent bool `json:"training_data_consent"` // training data consent switch
 
 	// RPMLimit is the user RPM limit, with zero meaning unlimited. Gateway checks
 	// use it when the selected group and user/group override supply no RPM limit.
@@ -135,6 +138,7 @@ func UserFromIdentityShallow[K any](u *identity.User) *User[K] {
 		BalanceNotifyThreshold:     u.BalanceNotifyThreshold,
 		BalanceNotifyExtraEmails:   NotifyEmailEntriesFromIdentity(u.BalanceNotifyExtraEmails),
 		TotalRecharged:             u.TotalRecharged,
+		TrainingDataConsent:        u.TrainingDataConsent,
 		RPMLimit:                   u.RPMLimit,
 		APIKeyLimit:                u.APIKeyLimit,
 		DeletedAt:                  u.DeletedAt,

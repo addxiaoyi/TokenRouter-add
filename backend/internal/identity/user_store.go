@@ -70,6 +70,7 @@ type UserUpdateFields struct {
 	// unchanged unless its separate field is also selected.
 	BalanceNotifySettings    bool // selected balance notification threshold controls
 	BalanceNotifyExtraEmails bool // selected notification recipient email list
+	TrainingDataConsent      bool // selected training data consent switch
 	AllowedGroups            bool // selected authorized group relation list
 	DisabledPublicGroups     bool // selected public group exclusion list
 }
@@ -436,10 +437,10 @@ type UpdateProfileRequest struct {
 	// ProfileUpdateProfile normalizes it and rejects an unusable value before
 	// its account write.
 	// PreferredLocale, Email, Username, AvatarURL, Concurrency,
-	// BalanceNotifyEnabled and BalanceNotifyThreshold use nil to omit their
-	// individual update. ProfileUpdateProfile applies supplied pointers in its
-	// validation/write sequence, while ClearPreferredLocale separately requests
-	// clearing.
+	// BalanceNotifyEnabled, BalanceNotifyThreshold and TrainingDataConsent use
+	// nil to omit their individual update. ProfileUpdateProfile applies
+	// supplied pointers in its validation/write sequence, while
+	// ClearPreferredLocale separately requests clearing.
 	PreferredLocale *string `json:"preferred_locale"`
 	// Email is recognized as a submitted field but rejected by
 	// ProfileUpdateProfile. Callers use verified email binding rather than this
@@ -456,6 +457,7 @@ type UpdateProfileRequest struct {
 	// Nonpositive input clears that override so later notification readers use
 	// their configured global threshold.
 	BalanceNotifyThreshold *float64 `json:"balance_notify_threshold"`
+	TrainingDataConsent    *bool    `json:"training_data_consent"` // selected training data consent switch
 }
 
 // UserAvatar carries the separately stored avatar representation and its

@@ -178,6 +178,13 @@ func (User) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "decimal(20,8)"}).
 			Default(0),
 
+		// training_data_consent records whether the user's request data may
+		// be used for model training. It defaults to true; the user can turn
+		// it off from their profile, and creation paths must not write the
+		// zero value over this default.
+		field.Bool("training_data_consent").
+			Default(true),
+
 		// rpm_limit is the user-wide admission limit checked after group limits.
 		// Zero disables this user's limit while other request and group checks
 		// continue to apply at their own admission stages.

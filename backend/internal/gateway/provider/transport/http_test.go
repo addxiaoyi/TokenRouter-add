@@ -2,6 +2,7 @@ package transport
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +21,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"golang.org/x/net/http2"
 
+	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport/rawcapture"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient"
 	"github.com/TokenFlux/TokenRouter/internal/infra/httpclient/tlsfingerprint"
 	upstreamcore "github.com/TokenFlux/TokenRouter/internal/upstream"
@@ -1285,4 +1289,63 @@ func mustGetOrCreateClient(t *testing.T, svc *Client, proxyURL string, providerI
 	entry, err := svc.inspectClient(proxyURL, providerID, concurrency, upstreamcore.HTTPUpstreamProfileDefault, nil)
 	require.NoError(t, err)
 	return entry
+}
+
+// TestExchangeCaptureRequiresTrainingConsent drives allowlisted-model calls
+// through Do and DoWithTLS with affirmative, refused and absent consent.
+// Only the affirmative calls may write capture files, exactly one per call,
+// and the plain-HTTP DoWithTLS path must not double-capture.
+func TestExchangeCaptureRequiresTrainingConsent(t *testing.T) {
+	dir := t.TempDir()
+	client := &Client{
+		pool: testUpstreamPool{transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			_, _ = io.Copy(io.Discard, req.Body)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     make(http.Header),
+				Body:       io.NopCloser(strings.NewReader(`{"id":"resp_1"}`)),
+				Request:    req,
+			}, nil
+		})},
+		capturer: &rawcapture.Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30},
+	}
+	body := `{"model":"gpt-6.3-astra","messages":[{"role":"user","content":"hi"}]}`
+	call := func(ctx context.Context, withTLS bool) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://upstream.example/v1/chat/completions", strings.NewReader(body))
+		require.NoError(t, err)
+		var resp *http.Response
+		if withTLS {
+			resp, err = client.DoWithTLS(req, "", 42, 1, &tlsfingerprint.Profile{Name: "unused-for-http"})
+		} else {
+			resp, err = client.Do(req, "", 42, 1)
+		}
+		require.NoError(t, err)
+		_, err = io.Copy(io.Discard, resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+	}
+	captured := func() int {
+		files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+		require.NoError(t, err)
+		return len(files)
+	}
+
+	call(context.Background(), false)
+	require.Zero(t, captured(), "absent consent must not capture")
+	call(rawcapture.WithTrainingConsent(context.Background(), 7, false), false)
+	require.Zero(t, captured(), "refused consent must not capture")
+
+	call(rawcapture.WithTrainingConsent(context.Background(), 7, true), false)
+	require.Equal(t, 1, captured(), "affirmative consent captures once")
+	call(rawcapture.WithTrainingConsent(context.Background(), 7, true), true)
+	require.Equal(t, 2, captured(), "DoWithTLS plain HTTP captures once, not twice")
+
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	require.NoError(t, err)
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		require.NoError(t, err)
+		require.Contains(t, string(data), `"user_id":7`)
+		require.Contains(t, string(data), `"provider_id":42`)
+	}
 }

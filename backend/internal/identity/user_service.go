@@ -502,7 +502,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID int64, req Updat
 		}
 		// Publish after the runner reports success. An externally owned transaction
 		// may still await commit, so its owner coordinates visibility beyond this callback result.
-		if s.authCacheInvalidator != nil && updated != nil && updated.Concurrency != oldConcurrency {
+		if s.authCacheInvalidator != nil && updated != nil && (updated.Concurrency != oldConcurrency || req.TrainingDataConsent != nil) {
 			s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
 		}
 		return updated, nil
@@ -514,7 +514,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID int64, req Updat
 	}
 	// Direct helper persistence completed; invalidate changed concurrency after
 	// that result so authentication reloads the selected account limit on later requests.
-	if s.authCacheInvalidator != nil && updated.Concurrency != oldConcurrency {
+	if s.authCacheInvalidator != nil && (updated.Concurrency != oldConcurrency || req.TrainingDataConsent != nil) {
 		s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
 	}
 	return updated, nil
@@ -581,6 +581,10 @@ func (s *UserService) ProfileUpdateProfile(ctx context.Context, userID int64, re
 	if req.BalanceNotifyEnabled != nil {
 		user.BalanceNotifyEnabled = *req.BalanceNotifyEnabled
 		fields.BalanceNotifySettings = true
+	}
+	if req.TrainingDataConsent != nil {
+		user.TrainingDataConsent = *req.TrainingDataConsent
+		fields.TrainingDataConsent = true
 	}
 	if req.BalanceNotifyThreshold != nil {
 		// Nonpositive profile thresholds restore the global threshold choice.

@@ -55,14 +55,15 @@ type UpdateProfileRequest struct {
 	// any supplied email value so credential changes use the verified binding
 	// operation.
 	Email json.RawMessage `json:"email"` // account or recipient email address
-	// Username, AvatarURL, BalanceNotifyEnabled, and BalanceNotifyThreshold
-	// retain nonnil edits, including zero or empty values. Omission and JSON null
-	// decode as nil for those fields; PreferredLocale uses separate raw presence
-	// handling.
+	// Username, AvatarURL, BalanceNotifyEnabled, BalanceNotifyThreshold, and
+	// TrainingDataConsent retain nonnil edits, including zero or empty values.
+	// Omission and JSON null decode as nil for those fields; PreferredLocale
+	// uses separate raw presence handling.
 	Username               *string  `json:"username"`                 // optional account display name edit
 	AvatarURL              *string  `json:"avatar_url"`               // profile avatar URL value
 	BalanceNotifyEnabled   *bool    `json:"balance_notify_enabled"`   // optional balance alert switch
 	BalanceNotifyThreshold *float64 `json:"balance_notify_threshold"` // optional alert threshold edit
+	TrainingDataConsent    *bool    `json:"training_data_consent"`    // optional training data consent switch
 }
 
 // UserProfileResponse combines account DTO data, identity summaries, and
@@ -278,6 +279,7 @@ func (h *UserHandler) UpdateProfile(c *gin.Context) {
 		AvatarURL:              req.AvatarURL,
 		BalanceNotifyEnabled:   req.BalanceNotifyEnabled,
 		BalanceNotifyThreshold: req.BalanceNotifyThreshold,
+		TrainingDataConsent:    req.TrainingDataConsent,
 	}
 	updatedUser, err := h.userService.UpdateProfile(c.Request.Context(), subject.UserID, svcReq)
 	if err != nil {

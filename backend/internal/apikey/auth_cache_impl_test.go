@@ -112,6 +112,16 @@ func migrateSnapshotPricingFields(value any) {
 			node["pricing_config_id"] = id
 			delete(node, "channel_id")
 		}
+		// User and actor snapshots gained training_data_consent after the
+		// fixture was saved; current serialization always emits it, defaulting
+		// to no consent for legacy data.
+		for _, key := range []string{"user", "actor_user"} {
+			if child, ok := node[key].(map[string]any); ok {
+				if _, present := child["training_data_consent"]; !present {
+					child["training_data_consent"] = false
+				}
+			}
+		}
 		// Group snapshots gained routing_only after the fixture was saved;
 		// current serialization always emits it.
 		if _, ok := node["session_isolation_enabled"]; ok {
