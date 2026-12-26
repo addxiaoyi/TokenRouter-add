@@ -16,6 +16,7 @@ import partnerPurchase from './partnerPurchase'
 import chat from './chat'
 import quality from './quality'
 import helaxisAuthorization from './helaxisAuthorization'
+import helaxisAccount from './helaxisAccount'
 import taskHistory from './taskHistory'
 import apiDocs from './apiDocs'
 import groupTemplates from './groupTemplates'
@@ -35,6 +36,7 @@ export default {
   permissions,
   quality,
   helaxisAuthorization,
+  helaxisAccount,
   taskHistory,
   chat,
   support,

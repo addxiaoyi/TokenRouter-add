@@ -13,14 +13,16 @@ import type { HelAxisAuthorizationRequest } from '@/api/helaxisAuthorization.typ
 
 /**
  * HelAxisAuthorizationView.vue lets the signed-in account review and approve a
- * desktop request (helAxis, Magpie, or OpenCode) for one personal routing
- * group, on both /authorize and the legacy /helaxis/authorize route. Copy
+ * desktop request (helAxis, Magpie, or OpenCode) for a personal routing group
+ * or, for HelAxis, the complete website account, on both authorization routes. Copy
  * names the requesting client and the issued key's lifetime from the review
- * response rather than assuming helAxis. The route supplies a
+ * response rather than assuming helAxis. HelAxis requests authorize the
+ * website account and every currently permitted group; other clients retain
+ * explicit single-group selection. The route supplies a
  * human-readable request code, and the existing dashboard session authorizes
  * the read and decision. The page displays the account rate override when
- * present, current models, credential lifetime, and the website deletion path.
- * Gateway credentials are delivered through the desktop exchange.
+ * present, current models, credential lifetime, and the website revocation path.
+ * Gateway credentials reach the desktop only through its separate polling exchange.
  *
  * Every route code starts a new review with an empty group selection. Request
  * generations keep earlier reads and approvals from replacing a newer review
@@ -62,6 +64,7 @@ let generation = 0
 const clientName = computed(() => request.value?.client_name ?? '')
 const displayClient = computed(() => clientName.value || t('helaxisAuthorization.clientFallback'))
 const keyLifetimeDays = computed(() => request.value?.key_lifetime_days ?? 30)
+const accountScoped = computed(() => request.value?.account_scoped === true)
 
 /** Model previews keep the consent summary compact while the full count remains visible. */
 const MAX_VISIBLE_MODELS = 8
@@ -157,26 +160,29 @@ async function loadAuthorization(): Promise<void> {
  * approve submits the reviewed request and the user's selected group through
  * the website session. It captures the current generation before submission so
  * a late decision for an earlier route cannot complete a newer review. While
- * submitting, selection stays fixed to the reviewed group. The success state
- * uses the group returned by the server, and failures leave the choice visible
- * with translated recovery guidance. Desktop credential delivery belongs to
- * the separate polling exchange.
+ * submitting, group selection stays fixed to the reviewed state. The success
+ * state names a returned group or the approved account scope. Failures leave
+ * the review visible with translated recovery guidance.
+ * Desktop credential delivery belongs to the separate polling exchange.
  */
 async function approve(): Promise<void> {
   const review = request.value
   const group = selectedGroup.value
-  if (!review || !group || submitting.value || complete.value) return
+  if (!review || (!accountScoped.value && !group) || submitting.value || complete.value) return
   const current = generation
   submitError.value = null
   submitting.value = true
   try {
     const approval = await approveHelAxisAuthorization({
       user_code: review.user_code,
-      group_id: group.id,
+      ...(accountScoped.value ? { account_scoped: true } : { group_id: group!.id }),
     })
     if (current !== generation) return
-    request.value = { ...review, groups: [approval.group] }
-    selectedGroupID.value = approval.group.id
+    request.value = {
+      ...review,
+      ...(approval.group ? { groups: [approval.group] } : {}),
+    }
+    if (approval.group?.id) selectedGroupID.value = approval.group.id
     complete.value = true
   } catch (error) {
     if (current === generation) submitError.value = authorizationError(error, 'approveFailed')
@@ -237,9 +243,11 @@ onBeforeUnmount(() => {
       <div v-else-if="complete" role="status" class="card space-y-4 p-5 sm:p-6">
         <p class="text-sm font-medium text-gray-950 dark:text-white">
           {{
-            t('helaxisAuthorization.approved', {
-              group: selectedGroup?.display_name || selectedGroup?.name || '',
-            })
+            accountScoped
+              ? t('helaxisAuthorization.accountApproved')
+              : t('helaxisAuthorization.approved', {
+                  group: selectedGroup?.display_name || selectedGroup?.name || '',
+                })
           }}
         </p>
         <p class="text-sm text-gray-600 dark:text-dark-300">
@@ -247,7 +255,12 @@ onBeforeUnmount(() => {
         </p>
         <p class="text-xs leading-relaxed text-gray-500 dark:text-dark-400">
           {{
-            t('helaxisAuthorization.scopeNotice', { days: keyLifetimeDays, client: displayClient })
+            accountScoped
+              ? t('helaxisAuthorization.permanentGrant')
+              : t('helaxisAuthorization.scopeNotice', {
+                  days: keyLifetimeDays,
+                  client: displayClient,
+                })
           }}
         </p>
       </div>
@@ -266,23 +279,40 @@ onBeforeUnmount(() => {
         </div>
 
         <label class="block space-y-2">
-          <span class="input-label">{{ t('helaxisAuthorization.chooseGroup') }}</span>
+          <span class="input-label">{{
+            accountScoped
+              ? t('helaxisAuthorization.accountScope')
+              : t('helaxisAuthorization.chooseGroup')
+          }}</span>
           <Select
             :model-value="selectedGroupID"
             :options="groupOptions"
             :aria-label="t('helaxisAuthorization.chooseGroup')"
             :placeholder="t('helaxisAuthorization.chooseGroup')"
-            :disabled="submitting || !request.groups.length"
+            :disabled="accountScoped || submitting || !request.groups.length"
             @update:model-value="selectedGroupID = typeof $event === 'number' ? $event : null"
           />
         </label>
+        <p v-if="accountScoped" role="status" class="text-sm text-gray-600 dark:text-dark-300">
+          {{ t('helaxisAuthorization.accountScopeDescription', { count: availableGroups.length }) }}
+        </p>
+        <p v-if="accountScoped" class="text-xs text-gray-500 dark:text-dark-400">
+          {{ t('helaxisAuthorization.permanentGrant') }}
+        </p>
 
         <p
-          v-if="!request.groups.length"
+          v-if="!accountScoped && !request.groups.length"
           role="status"
           class="text-sm text-gray-600 dark:text-dark-300"
         >
           {{ t('helaxisAuthorization.noGroups') }}
+        </p>
+        <p
+          v-else-if="accountScoped && !availableGroups.length"
+          role="status"
+          class="text-sm text-gray-600 dark:text-dark-300"
+        >
+          {{ t('helaxisAuthorization.accountNoGroups') }}
         </p>
         <p
           v-else-if="!availableGroups.length"
@@ -357,7 +387,7 @@ onBeforeUnmount(() => {
         <button
           type="submit"
           class="btn btn-primary w-full"
-          :disabled="submitting || !selectedGroup"
+          :disabled="submitting || (!accountScoped && !selectedGroup)"
         >
           <Icon
             v-if="submitting"
@@ -370,12 +400,22 @@ onBeforeUnmount(() => {
           {{
             submitting
               ? t('helaxisAuthorization.approving')
-              : t('helaxisAuthorization.approve', { client: displayClient })
+              : t(
+                  accountScoped
+                    ? 'helaxisAuthorization.approveAccount'
+                    : 'helaxisAuthorization.approve',
+                  { client: displayClient },
+                )
           }}
         </button>
         <p class="text-xs leading-relaxed text-gray-500 dark:text-dark-400">
           {{
-            t('helaxisAuthorization.scopeNotice', { days: keyLifetimeDays, client: displayClient })
+            t(
+              accountScoped
+                ? 'helaxisAuthorization.accountScopeNotice'
+                : 'helaxisAuthorization.scopeNotice',
+              { days: keyLifetimeDays, client: displayClient },
+            )
           }}
         </p>
       </form>

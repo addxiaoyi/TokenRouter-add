@@ -31,8 +31,9 @@ type APIKeyAuthSnapshot struct {
 	// join rejects reuse of this credential even when its team ID matches.
 	CreatedAt time.Time `json:"created_at"` // credential creation timestamp
 	// ordinary group binding identifier.
-	GroupID     *int64 `json:"group_id,omitempty"`
-	IsComposite bool   `json:"is_composite"` // prefix selection mode flag
+	GroupID     *int64  `json:"group_id,omitempty"`
+	IsComposite bool    `json:"is_composite"`         // prefix selection mode flag
+	ManagedBy   *string `json:"managed_by,omitempty"` // trusted credential provisioning owner
 	// ordered composite group snapshots.
 	CompositeGroups    []APIKeyAuthCompositeGroupSnapshot `json:"composite_groups,omitempty"`
 	Name               string                             `json:"name"`                  // saved credential display name

@@ -179,6 +179,12 @@ func registerHelaxisDeviceRoutes(v1 *gin.RouterGroup, security httpRouteSecurity
 	authorization := v1.Group("/helaxis/device/authorization", security.JWT, security.BackendUser, security.Panel.Global())
 	authorization.GET("", handler.Review)
 	authorization.POST("", security.Audit, handler.Approve)
+	account := v1.Group("/helaxis/account")
+	account.GET("/quota", security.JWT, security.BackendUser, security.Panel.Global(), handler.AccountQuota)
+	account.GET("/device-quota", handler.DeviceAccountQuota)
+	account.GET("/groups", handler.AccountGroups)
+	account.GET("/grants", security.JWT, security.BackendUser, security.Panel.Global(), handler.AccountGrants)
+	account.DELETE("/grants/:id", security.JWT, security.BackendUser, security.Panel.Global(), security.Audit, handler.RevokeAccountGrant)
 }
 
 // provideGatewayRouteMount returns gateway registration with the assembled

@@ -30,6 +30,12 @@ export type {
   HelAxisAuthorizationRequest,
   HelAxisAuthorizationResult,
 } from './helaxisAuthorization.types'
+export {
+  getHelAxisAccountQuota,
+  listHelAxisAccountGrants,
+  revokeHelAxisAccountGrant,
+} from './helaxisAccount'
+export type { HelAxisAccountGrant, HelAxisAccountQuota } from './helaxisAccount.types'
 export { totpAPI } from './totp'
 export { teamAPI } from './team'
 export { marketplaceAPI } from './marketplace'

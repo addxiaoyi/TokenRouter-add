@@ -14,7 +14,7 @@
 - [聊天工作台与本地历史](chat_workspace.md)：网关对话、取消、账号隔离、本地历史和客户端接入。读取时机：修改聊天页面、流解析、历史导入导出或接入链接时读取。
 
 - [身份与租户](identity_and_tenancy.md)：用户、认证身份、会话、绑定、自定义属性、角色、团队、API Key 凭据轮换和桌面 HelAxis 分组授权。读取时机：修改登录、OAuth、身份绑定、TOTP 和 Passkey、用户属性、管理员权限、团队、用户归属、Key 凭据轮换或桌面授权时读取。
-- [helAxis 设备授权](../operations/helaxis_authorization.md)：桌面设备配对、登录审阅、个人分组批准、短期状态与 API Key 一次性交付。读取时机：修改 helAxis 设备授权页面、分组选择、设备轮询或凭据生命周期时读取。
+- [helAxis 设备授权](../operations/helaxis_authorization.md)：桌面设备配对、账号级动态分组权限、设备撤销与 API Key 一次性交付。读取时机：修改 helAxis 设备授权页面、账号分组目录、设备轮询或凭据生命周期时读取。
 - [路由与结算](routing_and_billing.md)：API Key、分组、价格配置、提供商、调度、定价、配额和用量结算之间的关系。读取时机：修改模型路由、提供商资格、分组映射、限额、价格或使用记录时读取。
 - [网关策略控制](gateway_policy_controls.md)：Key、分组、价格配置、提供商和全局设置分别负责的协议准入、模型路由、fallback、隐私、推理、Header 和重试规则。读取时机：修改分组策略、分组功能、提供商限制或网关降级时读取。
 - [支付与权益](payments_and_entitlements.md)：余额、兑换、订阅计划、支付订单、回调、分币种统计和权益发放的不变量。读取时机：修改支付、充值、订阅、兑换码、额度包或订单状态时读取。

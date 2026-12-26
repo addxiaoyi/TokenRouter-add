@@ -148,6 +148,7 @@ export function useNavigationItems(): NavigationItems {
         featureFlag: flagUsageRankingAccess,
       },
       { path: '/keys', label: t('nav.apiKeys'), icon: 'key' as const },
+      { path: '/helaxis/account', label: t('nav.helaxisAccount'), icon: 'key' as const },
       { path: '/team', label: t('nav.team'), icon: 'users' as const, featureFlag: flagTeamAccess },
       {
         path: '/creative',

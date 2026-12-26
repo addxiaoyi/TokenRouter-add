@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,12 +20,10 @@ import (
 
 // device_authorization.go pairs native desktop clients (helAxis, Magpie, and
 // OpenCode) with authenticated website approvals through a generic OAuth-style
-// device flow. The website chooses a personal routing group while the desktop
-// retains its device code; only the polling client receives the resulting
-// group credential and configured protocol endpoints. Each registered client
-// carries its own verification page and credential lifetime (thirty days for
-// helAxis, one year for Magpie and OpenCode), disclosed on the consent page
-// before approval.
+// device flow. helAxis grants durable account scope with permissions rebuilt on
+// each gateway request. Magpie and OpenCode retain explicit personal group
+// selection and their registered credential lifetimes. Only the polling client
+// receives the resulting credential and configured protocol endpoints.
 //
 // Redis stores the device-code digest separately from the short human code.
 // Approval atomically changes pending state before one polling request consumes
@@ -47,11 +46,11 @@ const (
 	StatusConsumed   = "consumed"
 )
 
-// Authorization failures distinguish expired, completed, unavailable, and
-// malformed ceremonies while keeping device credentials outside error text.
-// Error codes keep their historical HELAXIS_* spelling for client
-// compatibility even though the messages now describe the generic flow.
 var (
+	// Authorization failures distinguish expired, completed, unavailable, and
+	// malformed ceremonies while keeping device credentials outside error text.
+	// Error codes keep their historical HELAXIS_* spelling for client
+	// compatibility even though the messages now describe the generic flow.
 	ErrDeviceCodeNotFound       = apperror.NotFound("HELAXIS_DEVICE_NOT_FOUND", "The device authorization request is unavailable")
 	ErrDeviceCodeExpired        = apperror.New(410, "HELAXIS_DEVICE_EXPIRED", "The device authorization request expired; start again from your client")
 	ErrDeviceAlreadyApproved    = apperror.Conflict("HELAXIS_DEVICE_COMPLETED", "The device authorization request is already completed")
@@ -68,38 +67,25 @@ var (
 		protocol.ProtocolOpenAIChatCompletions: {},
 		protocol.ProtocolGeminiGenerateContent: {},
 	}
+
+	// supportedClients is the closed registry of desktop clients allowed to start
+	// a device pairing. helAxis uses its account authorization page; Magpie and
+	// OpenCode retain the generic page and a one-year group credential.
+	supportedClients = []clientProfile{
+		{name: "helAxis", verificationURI: "/helaxis/authorize", keyLifetimeDays: 30, accountScoped: true},
+		{name: "Magpie", verificationURI: "/authorize", keyLifetimeDays: 365},
+		{name: "OpenCode", verificationURI: "/authorize", keyLifetimeDays: 365},
+	}
 )
 
 // clientProfile fixes one supported desktop client's canonical name, browser
-// verification page, and issued-credential lifetime. The consent page shows
-// the name and lifetime before approval, so a client cannot silently obtain a
-// longer-lived credential than the user reviewed.
+// verification page, and authorization scope. Non-account credentials carry a
+// bounded lifetime shown before approval.
 type clientProfile struct {
 	name            string // canonical client label stored on the pairing and Key
 	verificationURI string // website path (below the frontend URL) for browser approval
 	keyLifetimeDays int    // issued API Key validity in days
-}
-
-// supportedClients is the closed registry of desktop clients allowed to start
-// a device pairing. helAxis keeps its historical verification page and
-// thirty-day credential; Magpie and OpenCode use the generic page and a
-// one-year credential suited to long-lived coding-agent configuration.
-var supportedClients = []clientProfile{
-	{name: "helAxis", verificationURI: "/helaxis/authorize", keyLifetimeDays: 30},
-	{name: "Magpie", verificationURI: "/authorize", keyLifetimeDays: 365},
-	{name: "OpenCode", verificationURI: "/authorize", keyLifetimeDays: 365},
-}
-
-// lookupClient resolves a requested or stored client name to its profile.
-// Matching ignores case and surrounding space, and the canonical profile name
-// is what gets stored, displayed, and stamped on the issued Key.
-func lookupClient(clientName string) (clientProfile, bool) {
-	for _, profile := range supportedClients {
-		if strings.EqualFold(strings.TrimSpace(clientName), profile.name) {
-			return profile, true
-		}
-	}
-	return clientProfile{}, false
+	accountScoped   bool   // helAxis authorizes the account and all current groups
 }
 
 // ProtocolBaseURLs maps supported client protocols to deployment-derived endpoints.
@@ -107,6 +93,7 @@ type ProtocolBaseURLs map[protocol.ProtocolID]string
 
 // GroupChoice contains the selected group's current model choices and price metadata.
 type GroupChoice struct {
+	Prefix             string   `json:"prefix"`
 	ID                 int64    `json:"id"`                             // persisted routing group
 	Name               string   `json:"name"`                           // canonical group label
 	DisplayName        string   `json:"display_name"`                   // localized display label
@@ -123,13 +110,14 @@ type GroupChoice struct {
 
 // Pairing retains the current decision and the client capability's digest.
 type Pairing struct {
-	ClientName   string       `json:"client_name"`       // canonical supported client label
-	UserCode     string       `json:"user_code"`         // human-readable pairing identifier
-	DeviceDigest string       `json:"device_digest"`     // native capability storage key
-	Status       string       `json:"status"`            // pending or approved decision
-	ExpiresAt    time.Time    `json:"expires_at"`        // absolute pairing deadline
-	UserID       int64        `json:"user_id,omitempty"` // approving personal account
-	Group        *GroupChoice `json:"group,omitempty"`   // approved current group view
+	ClientName    string       `json:"client_name"`              // canonical supported client label
+	UserCode      string       `json:"user_code"`                // human-readable pairing identifier
+	DeviceDigest  string       `json:"device_digest"`            // native capability storage key
+	Status        string       `json:"status"`                   // pending or approved decision
+	ExpiresAt     time.Time    `json:"expires_at"`               // absolute pairing deadline
+	UserID        int64        `json:"user_id,omitempty"`        // approving personal account
+	Group         *GroupChoice `json:"group,omitempty"`          // approved current group view
+	AccountScoped bool         `json:"account_scoped,omitempty"` // account-level approval marker
 }
 
 // StartResult supplies website navigation and native-only polling information.
@@ -142,22 +130,25 @@ type StartResult struct {
 	Interval                int64  `json:"interval"`                  // native polling interval seconds
 }
 
-// Review contains public pending metadata with the signed-in user's group choices.
+// Review contains public pending metadata and current account group choices.
 type Review struct {
 	ClientName      string        `json:"client_name"`       // canonical supported client label
 	UserCode        string        `json:"user_code"`         // displayed approval code
 	ExpiresAt       time.Time     `json:"expires_at"`        // absolute pairing deadline
 	KeyLifetimeDays int           `json:"key_lifetime_days"` // issued credential validity disclosed for consent
+	AccountScoped   bool          `json:"account_scoped"`    // approval covers all current groups
 	Groups          []GroupChoice `json:"groups"`            // current personal group choices
 }
 
 // Credential is delivered once to the polling client's native process.
 type Credential struct {
-	AccessToken      string           `json:"access_token"`       // new group-limited gateway credential
-	ExpiresAt        time.Time        `json:"expires_at"`         // persisted credential expiration
-	BaseURL          string           `json:"base_url"`           // OpenAI/Responses endpoint retained for older clients
-	ProtocolBaseURLs ProtocolBaseURLs `json:"protocol_base_urls"` // configured endpoint for each supported protocol
-	Group            GroupChoice      `json:"group"`              // selected current group view
+	AccessToken      string           `json:"access_token"`             // new gateway credential
+	ExpiresAt        *time.Time       `json:"expires_at"`               // nil means permanent
+	BaseURL          string           `json:"base_url"`                 // OpenAI/Responses endpoint retained for older clients
+	ProtocolBaseURLs ProtocolBaseURLs `json:"protocol_base_urls"`       // configured endpoint for each supported protocol
+	Group            *GroupChoice     `json:"group,omitempty"`          // legacy selected group view
+	Groups           []GroupChoice    `json:"groups,omitempty"`         // all account-authorized groups
+	AccountScoped    bool             `json:"account_scoped,omitempty"` // account-level credential marker
 }
 
 // StatusResult reports a pairing's state and carries its single credential delivery.
@@ -199,14 +190,29 @@ type PairingStore interface {
 	MarkConsumed(context.Context, string) error
 }
 
+// lookupClient resolves a requested or stored client name to its profile.
+// Matching ignores case and surrounding space, and the canonical profile name
+// is what gets stored, displayed, and stamped on the issued Key.
+func lookupClient(clientName string) (clientProfile, bool) {
+	for _, profile := range supportedClients {
+		if strings.EqualFold(strings.TrimSpace(clientName), profile.name) {
+			return profile, true
+		}
+	}
+	return clientProfile{}, false
+}
+
 // Start creates a short-lived ceremony for a supported native client. The
 // caller passes configured public URLs; request Host values never determine
 // where a user signs in or where the client sends credentials. The client's
 // registered verification page decides where the browser approves the code.
-func (s *Service) Start(ctx context.Context, clientName string, frontendURL string, now time.Time) (StartResult, error) {
+func (s *Service) Start(ctx context.Context, clientName string, frontendURL string, now time.Time, accountScoped ...bool) (StartResult, error) {
 	profile, ok := lookupClient(clientName)
 	if !ok {
 		return StartResult{}, ErrInvalidClientName
+	}
+	if len(accountScoped) > 0 && accountScoped[0] && !profile.accountScoped {
+		return StartResult{}, apperror.BadRequest("HELAXIS_SCOPE_INVALID", "This client supports group authorization")
 	}
 	deviceBytes := make([]byte, deviceCodeSize)
 	if _, err := rand.Read(deviceBytes); err != nil {
@@ -223,6 +229,7 @@ func (s *Service) Start(ctx context.Context, clientName string, frontendURL stri
 	pairing := Pairing{
 		ClientName: profile.name, UserCode: userCode, DeviceDigest: digest,
 		Status: StatusPending, ExpiresAt: now.Add(PairingLifetime),
+		AccountScoped: profile.accountScoped && len(accountScoped) > 0 && accountScoped[0],
 	}
 	if err := s.Pairings.Create(ctx, pairing); err != nil {
 		return StartResult{}, err
@@ -236,7 +243,7 @@ func (s *Service) Start(ctx context.Context, clientName string, frontendURL stri
 	}, nil
 }
 
-// Review loads an undecided browser request and current personal group choices.
+// Review loads an undecided request and current personal group choices.
 // The authenticated account is used only for the choices and is rechecked when
 // approval is submitted, so viewing a request does not reserve account authority.
 func (s *Service) Review(ctx context.Context, userID int64, rawUserCode string, language string, protocolBaseURLs ProtocolBaseURLs, now time.Time) (Review, error) {
@@ -248,13 +255,22 @@ func (s *Service) Review(ctx context.Context, userID int64, rawUserCode string, 
 	if !ok {
 		return Review{}, ErrInvalidClientName
 	}
-	groups, err := s.groupChoices(ctx, userID, language, protocolBaseURLs)
+	groups, err := s.groupChoices(ctx, userID, language, protocolBaseURLs, pairing.AccountScoped)
 	if err != nil {
 		return Review{}, err
 	}
+	if pairing.AccountScoped {
+		for i := range groups {
+			groups[i].Prefix = "g" + strconv.FormatInt(groups[i].ID, 10)
+		}
+	}
+	keyLifetimeDays := profile.keyLifetimeDays
+	if pairing.AccountScoped {
+		keyLifetimeDays = 0
+	}
 	return Review{
 		ClientName: profile.name, UserCode: pairing.UserCode, ExpiresAt: pairing.ExpiresAt,
-		KeyLifetimeDays: profile.keyLifetimeDays, Groups: groups,
+		KeyLifetimeDays: keyLifetimeDays, AccountScoped: pairing.AccountScoped, Groups: groups,
 	}, nil
 }
 
@@ -262,18 +278,33 @@ func (s *Service) Review(ctx context.Context, userID int64, rawUserCode string, 
 // are resolved again with current endpoint availability before the state
 // transition, and competing browsers receive a completed response rather than
 // replacing an already approved payer or group.
-func (s *Service) Approve(ctx context.Context, userID int64, rawUserCode string, groupID int64, language string, protocolBaseURLs ProtocolBaseURLs, now time.Time) (GroupChoice, error) {
+func (s *Service) Approve(ctx context.Context, userID int64, rawUserCode string, groupID int64, language string, protocolBaseURLs ProtocolBaseURLs, now time.Time, accountScoped ...bool) (GroupChoice, error) {
 	pairing, err := s.pending(ctx, rawUserCode, now)
 	if err != nil {
 		return GroupChoice{}, err
 	}
-	group, err := s.selectedGroup(ctx, userID, groupID, language, protocolBaseURLs)
-	if err != nil {
-		return GroupChoice{}, err
+	wantsAccountScope := len(accountScoped) > 0 && accountScoped[0]
+	profile, _ := lookupClient(pairing.ClientName)
+	if wantsAccountScope != pairing.AccountScoped || (wantsAccountScope && (!profile.accountScoped || groupID != 0)) {
+		return GroupChoice{}, apperror.BadRequest("HELAXIS_SCOPE_INVALID", "Approve the authorization scope requested by the device")
+	}
+	var group GroupChoice
+	if !wantsAccountScope {
+		group, err = s.selectedGroup(ctx, userID, groupID, language, protocolBaseURLs)
+		if err != nil {
+			return GroupChoice{}, err
+		}
+	} else {
+		if _, err := s.groupChoices(ctx, userID, language, protocolBaseURLs, true); err != nil {
+			return GroupChoice{}, err
+		}
 	}
 	pairing.Status = StatusApproved
 	pairing.UserID = userID
-	pairing.Group = &group
+	pairing.AccountScoped = wantsAccountScope
+	if !wantsAccountScope {
+		pairing.Group = &group
+	}
 	if err := s.Pairings.Approve(ctx, pairing); err != nil {
 		return GroupChoice{}, err
 	}
@@ -301,40 +332,67 @@ func (s *Service) Poll(ctx context.Context, rawDeviceCode string, baseURL string
 	if pairing == nil {
 		return StatusResult{Status: status}, nil
 	}
-	if pairing.UserID <= 0 || pairing.Group == nil || pairing.Group.ID <= 0 || pairing.DeviceDigest != digest {
+	if pairing.UserID <= 0 || pairing.DeviceDigest != digest || (!pairing.AccountScoped && (pairing.Group == nil || pairing.Group.ID <= 0)) {
 		return StatusResult{}, ErrDeviceCodeNotFound
 	}
 	profile, ok := lookupClient(pairing.ClientName)
 	if !ok {
 		return StatusResult{}, ErrInvalidClientName
 	}
-	group, err := s.selectedGroup(ctx, pairing.UserID, pairing.Group.ID, "", protocolBaseURLs)
-	if err != nil {
-		return StatusResult{}, err
+	var group GroupChoice
+	var groups []GroupChoice
+	if pairing.AccountScoped {
+		groups, err = s.groupChoices(ctx, pairing.UserID, "", protocolBaseURLs, true)
+		if err != nil {
+			return StatusResult{}, err
+		}
+		for i := range groups {
+			groups[i].Prefix = "g" + strconv.FormatInt(groups[i].ID, 10)
+			if groups[i].Available {
+				if group.ID == 0 {
+					group = groups[i]
+				}
+			}
+		}
+	} else {
+		group, err = s.selectedGroup(ctx, pairing.UserID, pairing.Group.ID, "", protocolBaseURLs)
+		if err != nil {
+			return StatusResult{}, err
+		}
 	}
 	// Record consumption before database work begins; another native poll sees
 	// the terminal marker while this request performs the sole credential creation.
 	if err = s.Pairings.MarkConsumed(ctx, digest); err != nil {
 		return StatusResult{}, err
 	}
-	expiresInDays := profile.keyLifetimeDays
-	fallbackUnavailableGroup := false
-	key, err := s.Keys.Create(ctx, pairing.UserID, apikey.CreateAPIKeyRequest{
-		Name:  profile.name + " · " + group.DisplayName,
-		Scope: "personal", GroupID: &group.ID,
-		ExpiresInDays:                &expiresInDays,
-		FallbackWhenGroupUnavailable: &fallbackUnavailableGroup,
-	})
+	var key *apikey.APIKey
+	if pairing.AccountScoped {
+		key, err = s.Keys.CreateHelAxisAccountKey(ctx, pairing.UserID)
+	} else {
+		expiresInDays := profile.keyLifetimeDays
+		fallbackUnavailableGroup := false
+		key, err = s.Keys.Create(ctx, pairing.UserID, apikey.CreateAPIKeyRequest{
+			Name:  profile.name + " · " + group.DisplayName,
+			Scope: "personal", GroupID: &group.ID,
+			ExpiresInDays:                &expiresInDays,
+			FallbackWhenGroupUnavailable: &fallbackUnavailableGroup,
+		})
+	}
 	if err != nil {
 		return StatusResult{}, err
 	}
-	if key == nil || key.ExpiresAt == nil || key.Key == "" {
+	if key == nil || (!pairing.AccountScoped && key.ExpiresAt == nil) || key.Key == "" {
 		return StatusResult{}, ErrAuthorizationUnavailable
 	}
-	return StatusResult{Status: StatusApproved, Credential: &Credential{
-		AccessToken: key.Key, ExpiresAt: *key.ExpiresAt,
-		BaseURL: strings.TrimRight(baseURL, "/"), ProtocolBaseURLs: protocolBaseURLs, Group: group,
-	}}, nil
+	credential := &Credential{
+		AccessToken: key.Key, ExpiresAt: key.ExpiresAt,
+		BaseURL: strings.TrimRight(baseURL, "/"), ProtocolBaseURLs: protocolBaseURLs,
+		Groups: groups, AccountScoped: pairing.AccountScoped,
+	}
+	if !pairing.AccountScoped {
+		credential.Group = &group
+	}
+	return StatusResult{Status: StatusApproved, Credential: credential}, nil
 }
 
 // pending decodes a normalized short code and accepts only its undecided record.
@@ -371,7 +429,7 @@ func (s *Service) selectedGroup(ctx context.Context, userID int64, groupID int64
 }
 
 // groupChoices resolves currently permitted groups and their configured client models.
-func (s *Service) groupChoices(ctx context.Context, userID int64, language string, protocolBaseURLs ProtocolBaseURLs) ([]GroupChoice, error) {
+func (s *Service) groupChoices(ctx context.Context, userID int64, language string, protocolBaseURLs ProtocolBaseURLs, accountScoped bool) ([]GroupChoice, error) {
 	groups, err := s.Keys.GetAvailableGroupsForScopeWithSubscription(ctx, userID, "personal", nil)
 	if err != nil {
 		return nil, err
@@ -387,6 +445,11 @@ func (s *Service) groupChoices(ctx context.Context, userID int64, language strin
 	choices := make([]GroupChoice, 0, len(groups))
 	for _, group := range groups {
 		if group.ClaudeCodeOnly {
+			if accountScoped {
+				choice := newGroupChoice(group, language, protocolBaseURLs, routing.RequestableModelsResult{}, rates)
+				choice.UnavailableReason = "client-restricted"
+				choices = append(choices, choice)
+			}
 			continue
 		}
 		var resolved routing.RequestableModelsResult
@@ -402,6 +465,20 @@ func (s *Service) groupChoices(ctx context.Context, userID int64, language strin
 		choices = append(choices, newGroupChoice(group, language, protocolBaseURLs, resolved, rates))
 	}
 	return choices, nil
+}
+
+// AccountGroups reloads every personal group currently permitted to an
+// authorized HelAxis account and resolves the native model protocols. The
+// result uses the same eligibility and catalogue path shown during approval.
+func (s *Service) AccountGroups(ctx context.Context, userID int64, language string, protocolBaseURLs ProtocolBaseURLs) ([]GroupChoice, error) {
+	groups, err := s.groupChoices(ctx, userID, language, protocolBaseURLs, true)
+	if err != nil {
+		return nil, err
+	}
+	for i := range groups {
+		groups[i].Prefix = "g" + strconv.FormatInt(groups[i].ID, 10)
+	}
+	return groups, nil
 }
 
 // newGroupChoice converts one resolved catalogue into the browser-safe group

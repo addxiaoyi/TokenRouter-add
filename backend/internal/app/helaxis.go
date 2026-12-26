@@ -25,6 +25,7 @@ func provideHelaxisHTTP(redisClient *redis.Client, keys *apikey.APIKeyService, c
 	service := &helaxis.Service{Pairings: helaxisredis.New(redisClient), Keys: keys, Catalogue: catalogue}
 	return &helaxishttp.Handler{
 		Service: service,
+		Keys:    keys,
 		URLs: func(ctx context.Context) (string, string, error) {
 			settings, err := public.GetPublicSettings(ctx)
 			if err != nil || settings == nil {

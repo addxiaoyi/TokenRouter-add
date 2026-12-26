@@ -24,6 +24,7 @@ import (
 // rules.
 
 const (
+	HelAxisAccountManagedBy = "helaxis_account" // dynamic personal-group account credential owner
 	// Key status values distinguish disabled credentials from expiry and quota
 	// exhaustion, which identity authentication leaves for later spending admission.
 	StatusAPIKeyActive         = "active"          // active credential state

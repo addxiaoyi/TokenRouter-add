@@ -21,8 +21,16 @@ export default {
   modelsNotListed: '该分组的模型将由网关策略决定。',
   noChatModels: '该分组没有支持的聊天模型，仅图像、嵌入或空模型分组不能用于 {client}。',
   moreModels: '还有 {count} 个模型',
+  accountScope: '授权整个网站账号',
+  accountScopeDescription:
+    '桌面端可以使用账号当前可用的全部 {count} 个分组。当前没有可用分组时仍可保持连接，权限恢复后刷新即可使用。',
+  accountNoGroups: '当前没有可用分组。仍可连接桌面端，权限恢复后刷新目录即可使用。',
+  accountApproved: 'helAxis 已获准连接此网站账号。',
+  permanentGrant: '授权会持续生效，直到你撤销这台设备或账号失去相应分组权限。',
+  approveAccount: '授权 {client} 使用账号当前全部分组',
+  accountScopeNotice: '{client} 将获得长期账号权限，网关每次请求都会刷新分组权限。',
   scopeNotice:
-    '授权会创建一枚有效期 {days} 天的分组 API Key。调用会按该分组现有的价格、倍率和限额计入你的账户。以后可在网站的 API Key 页面删除它，以断开 {client}。',
+    '{client} 将获得所选分组 {days} 天的调用权限，按分组当前的价格、倍率和账号限额结算。',
   approve: '确认分组并授权 {client}',
   approving: '正在授权…',
   approveFailed: '授权没有完成，请重试或返回 {client} 重新开始。',

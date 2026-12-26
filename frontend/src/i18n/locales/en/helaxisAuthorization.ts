@@ -26,8 +26,19 @@ export default {
   noChatModels:
     'This group has no supported chat model. Image-only, embedding-only, and empty groups cannot be used by {client}.',
   moreModels: '{count} more models',
+  accountScope: 'Authorize this website account',
+  accountScopeDescription:
+    'This desktop can use all {count} groups currently available to your account. It can stay connected while no groups are available and refresh when access returns.',
+  accountNoGroups:
+    'No groups are currently available. You can still connect this desktop and refresh its catalogue when access returns.',
+  accountApproved: 'The HelAxis account is authorized for this website account.',
+  permanentGrant:
+    'This desktop grant stays active until you revoke it or your account loses the required group permission.',
+  approveAccount: 'Authorize all current groups for {client}',
+  accountScopeNotice:
+    '{client} receives permanent account access. Group permissions refresh on every gateway request.',
   scopeNotice:
-    "Authorization creates a group API key valid for {days} days. Calls count toward your account under that group's existing prices, multipliers, and limits. Delete the key from your website API Keys page to disconnect {client}.",
+    "{client} can use the selected group for {days} days. Calls follow that group's current prices, multipliers, and account limits.",
   approve: 'Confirm group and authorize {client}',
   approving: 'Authorizing…',
   approveFailed: 'Authorization did not complete. Retry or return to {client} and start again.',

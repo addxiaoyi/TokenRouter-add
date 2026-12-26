@@ -120,6 +120,12 @@ export const userRoutes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/helaxis/account',
+    name: 'HelAxisAccount',
+    component: () => import('@/views/user/HelAxisAccountView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, title: 'HelAxis account' },
+  },
+  {
     path: '/team',
     name: 'Team',
     component: () => import('@/views/user/TeamView.vue'),

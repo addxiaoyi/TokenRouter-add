@@ -17,7 +17,8 @@ import type {
  * rate override. The current personal group list narrows those choices by group
  * identifier, so team selections and display-name transformations cannot alter
  * which group the user authorizes. Approval sends the displayed request code
- * and the user's explicit group choice to the server for permission checking.
+ * and the user's group choice or account scope to the server for permission
+ * checking. Account-wide requests do not read or submit an individual group.
  */
 
 /**
@@ -46,8 +47,9 @@ export async function getHelAxisAuthorizationRequest(
 
 /**
  * approveHelAxisAuthorization approves one pending request for the user's
- * selected group. The browser receives approval and group metadata, while the
- * desktop retrieves its generated credential through the separate polling
+ * selected group or account-wide scope. The browser receives approval and
+ * optional group metadata. The desktop retrieves its generated credential
+ * through the separate polling
  * exchange. Expired and already-processed requests reject through apiClient.
  */
 export async function approveHelAxisAuthorization(

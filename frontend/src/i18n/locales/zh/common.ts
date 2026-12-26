@@ -212,6 +212,7 @@ export default {
     usageRanking: '用量排行',
     announcements: '公告',
     apiKeys: 'API 密钥',
+    helaxisAccount: 'HelAxis 设备',
     team: '团队',
     teams: '团队管理',
     creative: '创作台',

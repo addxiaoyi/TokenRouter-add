@@ -71,6 +71,48 @@ type helaxisSessionUsers struct {
 	user *identity.User // currently signed-in test account
 }
 
+// GetByKeyForAuth returns a fresh persisted fixture record for current credential authentication.
+func (r *helaxisKeyRepository) GetByKeyForAuth(_ context.Context, text string) (*apikey.APIKey, error) {
+	for _, key := range r.keys {
+		if key.Key == text {
+			return apikey.CopyAPIKey(key), nil
+		}
+	}
+	return nil, apikey.ErrAPIKeyNotFound
+}
+
+// ListHelAxisAccountKeys returns this owner's account credentials for the management route.
+func (r *helaxisKeyRepository) ListHelAxisAccountKeys(_ context.Context, userID int64) ([]apikey.APIKey, error) {
+	keys := make([]apikey.APIKey, 0)
+	for _, key := range r.keys {
+		if key.UserID == userID && apikey.IsHelAxisAccountKey(key) {
+			keys = append(keys, *apikey.CopyAPIKey(key))
+		}
+	}
+	return keys, nil
+}
+
+// GetByID returns the currently stored grant for ownership validation before revocation.
+func (r *helaxisKeyRepository) GetByID(_ context.Context, id int64) (*apikey.APIKey, error) {
+	for _, key := range r.keys {
+		if key.ID == id {
+			return apikey.CopyAPIKey(key), nil
+		}
+	}
+	return nil, apikey.ErrAPIKeyNotFound
+}
+
+// DeleteWithAudit removes one credential, making all later authenticated reads reject it.
+func (r *helaxisKeyRepository) DeleteWithAudit(_ context.Context, id int64) error {
+	for i, key := range r.keys {
+		if key.ID == id {
+			r.keys = append(r.keys[:i], r.keys[i+1:]...)
+			return nil
+		}
+	}
+	return apikey.ErrAPIKeyNotFound
+}
+
 // Create stores one Key record and fills its fixture ID.
 func (r *helaxisKeyRepository) Create(_ context.Context, key *apikey.APIKey) error {
 	key.ID = int64(len(r.keys) + 1)
@@ -98,9 +140,15 @@ func (r helaxisGroupRepository) GetByIDLite(ctx context.Context, groupID int64) 
 	return r.GetByID(ctx, groupID)
 }
 
-// ListActive returns the active fixture groups available to the Key creator.
+// ListActive returns only fixture groups whose saved state is enabled.
 func (r helaxisGroupRepository) ListActive(context.Context) ([]routing.Group, error) {
-	return r.groups, nil
+	active := make([]routing.Group, 0, len(r.groups))
+	for _, group := range r.groups {
+		if group.IsActive() {
+			active = append(active, group)
+		}
+	}
+	return active, nil
 }
 
 // ConfiguredModels returns saved request names for resolver candidate generation.
@@ -210,6 +258,7 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	}
 	handler := &helaxishttp.Handler{
 		Service: &helaxis.Service{Pairings: helaxisredis.New(redisClient), Keys: keyService, Catalogue: catalogue},
+		Keys:    keyService,
 		URLs: func(context.Context) (string, string, error) {
 			return "https://site.example.com", "https://api.example.com/gateway/v1", nil
 		},
@@ -353,6 +402,107 @@ func TestHelAxisDeviceAuthorizationHTTP(t *testing.T) {
 	require.Equal(t, "Magpie · standard", keyRepository.keys[1].Name)
 	require.Equal(t, 365*24*time.Hour, keyRepository.keys[1].ExpiresAt.Sub(now))
 	require.NotContains(t, magpieCredentialPoll.Body.String(), magpieDeviceCode)
+
+	// Explicit account consent must never be inferred from an old group submission.
+	// The desktop receives a persistent credential only on the first successful poll.
+	accountStart := helaxisHTTPPost(router, "/api/v1/helaxis/device", `{"client_name":"helAxis","account_scoped":true}`, "")
+	require.Equal(t, http.StatusOK, accountStart.Code)
+	accountCode := gjson.Get(accountStart.Body.String(), "data.user_code").String()
+	accountPoll := `{"device_code":` + jsonString(t, gjson.Get(accountStart.Body.String(), "data.device_code").String()) + "}"
+	review := httptest.NewRecorder()
+	router.ServeHTTP(review, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/oauth/device/authorization?user_code="+accountCode, "", accessToken))
+	require.True(t, gjson.Get(review.Body.String(), "data.account_scoped").Bool())
+	require.Equal(t, int64(0), gjson.Get(review.Body.String(), "data.key_lifetime_days").Int())
+	require.Equal(t, "g23", gjson.Get(review.Body.String(), "data.groups.0.prefix").String())
+	require.Equal(t, "no-chat-models", gjson.Get(review.Body.String(), "data.groups.1.unavailable_reason").String())
+	require.Equal(t, "client-restricted", gjson.Get(review.Body.String(), "data.groups.2.unavailable_reason").String())
+	consent := `{"user_code":` + jsonString(t, accountCode)
+	wrongScope := helaxisHTTPPost(router, "/api/v1/oauth/device/authorization", consent+`,"group_id":23}`, accessToken)
+	require.Equal(t, http.StatusBadRequest, wrongScope.Code)
+	for index := range groups.groups {
+		groups.groups[index].Status = routing.StatusDisabled
+	}
+	decision := helaxisHTTPPost(router, "/api/v1/oauth/device/authorization", consent+`,"account_scoped":true}`, accessToken)
+	require.Equal(t, http.StatusOK, decision.Code)
+	require.True(t, gjson.Get(decision.Body.String(), "data.account_scoped").Bool())
+	require.NotContains(t, decision.Body.String(), "access_token")
+	require.Len(t, keyRepository.keys, 2)
+	issued := helaxisHTTPPost(router, "/api/v1/helaxis/device/status", accountPoll, "")
+	require.Equal(t, http.StatusOK, issued.Code)
+	credential := gjson.Get(issued.Body.String(), "data.credential")
+	require.True(t, credential.Get("account_scoped").Bool())
+	require.Equal(t, "null", credential.Get("expires_at").Raw)
+	require.Equal(t, int64(0), credential.Get("groups.#").Int())
+	require.False(t, credential.Get("group").Exists())
+	require.NotEmpty(t, credential.Get("access_token").String())
+	require.Len(t, keyRepository.keys, 3)
+	require.Nil(t, keyRepository.keys[2].GroupID)
+	require.Nil(t, keyRepository.keys[2].ExpiresAt)
+	require.True(t, keyRepository.keys[2].IsComposite)
+	require.Equal(t, "helaxis_account", *keyRepository.keys[2].ManagedBy)
+	replay := helaxisHTTPPost(router, "/api/v1/helaxis/device/status", accountPoll, "")
+	require.Equal(t, "consumed", gjson.Get(replay.Body.String(), "data.status").String())
+	require.Len(t, keyRepository.keys, 3)
+
+	// The same account grant provides current group metadata and funding to the desktop.
+	// Browser management keeps credentials private and revocation removes later access.
+	accountToken := credential.Get("access_token").String()
+	currentGroups := httptest.NewRecorder()
+	router.ServeHTTP(currentGroups, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/groups", "", accountToken))
+	require.Equal(t, http.StatusOK, currentGroups.Code, currentGroups.Body.String())
+	require.Equal(t, int64(0), gjson.Get(currentGroups.Body.String(), "data.groups.#").Int())
+	for index := range groups.groups {
+		groups.groups[index].Status = routing.StatusActive
+	}
+	currentGroups = httptest.NewRecorder()
+	router.ServeHTTP(currentGroups, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/groups", "", accountToken))
+	require.Equal(t, http.StatusOK, currentGroups.Code, currentGroups.Body.String())
+	require.Equal(t, int64(3), gjson.Get(currentGroups.Body.String(), "data.groups.#").Int())
+	require.True(t, gjson.Get(currentGroups.Body.String(), "data.account_scoped").Bool())
+	require.Equal(t, "https://api.example.com/gateway/v1", gjson.Get(currentGroups.Body.String(), "data.base_url").String())
+	require.Equal(t, "https://api.example.com/gateway/v1", gjson.Get(currentGroups.Body.String(), "data.protocol_base_urls.openai_responses").String())
+	require.Equal(t, "g23", gjson.Get(currentGroups.Body.String(), "data.groups.0.prefix").String())
+	require.Equal(t, "gpt-scenario", gjson.Get(currentGroups.Body.String(), "data.groups.0.models.0").String())
+
+	deviceQuota := httptest.NewRecorder()
+	router.ServeHTTP(deviceQuota, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/device-quota", "", accountToken))
+	require.Equal(t, http.StatusOK, deviceQuota.Code, deviceQuota.Body.String())
+	require.Equal(t, "USD", gjson.Get(deviceQuota.Body.String(), "data.unit").String())
+	websiteQuota := httptest.NewRecorder()
+	router.ServeHTTP(websiteQuota, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/quota", "", accessToken))
+	require.Equal(t, http.StatusOK, websiteQuota.Code, websiteQuota.Body.String())
+
+	listed := httptest.NewRecorder()
+	router.ServeHTTP(listed, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/grants", "", accessToken))
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	require.Equal(t, int64(1), gjson.Get(listed.Body.String(), "data.grants.#").Int())
+	require.NotContains(t, listed.Body.String(), accountToken)
+	require.NotContains(t, listed.Body.String(), "access_token")
+
+	// Account permissions change between requests while the device retains its original credential.
+	// An exclusive group disappears immediately when this owner lacks an explicit grant.
+	groups.groups[0].IsExclusive = true
+	groups.groups[0].RateMultiplier = 0
+	changedGroups := httptest.NewRecorder()
+	router.ServeHTTP(changedGroups, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/groups", "", accountToken))
+	require.Equal(t, http.StatusOK, changedGroups.Code, changedGroups.Body.String())
+	require.NotContains(t, changedGroups.Body.String(), "gpt-scenario")
+	currentKey, err := keyService.GetByKey(t.Context(), accountToken)
+	require.NoError(t, err)
+	for _, binding := range currentKey.CompositeGroups {
+		require.NotEqual(t, groupID, binding.GroupID)
+	}
+	groups.groups[0].IsExclusive = false
+
+	revoked := httptest.NewRecorder()
+	router.ServeHTTP(revoked, helaxisAuthenticatedRequest(http.MethodDelete, "/api/v1/helaxis/account/grants/3", "", accessToken))
+	require.Equal(t, http.StatusOK, revoked.Code, revoked.Body.String())
+	_, err = keyService.GetByKey(t.Context(), accountToken)
+	require.ErrorIs(t, err, apikey.ErrAPIKeyNotFound)
+	deniedQuota := httptest.NewRecorder()
+	router.ServeHTTP(deniedQuota, helaxisAuthenticatedRequest(http.MethodGet, "/api/v1/helaxis/account/device-quota", "", accountToken))
+	require.Equal(t, http.StatusUnauthorized, deniedQuota.Code)
+	require.Len(t, keyRepository.keys, 2)
 }
 
 // helaxisHTTPPost submits one JSON request through a registered device endpoint.

@@ -212,6 +212,7 @@ export default {
     usageRanking: 'Usage Ranking',
     announcements: 'Announcements',
     apiKeys: 'API Keys',
+    helaxisAccount: 'HelAxis devices',
     team: 'Team',
     teams: 'Teams',
     creative: 'Creative Studio',

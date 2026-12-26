@@ -149,7 +149,7 @@ func (s *Store) Consume(ctx context.Context, digest string, now time.Time) (*hel
 	if !now.Before(pairing.ExpiresAt) {
 		return nil, helaxis.StatusExpired, nil
 	}
-	if pairing.UserID <= 0 || pairing.Group == nil || pairing.Group.ID <= 0 || pairing.DeviceDigest != digest {
+	if pairing.UserID <= 0 || (!pairing.AccountScoped && (pairing.Group == nil || pairing.Group.ID <= 0)) || pairing.DeviceDigest != digest {
 		return nil, "", helaxis.ErrDeviceCodeNotFound
 	}
 	return &pairing, helaxis.StatusApproved, nil

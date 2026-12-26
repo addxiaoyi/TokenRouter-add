@@ -349,6 +349,7 @@ type CreateAPIKeyRequest struct {
 	GroupID         *int64                      `json:"group_id"`         // requested ordinary group identifier
 	IsComposite     bool                        `json:"is_composite"`     // requested composite selection mode
 	CompositeGroups []APIKeyCompositeGroupInput `json:"composite_groups"` // complete submitted prefix group bindings
+	ManagedBy       string                      `json:"-"`                // trusted internal credential owner
 	// CustomKey is used when present and nonempty; otherwise generation supplies
 	// the secret. Create checks custom syntax and duplicates, and only the
 	// duplicate path records the failure counter.
@@ -1156,9 +1157,13 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 		if req.GroupID != nil {
 			return nil, ErrCompositeKeyGroupConflict
 		}
-		compositeGroups, err = s.KeyPrepareCompositeGroups(ctx, user, req.CompositeGroups)
-		if err != nil {
-			return nil, err
+		if len(req.CompositeGroups) > 0 {
+			compositeGroups, err = s.KeyPrepareCompositeGroups(ctx, user, req.CompositeGroups)
+			if err != nil {
+				return nil, err
+			}
+		} else if req.ManagedBy != HelAxisAccountManagedBy {
+			return nil, ErrCompositeKeyGroupsRequired
 		}
 	} else if req.GroupID != nil {
 		group, err := s.groupRepo.GetByID(ctx, *req.GroupID)
@@ -1256,6 +1261,9 @@ func (s *APIKeyService) Create(ctx context.Context, userID int64, req CreateAPIK
 	}
 	apiKey.ActorUser = actor
 	apiKey.User = user
+	if req.ManagedBy != "" {
+		apiKey.ManagedBy = &req.ManagedBy
+	}
 
 	if req.ExpiresInDays != nil && *req.ExpiresInDays > 0 {
 		expiresAt := s.now().AddDate(0, 0, *req.ExpiresInDays)
@@ -1448,6 +1456,13 @@ func (s *APIKeyService) GetByKey(ctx context.Context, key string) (*APIKey, erro
 // consumers inspect individual bindings, including model-list requests that
 // have no model prefix to select a group.
 func (s *APIKeyService) prepareKeyForAuthentication(ctx context.Context, apiKey *APIKey) (*APIKey, error) {
+	if IsHelAxisAccountKey(apiKey) {
+		var err error
+		apiKey, err = s.prepareHelAxisAccountKey(ctx, apiKey)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if apiKey.IsComposite {
 		for _, binding := range apiKey.CompositeGroups {
 			if binding.Group != nil && !binding.Group.IsExclusive && binding.Group.RateMultiplier == 0 {

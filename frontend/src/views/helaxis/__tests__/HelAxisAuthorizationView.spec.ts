@@ -156,4 +156,55 @@ describe('HelAxis desktop authorization', () => {
     expect(mocks.approve).not.toHaveBeenCalled()
     view.unmount()
   })
+
+  // HelAxis account approval covers the user's current group catalogue without selecting one group.
+  it('approves permanent account scope and keeps the browser response credential-free', async () => {
+    mocks.review.mockResolvedValue({
+      ...review,
+      key_lifetime_days: 0,
+      account_scoped: true,
+    })
+    mocks.approve.mockResolvedValue({ status: 'approved', account_scoped: true })
+    const view = mountAuthorization()
+    await flushPromises()
+
+    expect(view.text()).toContain('helaxisAuthorization.accountScopeDescription')
+    expect(view.text()).toContain('helaxisAuthorization.permanentGrant')
+    expect(view.get('form button[type="submit"]').attributes('disabled')).toBeUndefined()
+    await view.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(mocks.approve).toHaveBeenCalledWith({
+      user_code: 'ABCD-EFGH',
+      account_scoped: true,
+    })
+    expect(view.text()).toContain('helaxisAuthorization.accountApproved')
+    expect(view.text()).not.toContain('helaxisAuthorization.approved:{')
+    view.unmount()
+  })
+
+  // An account grant remains available when every group is temporarily disabled.
+  // The empty catalogue can be refreshed after account permissions return.
+  it('approves account scope while the current group catalogue is empty', async () => {
+    mocks.review.mockResolvedValue({
+      ...review,
+      key_lifetime_days: 0,
+      account_scoped: true,
+      groups: [],
+    })
+    mocks.approve.mockResolvedValue({ status: 'approved', account_scoped: true })
+    const view = mountAuthorization()
+    await flushPromises()
+
+    expect(view.text()).toContain('helaxisAuthorization.accountNoGroups')
+    expect(view.get('form button[type="submit"]').attributes('disabled')).toBeUndefined()
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(mocks.approve).toHaveBeenCalledWith({
+      user_code: 'ABCD-EFGH',
+      account_scoped: true,
+    })
+    expect(view.text()).toContain('helaxisAuthorization.accountApproved')
+    view.unmount()
+  })
 })

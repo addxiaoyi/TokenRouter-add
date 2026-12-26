@@ -358,6 +358,24 @@ func (r *KeyStore) GetManagedKeyByUserAndGroup(ctx context.Context, userID, grou
 	return KeyApiKeyEntityToService(m), nil
 }
 
+// ListHelAxisAccountKeys returns all nondeleted personal device grants for an
+// owner, ordered newest first. The service projects browser-safe metadata and
+// keeps each returned credential inside the server for lifecycle operations.
+func (r *KeyStore) ListHelAxisAccountKeys(ctx context.Context, userID int64) ([]keycore.APIKey, error) {
+	rows, err := r.KeyActiveQuery().Where(
+		apikey.UserIDEQ(userID), apikey.TeamIDIsNil(),
+		apikey.ManagedByEQ(keycore.HelAxisAccountManagedBy),
+	).Order(dbent.Desc(apikey.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]keycore.APIKey, 0, len(rows))
+	for _, row := range rows {
+		keys = append(keys, *KeyApiKeyEntityToService(row))
+	}
+	return keys, nil
+}
+
 // CreateManagedKey delegates managed credential insertion to the normal Key
 // creation path. Callers set ManagedBy before the call; the creator's
 // nondeleted Key count limit includes this hidden execution credential.
@@ -422,6 +440,7 @@ func (r *KeyStore) GetByKeyForAuth(ctx context.Context, key string) (*keycore.AP
 			apikey.FieldCreatedAt,
 			apikey.FieldGroupID,
 			apikey.FieldIsComposite,
+			apikey.FieldManagedBy,
 			apikey.FieldName,
 			apikey.FieldStatus,
 			apikey.FieldFastModePolicy,

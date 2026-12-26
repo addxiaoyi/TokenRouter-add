@@ -24,7 +24,7 @@
 - `internal/identity`：维护用户资料、注册与绑定规则、会话、强认证和用户属性。
 - `internal/team`：维护单层团队租户、成员限额与邀请流程。
 - `internal/apikey`：维护 API Key 生命周期和认证缓存（缓存采用专用快照，读写时深复制）。
-- `internal/helaxis`：将站点登录用户确认的个人分组授权转换为一次领取的网关 API Key。
+- `internal/helaxis` 将站点登录用户确认的账号或个人分组授权转换为设备一次领取的网关凭据，并提供账号设备授权管理。
 
 模块与上下文边界：
 
@@ -263,9 +263,15 @@ HTTP 接口见 [API Key 凭据轮换接口](../interfaces/http_api.md#api_key_ro
 
 ## 桌面设备授权（helAxis / Magpie / OpenCode）
 
-桌面客户端（helAxis、Magpie、OpenCode）使用独立设备码请求用户批准，通用路由为 `/api/v1/oauth/device/*`，旧版 `/api/v1/helaxis/device*` 兼容保留。浏览器必须具有当前登录的普通用户会话，并可查看请求客户端、将发放 Key 的有效期、该账户现有的个人分组、可用聊天模型和费率信息；审批时服务端重新检查分组权限和模型可用性。
+| 授权范围 | 审批与凭据 | 权限与撤销 |
+| --- | --- | --- |
+| helAxis 账号范围 | 客户端明确请求 `account_scoped: true`，用户在网站确认账号权限，设备领取 `expires_at: null` 的独立凭据 | 每次请求读取当前账号、分组及订阅范围，网站 `/helaxis/account` 按设备撤销 |
+| Magpie、OpenCode 单分组 | 用户选择当前可用个人分组，设备领取 365 天凭据 | 通过既有网关权限和计费规则执行，在 Keys 页面管理 |
+| 旧版 helAxis 单分组 | 兼容未请求账号范围的设备流程，继续发放 30 天分组凭据 | 通过既有单分组权限检查，在 Keys 页面管理 |
 
-设备轮询是唯一领取网关凭据的路径。批准只记录用户和分组决定，后续一次轮询按既有个人 Key 服务创建绑定所选分组的 Key，名称为「<client> · <group>」，有效期 helAxis 30 天、Magpie 与 OpenCode 365 天；已消费设备码保持终态，重复轮询不会创建第二枚 Key。调用按该个人账户现有分组价格、限额和路由计费，用户可在网站 Keys 页面删除生成的 Key。
+通用设备路由为 `/api/v1/oauth/device/*`，旧版 `/api/v1/helaxis/device*` 兼容保留。浏览器以当前普通用户会话审阅客户端、授权范围、期限、个人分组、聊天模型、可用性与费率。设备轮询交付网关凭据，批准响应返回公开元数据。配对消费后保持终态，重复轮询返回 `consumed`。
+
+账号凭据使用 `managed_by = helaxis_account`，保存为无固定分组、无到期时间的个人复合 Key。每次认证重读数据库并构建当前 `g<ID>` 分组前缀，分组权限或账号状态变化影响下一次请求。余额与有效订阅通过网站和桌面各自的认证接口读取，额度挂件由桌面用户主动开启。授权及管理接口见 [桌面设备授权](../interfaces/http_api.md#helaxis_device_authorization)，配对和部署约定见 [操作说明](../operations/helaxis_authorization.md)。
 
 ## 领域不变量
 

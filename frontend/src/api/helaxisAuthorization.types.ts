@@ -39,8 +39,10 @@ export interface HelAxisAuthorizationRequest {
   user_code: string
   /** ISO device expiry timestamp. */
   expires_at: string
-  /** Issued API key validity in days, disclosed before approval (30 for helAxis, 365 for Magpie/OpenCode). */
+  /** Issued API key validity in days; zero identifies HelAxis permanent account scope. */
   key_lifetime_days: number
+  /** True requests permanent access to the account's current personal permissions. */
+  account_scoped?: boolean
   /** Currently available personal groups. */
   groups: HelAxisAuthorizationGroup[]
 }
@@ -50,7 +52,9 @@ export interface HelAxisAuthorizationConsent {
   /** Human-readable device request code. */
   user_code: string
   /** Explicitly selected routing group. */
-  group_id: number
+  group_id?: number
+  /** True confirms the pending account-wide scope instead of a group choice. */
+  account_scoped?: boolean
 }
 
 /** HelAxisAuthorizationResult confirms approval and exposes the authorized group to the browser. */
@@ -58,5 +62,7 @@ export interface HelAxisAuthorizationResult {
   /** Completed device approval decision. */
   status: 'approved'
   /** Authorized group billing scope. */
-  group: HelAxisAuthorizationGroup
+  group?: HelAxisAuthorizationGroup
+  /** True confirms that approval covered current account permissions. */
+  account_scoped?: boolean
 }

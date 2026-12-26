@@ -17,7 +17,7 @@
 项目按单后端进程加单前端实例部署，前后端同版本整体升级；独立静态服务器托管前端时同样须与后端同步切换。
 
 - 构建流水线：标准发布只构建一次前端静态资源，再并行交叉编译各平台 Go 二进制（内嵌前端），最后统一归档并由 Linux `amd64`/`arm64` 产物组装多架构镜像。发布矩阵见 [release workflow](../../.github/workflows/release.yml)。
-- 桌面设备授权（helAxis / Magpie / OpenCode）：设备配对使用 Redis 短期状态，用户在站点登录后选择当前个人分组，设备轮询时领取该分组的 API Key（helAxis 30 天，Magpie 与 OpenCode 365 天）。内嵌前端需在 `frontend_url` 对应站点入口提供 `/authorize` 与 `/helaxis/authorize`，服务端从 `frontend_url` 和 `api_base_url` 生成授权及协议地址；自定义反代须将 `/api/v1/oauth/device/*` 及旧版 `/api/v1/helaxis/device*` 路径转发至后端。
+- 桌面设备授权使用 Redis 短期配对状态。helAxis 账号范围按设备发放长期凭据，权限随当前个人分组及订阅范围刷新，网站 `/helaxis/account` 管理授权。Magpie、OpenCode 及旧版 helAxis 单分组流程按各客户端期限发放凭据，合同见 [桌面授权](helaxis_authorization.md)。内嵌前端需提供 `/authorize`、`/helaxis/authorize` 与 `/helaxis/account`，服务端通过 `frontend_url` 和 `api_base_url` 生成授权及协议地址。自定义反代须将 `/api/v1/oauth/device/*` 和 `/api/v1/helaxis/*` 转发至后端。
 - 前端与 Go 版本：源码镜像前端阶段校验 `.node-version`（默认 `26.12.1`，覆盖 `NODE_IMAGE` 仍须通过版本检查），经 npm 按 `packageManager` 安装 pnpm 并在冻结安装前复制 workspace 配置。Go 构建统一使用 `1.27.4`（后端、工具模块及 Dockerfile），标准库安全修复须重编部署。
 - Dockerfile 分工：根 Dockerfile 供开发 Compose 和 `deploy/build_image.sh` 使用，前端阶段复制 `backend/internal/pkg/locale/manifest.json` 与 `error_messages.json` 到 `/app/backend/internal/pkg/locale/`；`backend/Dockerfile` 仅编后端，`Dockerfile.goreleaser` 封装预编译二进制。
 - 部署资产筛选：`.goreleaser.yaml` 显式列出归档部署资产（不含开发 Compose、构建脚本、入口脚本或夹具），安装器复制归档内非隐藏部署文件。镜像构建上下文下的 `deploy/` 仅保留 `docker-entrypoint.sh`，详见[部署文件目录](../../deploy/README.md)。
