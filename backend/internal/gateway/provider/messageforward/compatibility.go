@@ -42,6 +42,28 @@ func messageFailover400(respBody []byte) bool {
 		return true
 	}
 
+	// A lane that lacks the mapped model, caps free-tier prompt length, or
+	// rejects a parameter spelling another lane accepts is provider-scoped,
+	// so a sibling lane may still serve the same request.
+	for _, marker := range []string{
+		"model_not_found", "model not found", "no such model",
+		"unknown model", "model does not exist", "model is not available",
+		"unsupported model", "longer than the free tier",
+		"free tier allows", "unsupported parameter", "unknown parameter",
+		"unrecognized parameter", "parameter is not supported",
+	} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	if strings.Contains(msg, "reasoning_effort") &&
+		(strings.Contains(msg, "must be") ||
+			strings.Contains(msg, "not supported") ||
+			strings.Contains(msg, "unsupported") ||
+			strings.Contains(msg, "invalid")) {
+		return true
+	}
+
 	return false
 }
 

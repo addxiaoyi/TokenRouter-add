@@ -133,13 +133,20 @@ func ShouldFailoverUpstreamStatus(statusCode int) bool {
 }
 
 // ShouldFailoverOpenAIResponse excludes cyber warnings and context-window
-// rejection before provider-switch classification. Access-state errors and
-// oversized request bodies permit failover, followed by ordinary status rules
-// and OpenAI transient-processing evidence.
+// rejection before provider-switch classification. Provider-scoped 400/404
+// rejections, access-state errors and oversized request bodies permit
+// failover, followed by ordinary status rules and OpenAI
+// transient-processing evidence.
 func ShouldFailoverOpenAIResponse(statusCode int, upstreamMsg string, upstreamBody []byte) bool {
 	// A cyber_policy rejection stays a request rejection even when an intermediary wraps it in a 5xx status.
 	if IsOpenAICyberWarningPayload(upstreamBody, upstreamMsg) {
 		return false
+	}
+	// A lane that lacks the mapped model, caps free-tier prompt length, or
+	// rejects a parameter spelling another lane accepts must not fail the
+	// whole request while sibling lanes remain untried.
+	if openai.IsOpenAIProviderScopedBadRequest(statusCode, upstreamMsg, upstreamBody) {
+		return true
 	}
 	if openai.IsOpenAIContextWindowError(upstreamMsg, upstreamBody) {
 		return false
