@@ -16,6 +16,7 @@ import (
 	"github.com/TokenFlux/TokenRouter/internal/gateway/admission"
 	"github.com/TokenFlux/TokenRouter/internal/gateway/provider/transport/rawcapture"
 	"github.com/TokenFlux/TokenRouter/internal/identity/httpapi/authctx"
+	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry"
 )
 
 // authorization.go authenticates gateway requests, resolves their group and
@@ -126,7 +127,11 @@ func EffectiveAPIKey(c *gin.Context) (*apikey.APIKey, bool) {
 }
 
 // withTrainingConsent publishes the acting user's training-data consent
-// decision into ctx for the provider transport's raw-capture gate. The actor
+// decision and the ingress identity (station request ID, admitted group,
+// inbound endpoint, client session hint) into ctx for the provider
+// transport's raw-capture gate. The transport only sees the converted
+// upstream exchange, so this identity is what ties a captured record to
+// its logical request and proves which protocol the client spoke. The actor
 // decides: a team credential's assigned member (ActorUser) supplies both the
 // user ID and the decision, while personal credentials fall back to the key
 // user. The value lives beside the access snapshot rather than inside it, so
@@ -134,11 +139,31 @@ func EffectiveAPIKey(c *gin.Context) (*apikey.APIKey, bool) {
 // copy the snapshot into a wrapped context, cannot drop or overwrite it. A
 // refused decision is stored explicitly; capture treats it and a missing
 // value alike as no consent.
-func withTrainingConsent(ctx context.Context, apiKey *apikey.APIKey) context.Context {
-	if apiKey.ActorUser != nil {
-		return rawcapture.WithTrainingConsent(ctx, apiKey.ActorUser.ID, apiKey.ActorUser.TrainingDataConsent)
+func withTrainingConsent(c *gin.Context, ctx context.Context, apiKey *apikey.APIKey) context.Context {
+	meta := rawcapture.Meta{
+		RequestID:       telemetry.RequestIDValue(ctx),
+		InboundEndpoint: c.Request.URL.Path,
 	}
-	return rawcapture.WithTrainingConsent(ctx, apiKey.User.ID, apiKey.User.TrainingDataConsent)
+	for _, header := range []string{"Session-Id", "X-Session-Id", "X-Claude-Code-Session-Id", "Anthropic-Session-Id"} {
+		if value := strings.TrimSpace(c.GetHeader(header)); value != "" {
+			meta.SessionHint = value
+			break
+		}
+	}
+	if apiKey.Group != nil {
+		meta.GroupID = apiKey.Group.ID
+		meta.GroupName = apiKey.Group.Name
+	} else if apiKey.GroupID != nil {
+		meta.GroupID = *apiKey.GroupID
+	}
+	if apiKey.ActorUser != nil {
+		meta.UserID = apiKey.ActorUser.ID
+		meta.Allowed = apiKey.ActorUser.TrainingDataConsent
+	} else {
+		meta.UserID = apiKey.User.ID
+		meta.Allowed = apiKey.User.TrainingDataConsent
+	}
+	return rawcapture.WithCaptureMeta(ctx, meta)
 }
 
 // NewAPIKeyAuthorization constructs standard gateway authentication and admission.
@@ -179,7 +204,7 @@ func NewAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscriptionSer
 		requestAccess := *access
 		requestAccess.PayerUserID = apiKey.User.ID
 		ctx := apikey.WithAccessSnapshot(c.Request.Context(), requestAccess)
-		ctx = withTrainingConsent(ctx, apiKey)
+		ctx = withTrainingConsent(c, ctx, apiKey)
 		ctx = apikey.WithFastModePolicy(ctx, apiKey.FastModePolicy)
 		c.Request = c.Request.WithContext(apikey.WithForceClaude1hCache(ctx, apiKey.ForceClaude1hCache))
 		ApplyAPIKeyModelRedirect(c, apiKey)
@@ -312,7 +337,7 @@ func NewGoogleAPIKeyAuthorization(apiKeyService *apikey.APIKeyService, subscript
 		requestAccess := *access
 		requestAccess.PayerUserID = apiKey.User.ID
 		ctx := apikey.WithAccessSnapshot(c.Request.Context(), requestAccess)
-		ctx = withTrainingConsent(ctx, apiKey)
+		ctx = withTrainingConsent(c, ctx, apiKey)
 		ctx = apikey.WithFastModePolicy(ctx, apiKey.FastModePolicy)
 		c.Request = c.Request.WithContext(apikey.WithForceClaude1hCache(ctx, apiKey.ForceClaude1hCache))
 		ApplyAPIKeyModelRedirect(c, apiKey)

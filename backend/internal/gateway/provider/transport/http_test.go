@@ -1303,15 +1303,17 @@ func TestExchangeCaptureRequiresTrainingConsent(t *testing.T) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
 				Header:     make(http.Header),
-				Body:       io.NopCloser(strings.NewReader(`{"id":"resp_1"}`)),
+				Body:       io.NopCloser(strings.NewReader(`{"id":"resp_1","output":[{"type":"reasoning","encrypted_content":"cipher-abc"}]}`)),
 				Request:    req,
 			}, nil
 		})},
 		capturer: &rawcapture.Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30},
 	}
-	body := `{"model":"gpt-6.3-astra","messages":[{"role":"user","content":"hi"}]}`
+	calls := 0
 	call := func(ctx context.Context, withTLS bool) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://upstream.example/v1/chat/completions", strings.NewReader(body))
+		calls++
+		body := `{"model":"gpt-6.3-astra","input":[{"role":"user","content":"hi` + strings.Repeat("!", calls) + `"}],"include":["reasoning.encrypted_content"]}`
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://upstream.example/v1/responses", strings.NewReader(body))
 		require.NoError(t, err)
 		var resp *http.Response
 		if withTLS {
@@ -1335,9 +1337,9 @@ func TestExchangeCaptureRequiresTrainingConsent(t *testing.T) {
 	call(rawcapture.WithTrainingConsent(context.Background(), 7, false), false)
 	require.Zero(t, captured(), "refused consent must not capture")
 
-	call(rawcapture.WithTrainingConsent(context.Background(), 7, true), false)
+	call(rawcapture.WithCaptureMeta(context.Background(), rawcapture.Meta{UserID: 7, Allowed: true, RequestID: "req-a", GroupName: "paid", InboundEndpoint: "/v1/responses"}), false)
 	require.Equal(t, 1, captured(), "affirmative consent captures once")
-	call(rawcapture.WithTrainingConsent(context.Background(), 7, true), true)
+	call(rawcapture.WithCaptureMeta(context.Background(), rawcapture.Meta{UserID: 7, Allowed: true, RequestID: "req-b", GroupName: "paid", InboundEndpoint: "/v1/responses"}), true)
 	require.Equal(t, 2, captured(), "DoWithTLS plain HTTP captures once, not twice")
 
 	files, err := filepath.Glob(filepath.Join(dir, "*.json"))

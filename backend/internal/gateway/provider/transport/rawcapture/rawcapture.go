@@ -11,11 +11,22 @@
 // Capture is opt-in and self-limiting: it runs only when RAW_CAPTURE_DIR is
 // set or the sentinel file /app/data/raw-capture.enable exists, and it stops
 // after MaxFiles files (default 150) or MaxTotalBytes (default 1.5 GiB).
+//
+// Only native flagship exchanges are recorded. The inbound and upstream
+// protocols must both be the model's own protocol (Anthropic Messages for
+// Claude, OpenAI Responses for GPT, Gemini generateContent for Gemini),
+// the group must not be Free, and the finished response must carry the
+// vendor reasoning ciphertext (thinking signature, encrypted_content, or
+// thoughtSignature). Converted chat-completions traffic, error attempts,
+// and placeholder reasoning text are discarded instead of written, and
+// per-user, per-session, and exact-duplicate caps keep one long
+// conversation from filling the whole capture.
 package rawcapture
 
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -65,6 +76,12 @@ const (
 	maxBodyBuffer        = 32 << 20   // per request/response buffer cap
 	sentinelPath         = "/app/data/raw-capture.enable"
 	defaultCaptureDir    = "/app/data/raw-capture"
+	// Dedup caps bound how much of one capture a single user, session, or
+	// user/model pair may occupy, so incremental resends of one long
+	// conversation cannot crowd out every other conversation.
+	maxPerUser      = 20
+	maxPerSession   = 3
+	maxPerUserModel = 12
 )
 
 func canonicalModel(name string) string {
@@ -95,6 +112,181 @@ func ModelAllowed(name string) bool {
 		return false
 	}
 	return allowSet[canonicalModel(name)]
+}
+
+// modelFamily classifies an allowlisted model into the vendor protocol
+// family whose native exchange capture accepts. Unknown names return the
+// empty string and are never captured.
+func modelFamily(model string) string {
+	c := canonicalModel(model)
+	switch {
+	case strings.Contains(c, "fable") || strings.Contains(c, "opus"):
+		return "claude"
+	case strings.HasPrefix(c, "gpt-6"):
+		return "gpt"
+	case strings.Contains(c, "gemini") || strings.Contains(c, "carbon") || strings.Contains(c, "neon"):
+		return "gemini"
+	}
+	return ""
+}
+
+// nativeProtocol reports whether one endpoint path speaks the family's
+// native protocol, returning the protocol label recorded on the file.
+// Converted endpoints such as /v1/chat/completions never match, which is
+// what keeps protocol-translated pool traffic out of the capture.
+func nativeProtocol(family, path string) (string, bool) {
+	path = strings.ToLower(path)
+	switch family {
+	case "claude":
+		if strings.HasSuffix(path, "/messages") {
+			return "anthropic-messages", true
+		}
+	case "gpt":
+		if strings.HasSuffix(path, "/responses") {
+			return "openai-responses", true
+		}
+	case "gemini":
+		if strings.Contains(path, ":generatecontent") || strings.Contains(path, ":streamgeneratecontent") {
+			return "gemini-generate-content", true
+		}
+	}
+	return "", false
+}
+
+// placeholderReasoning reports whether a request history carries the fixed
+// reasoning_content filler some clients synthesize when replaying tool
+// calls. That text is not model reasoning, so the exchange is discarded.
+func placeholderReasoning(body []byte) bool {
+	return bytes.Contains(body, []byte("reasoning_content")) &&
+		bytes.Contains(body, []byte("Calling the requested tool."))
+}
+
+// requestsEncryptedReasoning reports whether a Responses request asks for
+// reasoning.encrypted_content. Capture never rewrites the upstream
+// request to add it, because changing user traffic for capture could
+// break lanes that reject the field; requests without it are skipped.
+func requestsEncryptedReasoning(body []byte) bool {
+	return bytes.Contains(body, []byte("reasoning.encrypted_content"))
+}
+
+// hasCiphertextField reports whether body carries field with a non-empty
+// string value, in either JSON or SSE framing.
+func hasCiphertextField(body []byte, field string) bool {
+	needle := []byte(`"` + field + `":"`)
+	for {
+		i := bytes.Index(body, needle)
+		if i < 0 {
+			return false
+		}
+		rest := body[i+len(needle):]
+		if len(rest) > 0 && rest[0] != '"' {
+			return true
+		}
+		body = rest
+	}
+}
+
+// responseHasReasoningCiphertext verifies the finished native response
+// actually carries vendor reasoning ciphertext for the family: a thinking
+// signature for Claude, encrypted_content for GPT, or a thoughtSignature
+// for Gemini. Responses without it (thinking disabled, converted pools,
+// fake success) are discarded at finish instead of written.
+func responseHasReasoningCiphertext(family string, body []byte) bool {
+	switch family {
+	case "claude":
+		return hasCiphertextField(body, "signature") || bytes.Contains(body, []byte("signature_delta"))
+	case "gpt":
+		return hasCiphertextField(body, "encrypted_content")
+	case "gemini":
+		return hasCiphertextField(body, "thoughtSignature") || hasCiphertextField(body, "thought_signature")
+	}
+	return false
+}
+
+// hashID returns a stable truncated SHA-256 identifier for value, so
+// session identifiers group records without storing the raw client value.
+func hashID(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return "sha256:" + hex.EncodeToString(sum[:16])
+}
+
+// sessionIdentity derives the hashed session identifier and its source for
+// one exchange. Explicit client identifiers win (ingress hint, upstream
+// session headers, prompt_cache_key, Anthropic metadata user), and the
+// fallback fingerprints the conversation opening so incremental resends of
+// one long history still share an identity for the per-session cap.
+func sessionIdentity(meta Meta, req *http.Request, body []byte, model string) (string, string) {
+	if meta.SessionHint != "" {
+		return hashID("hint:" + meta.SessionHint), "ingress-header"
+	}
+	if req != nil {
+		for _, h := range []string{"Session-Id", "X-Session-Id", "X-Claude-Code-Session-Id", "Anthropic-Session-Id"} {
+			if v := strings.TrimSpace(req.Header.Get(h)); v != "" {
+				return hashID("header:" + v), "upstream-header"
+			}
+		}
+	}
+	var probe struct {
+		PromptCacheKey string `json:"prompt_cache_key"`
+		User           string `json:"user"`
+		Metadata       struct {
+			UserID string `json:"user_id"`
+		} `json:"metadata"`
+	}
+	if json.Unmarshal(body, &probe) == nil {
+		if probe.PromptCacheKey != "" {
+			return hashID("cachekey:" + probe.PromptCacheKey), "prompt-cache-key"
+		}
+		if probe.Metadata.UserID != "" {
+			return hashID("metadata:" + probe.Metadata.UserID), "metadata-user-id"
+		}
+		if probe.User != "" {
+			return hashID("user-field:" + probe.User), "user-field"
+		}
+	}
+	return hashID(fmt.Sprintf("prefix:%d:%s:%s", meta.UserID, canonicalModel(model), conversationOpening(body))), "derived-prefix"
+}
+
+// conversationOpening serializes the system prompt and first history
+// items of a native request body. Later incremental turns of the same
+// conversation share this opening even as the full history grows, while
+// unrelated conversations almost never collide.
+func conversationOpening(body []byte) string {
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(body, &doc) != nil {
+		if len(body) > 4096 {
+			return string(body[:4096])
+		}
+		return string(body)
+	}
+	var b strings.Builder
+	for _, key := range []string{"system", "instructions", "systemInstruction"} {
+		if v, ok := doc[key]; ok {
+			b.Write(v)
+		}
+	}
+	for _, key := range []string{"messages", "input", "contents"} {
+		raw, ok := doc[key]
+		if !ok {
+			continue
+		}
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) == nil {
+			for i, item := range items {
+				if i >= 1 {
+					break
+				}
+				b.Write(item)
+			}
+		} else {
+			b.Write(raw)
+		}
+		break
+	}
+	if b.Len() == 0 && len(body) > 4096 {
+		return string(body[:4096])
+	}
+	return b.String()
 }
 
 // ExtractModel finds the model for an upstream request: JSON body "model"
@@ -234,8 +426,25 @@ func bodyField(body []byte) (json.RawMessage, string) {
 // Record is the on-disk JSON document, one per upstream call.
 type Record struct {
 	CapturedAt string `json:"captured_at"`
-	Model      string `json:"model"`
-	ProviderID int64  `json:"provider_id,omitempty"`
+	// RequestID is the station-internal logical request identifier shared
+	// by every failover attempt of the same client request.
+	RequestID string `json:"request_id"`
+	// Attempt numbers upstream tries within RequestID starting at 1, so
+	// retries can be grouped and deduplicated downstream.
+	Attempt int `json:"attempt"`
+	// SessionID is the hashed session identity; SessionSource names where
+	// it came from, including the derived conversation-prefix fallback.
+	SessionID     string `json:"session_id"`
+	SessionSource string `json:"session_source"`
+	// GroupID and GroupName identify the admitted key group.
+	GroupID   int64  `json:"group_id,omitempty"`
+	GroupName string `json:"group_name,omitempty"`
+	// InboundEndpoint is the client-facing path and Protocol the native
+	// protocol both sides spoke, proving the exchange was not converted.
+	InboundEndpoint string `json:"inbound_endpoint,omitempty"`
+	Protocol        string `json:"protocol"`
+	Model           string `json:"model"`
+	ProviderID      int64  `json:"provider_id,omitempty"`
 	// UserID identifies the consenting acting user whose traffic this call
 	// served; zero when the caller supplied no user.
 	UserID     int64  `json:"user_id,omitempty"`
@@ -264,15 +473,23 @@ type Capturer struct {
 	MaxFiles      int
 	MaxTotalBytes int64
 
-	mu        sync.Mutex
-	count     int
-	total     int64
-	seq       atomic.Uint64
-	checkMu   sync.Mutex
-	checkedAt time.Time
-	enabled   bool
-	dir       string
-	maxFiles  int
+	mu    sync.Mutex
+	count int
+	total int64
+	seq   atomic.Uint64
+	// Dedup state counts written files only, guarded by mu. Attempts are
+	// numbered per logical request even when the attempt is later
+	// discarded, so a written retry keeps its true position.
+	attempts   map[string]int
+	perUser    map[int64]int
+	perSession map[string]int
+	perUserMod map[string]int
+	bodyHashes map[string]bool
+	checkMu    sync.Mutex
+	checkedAt  time.Time
+	enabled    bool
+	dir        string
+	maxFiles   int
 }
 
 // NewFromEnv builds a Capturer honouring RAW_CAPTURE_DIR /
@@ -311,15 +528,31 @@ func (c *Capturer) active() (dir string, maxFiles int, ok bool) {
 	return c.dir, c.maxFiles, c.enabled
 }
 
-// Begin inspects an outbound request and starts a capture session for it.
-// It returns nil when the call is not captured (disabled, model not
-// allowlisted, or caps reached), and a nil Capturer or request also yields
-// nil. providerID and userID are recorded verbatim on the written record;
-// the caller is responsible for only beginning sessions the user consented
-// to. The request body is never disturbed: GetBody is preferred, otherwise
-// the body is read and replaced with an identical copy.
+// Begin starts a capture session without ingress identity, treating the
+// upstream path as the inbound endpoint. Gateway traffic uses BeginMeta;
+// this form remains for direct callers and tests.
 func (c *Capturer) Begin(req *http.Request, providerID int64, userID int64) *Session {
-	if c == nil || req == nil {
+	meta := Meta{UserID: userID, Allowed: true}
+	if req != nil && req.URL != nil {
+		meta.InboundEndpoint = req.URL.Path
+	}
+	return c.BeginMeta(req, providerID, meta)
+}
+
+// BeginMeta inspects an outbound request and starts a capture session for
+// it. It returns nil when the call is not captured: capture disabled, the
+// model is not allowlisted, the group is Free, either side speaks a
+// converted protocol instead of the model's native one, a GPT request
+// does not ask for encrypted reasoning, the history carries placeholder
+// reasoning, or the file and byte caps are already reached. The caller is
+// responsible for only beginning sessions the user consented to. The
+// request body is never disturbed: GetBody is preferred, otherwise the
+// body is read and replaced with an identical copy.
+func (c *Capturer) BeginMeta(req *http.Request, providerID int64, meta Meta) *Session {
+	if c == nil || req == nil || req.URL == nil {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(meta.GroupName), "Free") {
 		return nil
 	}
 	dir, maxFiles, ok := c.active()
@@ -357,9 +590,49 @@ func (c *Capturer) Begin(req *http.Request, providerID int64, userID int64) *Ses
 	if !ModelAllowed(model) {
 		return nil
 	}
+	family := modelFamily(model)
+	protocol, native := nativeProtocol(family, req.URL.Path)
+	if !native {
+		return nil
+	}
+	if _, inboundNative := nativeProtocol(family, meta.InboundEndpoint); !inboundNative {
+		return nil
+	}
+	if family == "gpt" && !requestsEncryptedReasoning(body) {
+		return nil
+	}
+	if placeholderReasoning(body) {
+		return nil
+	}
+	if meta.RequestID == "" {
+		// Authorization normally supplies the station request ID. The
+		// generated fallback keeps every record identifiable and groups
+		// attempts even for callers that could not supply one.
+		var rnd [8]byte
+		_, _ = rand.Read(rnd[:])
+		meta.RequestID = "cap-" + hex.EncodeToString(rnd[:])
+	}
+	sessionID, sessionSrc := sessionIdentity(meta, req, body, model)
+	bodySum := sha256.Sum256(body)
+	c.mu.Lock()
+	if c.attempts == nil {
+		c.attempts = map[string]int{}
+	}
+	if len(c.attempts) > 10000 {
+		// Attempt numbering only needs to span one capture run; clearing
+		// bounds memory when a long-lived process sees many requests.
+		c.attempts = map[string]int{}
+	}
+	c.attempts[meta.RequestID]++
+	attempt := c.attempts[meta.RequestID]
+	c.mu.Unlock()
 	return &Session{
 		c: c, dir: dir, maxFiles: maxFiles, started: time.Now(),
-		model: model, providerID: providerID, userID: userID,
+		meta: meta, attempt: attempt,
+		sessionID: sessionID, sessionSrc: sessionSrc,
+		protocol: protocol, family: family,
+		bodyHash: hex.EncodeToString(bodySum[:]),
+		model:    model, providerID: providerID, userID: meta.UserID,
 		method: req.Method, url: redactURL(req.URL),
 		reqHeaders: redactHeaders(req.Header),
 		reqBody:    redactJSONBody(body),
@@ -373,6 +646,13 @@ type Session struct {
 	dir        string
 	maxFiles   int
 	started    time.Time
+	meta       Meta
+	attempt    int
+	sessionID  string
+	sessionSrc string
+	protocol   string
+	family     string
+	bodyHash   string
 	model      string
 	providerID int64
 	userID     int64
@@ -446,17 +726,37 @@ func (t *teeBody) Close() error {
 	return err
 }
 
+// finish validates and writes the record exactly once. Only a complete
+// successful native response carrying reasoning ciphertext is written:
+// transport errors, non-2xx attempts, truncated bodies, and responses
+// without ciphertext are discarded so failover retries and converted
+// pool answers never enter the training set. Dedup caps are enforced
+// here, under the capturer lock, against written files only.
 func (s *Session) finish(errMsg string) {
 	s.once.Do(func() {
+		if errMsg != "" || s.status < 200 || s.status >= 300 || !s.complete || s.truncated {
+			return
+		}
+		if !responseHasReasoningCiphertext(s.family, s.buf.Bytes()) {
+			return
+		}
 		rec := Record{
-			CapturedAt: s.started.Format(time.RFC3339Nano),
-			Model:      s.model,
-			ProviderID: s.providerID,
-			UserID:     s.userID,
-			DurationMS: time.Since(s.started).Milliseconds(),
-			Complete:   s.complete,
-			Truncated:  s.truncated,
-			Error:      errMsg,
+			CapturedAt:      s.started.Format(time.RFC3339Nano),
+			RequestID:       s.meta.RequestID,
+			Attempt:         s.attempt,
+			SessionID:       s.sessionID,
+			SessionSource:   s.sessionSrc,
+			GroupID:         s.meta.GroupID,
+			GroupName:       s.meta.GroupName,
+			InboundEndpoint: s.meta.InboundEndpoint,
+			Protocol:        s.protocol,
+			Model:           s.model,
+			ProviderID:      s.providerID,
+			UserID:          s.userID,
+			DurationMS:      time.Since(s.started).Milliseconds(),
+			Complete:        s.complete,
+			Truncated:       s.truncated,
+			Error:           errMsg,
 		}
 		rec.Request.Method = s.method
 		rec.Request.URL = s.url
@@ -481,6 +781,13 @@ func (s *Session) finish(errMsg string) {
 		if s.c.count >= s.maxFiles || s.c.total+int64(len(data)) > s.c.MaxTotalBytes {
 			return
 		}
+		userModel := fmt.Sprintf("%d:%s", s.userID, canonicalModel(s.model))
+		if s.c.perUser[s.userID] >= maxPerUser ||
+			s.c.perSession[s.sessionID] >= maxPerSession ||
+			s.c.perUserMod[userModel] >= maxPerUserModel ||
+			s.c.bodyHashes[s.bodyHash] {
+			return
+		}
 		if err := os.MkdirAll(s.dir, 0o700); err != nil {
 			return
 		}
@@ -499,6 +806,16 @@ func (s *Session) finish(errMsg string) {
 			_ = os.Remove(tmp)
 			return
 		}
+		if s.c.perUser == nil {
+			s.c.perUser = map[int64]int{}
+			s.c.perSession = map[string]int{}
+			s.c.perUserMod = map[string]int{}
+			s.c.bodyHashes = map[string]bool{}
+		}
+		s.c.perUser[s.userID]++
+		s.c.perSession[s.sessionID]++
+		s.c.perUserMod[userModel]++
+		s.c.bodyHashes[s.bodyHash] = true
 		s.c.count++
 		s.c.total += int64(len(data))
 	})

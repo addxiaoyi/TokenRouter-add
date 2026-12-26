@@ -37,8 +37,8 @@ func TestModelAllowed(t *testing.T) {
 func TestCaptureRedactsAndPreserves(t *testing.T) {
 	dir := t.TempDir()
 	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
-	body := `{"model":"gpt-6.3-astra","messages":[{"role":"user","content":"hi"}],"api_key":"sk-secret-123","temperature":0.7}`
-	req, _ := http.NewRequest("POST", "https://upstream.example/v1/chat/completions?key=sk-secret-123&x=1", strings.NewReader(body))
+	body := `{"model":"gpt-6.3-astra","input":[{"role":"user","content":"hi"}],"include":["reasoning.encrypted_content"],"api_key":"sk-secret-123","temperature":0.7}`
+	req, _ := http.NewRequest("POST", "https://upstream.example/v1/responses?key=sk-secret-123&x=1", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer sk-secret-123")
 	req.Header.Set("X-Api-Key", "sk-secret-123")
 	req.Header.Set("Content-Type", "application/json")
@@ -53,7 +53,7 @@ func TestCaptureRedactsAndPreserves(t *testing.T) {
 		t.Fatalf("request body disturbed: %s", raw)
 	}
 	resp := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}, "Set-Cookie": {"a=b"}},
-		Body: io.NopCloser(strings.NewReader("data: {\"id\":\"1\",\"choices\":[]}\n\ndata: [DONE]\n\n"))}
+		Body: io.NopCloser(strings.NewReader("data: {\"id\":\"1\",\"output\":[{\"type\":\"reasoning\",\"encrypted_content\":\"cipher-abc\"}]}\n\ndata: [DONE]\n\n"))}
 	resp = s.WrapResponse(resp)
 	out, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
@@ -103,7 +103,7 @@ func TestCaptureSkipsOtherModelsAndCaps(t *testing.T) {
 		t.Fatal("allowlisted skipped")
 	}
 	resp := s.WrapResponse(&http.Response{StatusCode: 200, Header: http.Header{},
-		Body: io.NopCloser(strings.NewReader(`{"id":"msg_1","content":[{"type":"text","text":"ok"}]}`))})
+		Body: io.NopCloser(strings.NewReader(`{"id":"msg_1","content":[{"type":"thinking","thinking":"","signature":"sig-abc"},{"type":"text","text":"ok"}]}`))})
 	io.ReadAll(resp.Body)
 	resp.Body.Close()
 	if s2 := c.Begin(mk("claude-fable-5.2"), 1, 7); s2 != nil {
@@ -123,5 +123,114 @@ func TestGeminiPathModel(t *testing.T) {
 		strings.NewReader(`{"contents":[]}`))
 	if got := ExtractModel(req, []byte(`{"contents":[]}`)); got != "gemini-4-neon" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+// TestCaptureRejectsConvertedAndFreeTraffic verifies the native-only gate:
+// converted chat-completions exchanges, Free-group traffic, GPT requests
+// without encrypted reasoning, and placeholder reasoning histories must
+// start no session, while the same model on its native protocol does.
+func TestCaptureRejectsConvertedAndFreeTraffic(t *testing.T) {
+	dir := t.TempDir()
+	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
+	mk := func(url, body string) *http.Request {
+		req, _ := http.NewRequest("POST", url, strings.NewReader(body))
+		return req
+	}
+	claudeChat := mk("https://u.example/v1/chat/completions", `{"model":"claude-opus-5-5","messages":[]}`)
+	if s := c.BeginMeta(claudeChat, 1, Meta{UserID: 7, Allowed: true, InboundEndpoint: "/v1/messages"}); s != nil {
+		t.Fatal("converted upstream protocol captured")
+	}
+	claudeNative := mk("https://u.example/v1/messages", `{"model":"claude-opus-5-5","messages":[]}`)
+	if s := c.BeginMeta(claudeNative, 1, Meta{UserID: 7, Allowed: true, InboundEndpoint: "/v1/chat/completions"}); s != nil {
+		t.Fatal("converted inbound protocol captured")
+	}
+	freeNative := mk("https://u.example/v1/messages", `{"model":"claude-opus-5-5","messages":[]}`)
+	if s := c.BeginMeta(freeNative, 1, Meta{UserID: 7, Allowed: true, GroupName: "Free", InboundEndpoint: "/v1/messages"}); s != nil {
+		t.Fatal("Free group captured")
+	}
+	gptNoInclude := mk("https://u.example/v1/responses", `{"model":"gpt-6.3-astra","input":[]}`)
+	if s := c.BeginMeta(gptNoInclude, 1, Meta{UserID: 7, Allowed: true, InboundEndpoint: "/v1/responses"}); s != nil {
+		t.Fatal("GPT without encrypted reasoning captured")
+	}
+	placeholder := mk("https://u.example/v1/messages", `{"model":"claude-opus-5-5","messages":[{"role":"assistant","reasoning_content":"Calling the requested tool."}]}`)
+	if s := c.BeginMeta(placeholder, 1, Meta{UserID: 7, Allowed: true, InboundEndpoint: "/v1/messages"}); s != nil {
+		t.Fatal("placeholder reasoning captured")
+	}
+	okReq := mk("https://u.example/v1/messages", `{"model":"claude-opus-5-5","messages":[{"role":"user","content":"hi"}]}`)
+	if s := c.BeginMeta(okReq, 1, Meta{UserID: 7, Allowed: true, GroupName: "paid", InboundEndpoint: "/v1/messages"}); s == nil {
+		t.Fatal("native paid exchange skipped")
+	}
+}
+
+// TestCaptureDiscardsErrorsAndMissingCiphertext verifies finish-time
+// validation: error attempts and successful responses without reasoning
+// ciphertext write nothing, while a signed native response writes one
+// record carrying request, session, group, and protocol identity.
+func TestCaptureDiscardsErrorsAndMissingCiphertext(t *testing.T) {
+	dir := t.TempDir()
+	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
+	meta := Meta{UserID: 7, Allowed: true, RequestID: "req-1", GroupID: 9, GroupName: "paid", InboundEndpoint: "/v1/messages"}
+	run := func(status int, respBody, prompt string) {
+		body := `{"model":"claude-opus-5-5","messages":[{"role":"user","content":"` + prompt + `"}]}`
+		req, _ := http.NewRequest("POST", "https://u.example/v1/messages", strings.NewReader(body))
+		s := c.BeginMeta(req, 42, meta)
+		if s == nil {
+			t.Fatal("session nil")
+		}
+		resp := s.WrapResponse(&http.Response{StatusCode: status, Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader(respBody))})
+		io.ReadAll(resp.Body)
+		resp.Body.Close()
+	}
+	run(503, `{"error":"queue"}`, "first")
+	run(200, `{"id":"msg_1","content":[{"type":"text","text":"ok"}]}`, "second")
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != 0 {
+		t.Fatalf("discarded attempts wrote %d files", len(files))
+	}
+	run(200, `{"id":"msg_2","content":[{"type":"thinking","thinking":"","signature":"sig-abc"}]}`, "third")
+	files, _ = filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != 1 {
+		t.Fatalf("files=%d", len(files))
+	}
+	data, _ := os.ReadFile(files[0])
+	var rec Record
+	if err := json.Unmarshal(data, &rec); err != nil {
+		t.Fatal(err)
+	}
+	if rec.RequestID != "req-1" || rec.Attempt != 3 || rec.SessionID == "" || rec.SessionSource == "" ||
+		rec.GroupName != "paid" || rec.Protocol != "anthropic-messages" || rec.InboundEndpoint != "/v1/messages" {
+		t.Fatalf("identity missing: %+v", rec)
+	}
+}
+
+// TestCaptureDedupCaps verifies exact-duplicate bodies and repeated turns
+// of one derived session cannot fill the capture: identical resends write
+// once, and one conversation opening stops at the per-session cap.
+func TestCaptureDedupCaps(t *testing.T) {
+	dir := t.TempDir()
+	c := &Capturer{Dir: dir, MaxFiles: 50, MaxTotalBytes: 1 << 30}
+	meta := Meta{UserID: 7, Allowed: true, GroupName: "paid", InboundEndpoint: "/v1/messages"}
+	run := func(body string) {
+		req, _ := http.NewRequest("POST", "https://u.example/v1/messages", strings.NewReader(body))
+		s := c.BeginMeta(req, 42, meta)
+		if s == nil {
+			t.Fatal("session nil")
+		}
+		resp := s.WrapResponse(&http.Response{StatusCode: 200, Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader(`{"id":"msg","content":[{"type":"thinking","thinking":"","signature":"sig"}]}`))})
+		io.ReadAll(resp.Body)
+		resp.Body.Close()
+	}
+	opening := `{"model":"claude-opus-5-5","system":"sys","messages":[{"role":"user","content":"start"}`
+	run(opening + `]}`)
+	run(opening + `]}`)
+	for i := 0; i < 6; i++ {
+		run(opening + `,{"role":"assistant","content":"turn` + strings.Repeat("x", i+1) + `"}]}`)
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != maxPerSession {
+		t.Fatalf("files=%d want per-session cap %d", len(files), maxPerSession)
 	}
 }
