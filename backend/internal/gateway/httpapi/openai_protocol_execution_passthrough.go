@@ -104,6 +104,7 @@ func shouldFailoverOpenAIPassthroughResponse(provider *gatewayprovider.Execution
 		ContextWindow: func(b []byte) bool { return openai.IsOpenAIContextWindowError("", b) },
 		AccessState:   func(s int, b []byte) bool { return gatewayprovider.IsOpenAIHTTPUpstreamAccessStateError(s, "", b) },
 		BodyTooLarge:  func(s int, b []byte) bool { return gatewayprovider.IsOpenAIRequestBodyTooLargeError(s, "", b) },
+		ProviderBad:   func(s int, b []byte) bool { return openai.IsOpenAIProviderScopedBadRequest(s, "", b) },
 		PoolRetryable: func(s int) bool {
 			return provider != nil && provider.View().IsPoolMode() && provider.View().IsPoolModeRetryableStatus(s)
 		},

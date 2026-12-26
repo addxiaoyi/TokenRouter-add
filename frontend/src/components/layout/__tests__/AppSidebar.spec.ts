@@ -417,15 +417,15 @@ describe('AppSidebar styling', () => {
 })
 
 describe('AppSidebar navigation', () => {
-  // Both ordinary accounts and administrators can open the public model detection
-  // page from personal navigation. Its entry appears once alongside model browsing.
-  it.each([false, true])('shows model detection for admin=%s', (isAdmin) => {
+  // The model detection page has no sidebar entry for ordinary accounts or
+  // administrators; model browsing remains available in personal navigation.
+  it.each([false, true])('hides model detection for admin=%s', (isAdmin) => {
     state.isAdmin = isAdmin
     const paths = mountSidebar()
       .findAll('router-link-stub')
       .map((link) => link.attributes('to'))
-    expect(paths.filter((path) => path === '/model-quality')).toHaveLength(1)
-    expect(paths.indexOf('/model-quality')).toBeGreaterThan(paths.indexOf('/models'))
+    expect(paths).not.toContain('/model-quality')
+    expect(paths).toContain('/models')
   })
 
   // Admin personal navigation keeps the dashboard before model browsing. Its

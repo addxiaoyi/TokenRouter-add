@@ -74,3 +74,77 @@ func TestExtractOpenAISSETerminalEventUsesEventField(t *testing.T) {
 	require.Equal(t, "error", eventType)
 	require.Equal(t, "provider failed", ExtractOpenAISSEErrorMessage(payload))
 }
+
+// TestIsOpenAIProviderScopedBadRequest supplies lane-scoped 400/404
+// rejections seen in heterogeneous pools alongside generic client errors.
+// It checks only provider-scoped evidence qualifies for provider switching,
+// and echoed request content outside error fields cannot manufacture a match.
+func TestIsOpenAIProviderScopedBadRequest(t *testing.T) {
+	tests := []struct {
+		name       string // rejection case description
+		statusCode int    // upstream fixture HTTP status
+		msg        string // caller-extracted upstream message
+		body       []byte // upstream error bytes
+		want       bool   // expected provider-scoped result
+	}{
+		{
+			name:       "400 model_not_found in message",
+			statusCode: http.StatusBadRequest,
+			msg:        "DeepAI lane rejected the request (400 model_not_found).",
+			want:       true,
+		},
+		{
+			name:       "404 model_not_found code",
+			statusCode: http.StatusNotFound,
+			body:       []byte(`{"error":{"code":"model_not_found","message":"nope"}}`),
+			want:       true,
+		},
+		{
+			name:       "400 free tier prompt cap",
+			statusCode: http.StatusBadRequest,
+			body:       []byte(`{"error":{"message":"This prompt is longer than the free tier allows for a single request. Shorten it, or add credits to use this model without the cap."}}`),
+			want:       true,
+		},
+		{
+			name:       "400 reasoning_effort enum differs by lane",
+			statusCode: http.StatusBadRequest,
+			msg:        "reasoning_effort must be one of: none, low, high, max",
+			want:       true,
+		},
+		{
+			name:       "400 unsupported parameter",
+			statusCode: http.StatusBadRequest,
+			body:       []byte(`{"error":{"code":"unsupported_parameter","message":"bad param"}}`),
+			want:       true,
+		},
+		{
+			name:       "400 generic invalid request stays client error",
+			statusCode: http.StatusBadRequest,
+			body:       []byte(`{"error":{"type":"invalid_request_error","message":"messages[0].content is required"}}`),
+			want:       false,
+		},
+		{
+			name:       "400 echoed user content does not match",
+			statusCode: http.StatusBadRequest,
+			body:       []byte(`{"error":{"message":"invalid schema"},"echo":"model_not_found reasoning_effort must be"}`),
+			want:       false,
+		},
+		{
+			name:       "500 model_not_found is not this classifier",
+			statusCode: http.StatusInternalServerError,
+			msg:        "model_not_found",
+			want:       false,
+		},
+		{
+			name:       "400 empty evidence",
+			statusCode: http.StatusBadRequest,
+			want:       false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want,
+				IsOpenAIProviderScopedBadRequest(tt.statusCode, tt.msg, tt.body))
+		})
+	}
+}

@@ -22,6 +22,7 @@ type PassthroughFailureOptions struct {
 	ContextWindow func([]byte) bool      // context-capacity denial predicate
 	AccessState   func(int, []byte) bool // credential-access failure predicate
 	BodyTooLarge  func(int, []byte) bool // request-size incompatibility predicate
+	ProviderBad   func(int, []byte) bool // provider-scoped 400/404 rejection predicate
 	PoolRetryable func(int) bool         // provider pool retry predicate
 	APIKey        bool                   // API Key credential indicator
 }
@@ -50,6 +51,11 @@ func ShouldFailoverPassthrough(status int, body []byte, o PassthroughFailureOpti
 		return true
 	}
 	if o.BodyTooLarge(status, body) {
+		return true
+	}
+	// A provider-scoped 400/404 (missing mapped model, free-tier prompt cap,
+	// rejected parameter spelling) can be served by a sibling lane.
+	if o.ProviderBad != nil && o.ProviderBad(status, body) {
 		return true
 	}
 	if o.PoolRetryable(status) {

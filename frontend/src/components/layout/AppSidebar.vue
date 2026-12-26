@@ -645,7 +645,6 @@ const personalLayout = {
   ],
   models: [
     '/models',
-    '/model-quality',
     '/monitoring',
     '/usage-ranking',
     '/ext/helstare.freewatch',

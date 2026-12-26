@@ -428,6 +428,11 @@ func OpenAIStreamFailedEventShouldFailover(payload []byte, message string) bool 
 	if IsOpenAIUpstreamAccessStateError(message, payload) {
 		return true
 	}
+	// A lane-scoped model or parameter rejection can be served by a sibling
+	// lane, so it outranks the generic invalid_request marker below.
+	if IsOpenAIProviderScopedBadRequest(http.StatusBadRequest, message, payload) {
+		return true
+	}
 	semanticStatus := OpenAIStreamFailureStatus(payload, message)
 	if semanticStatus == http.StatusForbidden {
 		return OpenAIStream403ProviderFailure(payload, message)
@@ -490,6 +495,9 @@ func OpenAIStreamErrorEventShouldFailover(payload []byte, message string) bool {
 		return false
 	}
 	if IsOpenAIUpstreamAccessStateError(message, payload) {
+		return true
+	}
+	if IsOpenAIProviderScopedBadRequest(http.StatusBadRequest, message, payload) {
 		return true
 	}
 	switch OpenAIStreamFailedEventSemanticStatus(payload, message) {
@@ -673,6 +681,122 @@ func IsOpenAIContextWindowError(upstreamMsg string, upstreamBody []byte) bool {
 	}
 	// Restrict structured context-limit evidence to named error fields; arbitrary
 	// echoed input can contain the same phrases, while non-JSON errors need whole-body matching.
+	return !gjson.ValidBytes(upstreamBody) && match(string(upstreamBody))
+}
+
+// IsOpenAIProviderScopedBadRequest recognizes HTTP 400/404 rejections that
+// describe the selected provider rather than the client's request: the lane
+// does not carry the mapped model, its free tier caps prompt length, or it
+// rejects a parameter spelling another lane accepts. Heterogeneous pools
+// (notably the Free group) hit these on one lane while a sibling lane serves
+// the same request, so callers may switch providers instead of returning the
+// 400 to the client. Generic invalid-request evidence returns false.
+//
+// Structured JSON is inspected only through known error code/message fields,
+// so echoed request content cannot manufacture a match. Whole-body matching
+// is reserved for non-JSON responses, matching the context-window rule.
+func IsOpenAIProviderScopedBadRequest(statusCode int, upstreamMsg string, upstreamBody []byte) bool {
+	if statusCode != http.StatusBadRequest && statusCode != http.StatusNotFound {
+		return false
+	}
+	codeMatch := func(code string) bool {
+		switch strings.ToLower(strings.TrimSpace(code)) {
+		case "model_not_found", "model_not_available", "model_unavailable",
+			"unknown_model", "invalid_model", "unsupported_model",
+			"unsupported_parameter", "unknown_parameter",
+			"unrecognized_parameter":
+			return true
+		}
+		return false
+	}
+	match := func(text string) bool {
+		lower := strings.ToLower(strings.TrimSpace(text))
+		if lower == "" {
+			return false
+		}
+		// A lane that does not carry the mapped model is a routing or
+		// mapping defect on that lane, never a client parameter error.
+		for _, marker := range []string{
+			"model_not_found", "model not found", "no such model",
+			"unknown model", "model does not exist", "model doesn't exist",
+			"model is not available", "model not available",
+			"unsupported model", "model is not supported",
+			"does not support the model",
+			"doesn't support the model", "not support this model",
+			"不认识这个模型", "model pricing is unavailable",
+			"degraded function cannot be invoked",
+			"requires an image input",
+		} {
+			if strings.Contains(lower, marker) {
+				return true
+			}
+		}
+		// Free-tier prompt caps are per-lane quota rules; a sibling lane
+		// without that cap can serve the same prompt.
+		if strings.Contains(lower, "longer than the free tier") ||
+			strings.Contains(lower, "free tier allows") ||
+			strings.Contains(lower, "add credits to use this model") {
+			return true
+		}
+		// Parameter spellings and enum values differ between lanes, so a
+		// lane rejecting one spelling does not condemn the request.
+		if strings.Contains(lower, "reasoning_effort") &&
+			(strings.Contains(lower, "must be") ||
+				strings.Contains(lower, "not supported") ||
+				strings.Contains(lower, "unsupported") ||
+				strings.Contains(lower, "invalid")) {
+			return true
+		}
+		if strings.Contains(lower, "reasoning effort") &&
+			strings.Contains(lower, "must be") {
+			return true
+		}
+		if strings.Contains(lower, "max_tokens") &&
+			(strings.Contains(lower, "非法") ||
+				strings.Contains(lower, "限制") ||
+				strings.Contains(lower, "must be") ||
+				strings.Contains(lower, "exceed")) {
+			return true
+		}
+		if lower == "404 page not found" {
+			return true
+		}
+		for _, marker := range []string{
+			"unsupported parameter", "unknown parameter",
+			"unrecognized parameter", "parameter is not supported",
+			"does not support the parameter",
+			"is not supported with this model",
+			"not supported for this model",
+		} {
+			if strings.Contains(lower, marker) {
+				return true
+			}
+		}
+		return false
+	}
+	if match(upstreamMsg) {
+		return true
+	}
+	if len(upstreamBody) == 0 {
+		return false
+	}
+	for _, path := range []string{
+		"error.code", "response.error.code", "detail.code", "code",
+	} {
+		if codeMatch(gjson.GetBytes(upstreamBody, path).String()) {
+			return true
+		}
+	}
+	for _, path := range []string{
+		"error.message", "response.error.message", "message",
+		"error.code", "response.error.code", "code",
+	} {
+		if match(gjson.GetBytes(upstreamBody, path).String()) {
+			return true
+		}
+	}
+	// Structured errors may echo user content outside their error fields;
+	// whole-body phrase matching is reserved for non-JSON responses.
 	return !gjson.ValidBytes(upstreamBody) && match(string(upstreamBody))
 }
 
