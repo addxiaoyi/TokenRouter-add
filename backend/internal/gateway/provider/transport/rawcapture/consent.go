@@ -1,6 +1,9 @@
 package rawcapture
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // consent.go carries the acting user's training-data consent decision and
 // the ingress identity of one logical gateway request in the standard
@@ -28,6 +31,11 @@ type Meta struct {
 	Allowed bool
 	// RequestID is the station-internal logical request identifier.
 	RequestID string
+	// RequestStartedAt is when the logical client request entered the
+	// gateway, before authorization and upstream dispatch. Zero when the
+	// caller did not observe ingress; records then omit the field rather
+	// than substituting a later timestamp.
+	RequestStartedAt time.Time
 	// GroupID is the admitted key group, zero when unknown.
 	GroupID int64
 	// GroupName is the admitted key group display name.

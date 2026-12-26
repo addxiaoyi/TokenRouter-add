@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -143,6 +144,9 @@ func withTrainingConsent(c *gin.Context, ctx context.Context, apiKey *apikey.API
 	meta := rawcapture.Meta{
 		RequestID:       telemetry.RequestIDValue(ctx),
 		InboundEndpoint: c.Request.URL.Path,
+	}
+	if startedAt, ok := ctx.Value(telemetry.RequestStartedAt).(time.Time); ok {
+		meta.RequestStartedAt = startedAt
 	}
 	for _, header := range []string{"Session-Id", "X-Session-Id", "X-Claude-Code-Session-Id", "Anthropic-Session-Id"} {
 		if value := strings.TrimSpace(c.GetHeader(header)); value != "" {

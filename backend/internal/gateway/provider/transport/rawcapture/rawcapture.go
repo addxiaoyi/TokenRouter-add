@@ -209,41 +209,90 @@ func hashID(value string) string {
 	return "sha256:" + hex.EncodeToString(sum[:16])
 }
 
-// sessionIdentity derives the hashed session identifier and its source for
-// one exchange. Explicit client identifiers win (ingress hint, upstream
-// session headers, prompt_cache_key, Anthropic metadata user), and the
-// fallback fingerprints the conversation opening so incremental resends of
-// one long history still share an identity for the per-session cap.
-func sessionIdentity(meta Meta, req *http.Request, body []byte, model string) (string, string) {
+// nativeSessionIdentity returns the hashed session identifier only when
+// the client itself supplied an independent session identifier, either in
+// an ingress session header or as an explicit session field in the request
+// body. Prompt cache keys, user fields, and conversation fingerprints are
+// not session identifiers and are never promoted into one: a request with
+// no native session identifier yields empty values, and the record omits
+// the session fields entirely instead of backfilling them.
+func nativeSessionIdentity(meta Meta, body []byte) (string, string) {
 	if meta.SessionHint != "" {
 		return hashID("hint:" + meta.SessionHint), "ingress-header"
 	}
-	if req != nil {
-		for _, h := range []string{"Session-Id", "X-Session-Id", "X-Claude-Code-Session-Id", "Anthropic-Session-Id"} {
-			if v := strings.TrimSpace(req.Header.Get(h)); v != "" {
-				return hashID("header:" + v), "upstream-header"
-			}
-		}
-	}
 	var probe struct {
-		PromptCacheKey string `json:"prompt_cache_key"`
-		User           string `json:"user"`
-		Metadata       struct {
-			UserID string `json:"user_id"`
+		SessionID string `json:"session_id"`
+		SessionId string `json:"sessionId"`
+		Metadata  struct {
+			SessionID string `json:"session_id"`
+			SessionId string `json:"sessionId"`
+			UserID    string `json:"user_id"`
 		} `json:"metadata"`
 	}
-	if json.Unmarshal(body, &probe) == nil {
-		if probe.PromptCacheKey != "" {
-			return hashID("cachekey:" + probe.PromptCacheKey), "prompt-cache-key"
-		}
-		if probe.Metadata.UserID != "" {
-			return hashID("metadata:" + probe.Metadata.UserID), "metadata-user-id"
-		}
-		if probe.User != "" {
-			return hashID("user-field:" + probe.User), "user-field"
+	if json.Unmarshal(body, &probe) != nil {
+		return "", ""
+	}
+	for _, v := range []string{probe.SessionID, probe.SessionId, probe.Metadata.SessionID, probe.Metadata.SessionId} {
+		if strings.TrimSpace(v) != "" {
+			return hashID("body:" + strings.TrimSpace(v)), "request-body"
 		}
 	}
-	return hashID(fmt.Sprintf("prefix:%d:%s:%s", meta.UserID, canonicalModel(model), conversationOpening(body))), "derived-prefix"
+	// Claude Code packs its session UUID inside metadata.user_id as a JSON
+	// string; only that explicit session_id member counts as evidence.
+	if probe.Metadata.UserID != "" {
+		var packed struct {
+			SessionID string `json:"session_id"`
+		}
+		if json.Unmarshal([]byte(probe.Metadata.UserID), &packed) == nil && strings.TrimSpace(packed.SessionID) != "" {
+			return hashID("body:" + strings.TrimSpace(packed.SessionID)), "request-body"
+		}
+	}
+	return "", ""
+}
+
+// dedupIdentity fingerprints one exchange for the internal per-session
+// cap. It prefers the native session identity when present and otherwise
+// hashes the conversation opening, so incremental resends of one long
+// history still share a cap bucket. The fingerprint is internal state
+// only; it is never written to a record as a session identifier.
+func dedupIdentity(meta Meta, body []byte, model, sessionID string) string {
+	if sessionID != "" {
+		return sessionID
+	}
+	return hashID(fmt.Sprintf("prefix:%d:%s:%s", meta.UserID, canonicalModel(model), conversationOpening(body)))
+}
+
+// streamSequenceValid reports whether the sequence_number values in an
+// SSE body form one contiguous run. OpenAI Responses streams number every
+// event; a gap, duplicate, or reordering means events were dropped or
+// rewritten between the vendor and capture, so the exchange is discarded
+// rather than renumbered into a fabricated raw stream. Bodies without any
+// sequence_number (non-streaming JSON, Anthropic or Gemini streams) pass.
+func streamSequenceValid(body []byte) bool {
+	var prev int64
+	seen := false
+	for _, line := range bytes.Split(body, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if !bytes.HasPrefix(line, []byte("data:")) {
+			continue
+		}
+		payload := bytes.TrimSpace(line[len("data:"):])
+		if len(payload) == 0 || bytes.Equal(payload, []byte("[DONE]")) {
+			continue
+		}
+		var event struct {
+			SequenceNumber *int64 `json:"sequence_number"`
+		}
+		if json.Unmarshal(payload, &event) != nil || event.SequenceNumber == nil {
+			continue
+		}
+		if seen && *event.SequenceNumber != prev+1 {
+			return false
+		}
+		seen = true
+		prev = *event.SequenceNumber
+	}
+	return true
 }
 
 // conversationOpening serializes the system prompt and first history
@@ -424,17 +473,26 @@ func bodyField(body []byte) (json.RawMessage, string) {
 
 // Record is the on-disk JSON document, one per upstream call.
 type Record struct {
-	CapturedAt string `json:"captured_at"`
+	// RequestStartedAt is when the logical client request entered the
+	// gateway, UpstreamStartedAt when this attempt was dispatched, and
+	// CapturedAt when the finished record was written. Keeping all three
+	// separates request initiation from response-object creation and from
+	// capture completion.
+	RequestStartedAt  string `json:"request_started_at,omitempty"`
+	UpstreamStartedAt string `json:"upstream_started_at"`
+	CapturedAt        string `json:"captured_at"`
 	// RequestID is the station-internal logical request identifier shared
 	// by every failover attempt of the same client request.
 	RequestID string `json:"request_id"`
 	// Attempt numbers upstream tries within RequestID starting at 1, so
 	// retries can be grouped and deduplicated downstream.
 	Attempt int `json:"attempt"`
-	// SessionID is the hashed session identity; SessionSource names where
-	// it came from, including the derived conversation-prefix fallback.
-	SessionID     string `json:"session_id"`
-	SessionSource string `json:"session_source"`
+	// SessionID is the hashed native session identity and SessionSource
+	// where the client supplied it. Both are omitted when the request
+	// carried no independent session identifier; capture never derives or
+	// backfills one.
+	SessionID     string `json:"session_id,omitempty"`
+	SessionSource string `json:"session_source,omitempty"`
 	// GroupID and GroupName identify the admitted key group.
 	GroupID   int64  `json:"group_id,omitempty"`
 	GroupName string `json:"group_name,omitempty"`
@@ -733,7 +791,8 @@ func (c *Capturer) BeginMeta(req *http.Request, providerID int64, meta Meta) *Se
 		_, _ = rand.Read(rnd[:])
 		meta.RequestID = "cap-" + hex.EncodeToString(rnd[:])
 	}
-	sessionID, sessionSrc := sessionIdentity(meta, req, body, model)
+	sessionID, sessionSrc := nativeSessionIdentity(meta, body)
+	dedupID := dedupIdentity(meta, body, model, sessionID)
 	bodySum := sha256.Sum256(body)
 	c.mu.Lock()
 	if c.attempts == nil {
@@ -750,7 +809,7 @@ func (c *Capturer) BeginMeta(req *http.Request, providerID int64, meta Meta) *Se
 	return &Session{
 		c: c, dir: dir, maxFiles: maxFiles, started: time.Now(),
 		meta: meta, attempt: attempt,
-		sessionID: sessionID, sessionSrc: sessionSrc,
+		sessionID: sessionID, sessionSrc: sessionSrc, dedupID: dedupID,
 		protocol: protocol, family: family,
 		bodyHash: hex.EncodeToString(bodySum[:]),
 		model:    model, providerID: providerID, userID: meta.UserID,
@@ -771,6 +830,8 @@ type Session struct {
 	attempt    int
 	sessionID  string
 	sessionSrc string
+	// dedupID is the internal cap bucket; see dedupIdentity.
+	dedupID    string
 	protocol   string
 	family     string
 	bodyHash   string
@@ -863,23 +924,31 @@ func (s *Session) finish(errMsg string) {
 			s.c.note(s.dir, "discard_no_ciphertext")
 			return
 		}
+		if !streamSequenceValid(s.buf.Bytes()) {
+			s.c.note(s.dir, "discard_stream_sequence")
+			return
+		}
 		rec := Record{
-			CapturedAt:      s.started.Format(time.RFC3339Nano),
-			RequestID:       s.meta.RequestID,
-			Attempt:         s.attempt,
-			SessionID:       s.sessionID,
-			SessionSource:   s.sessionSrc,
-			GroupID:         s.meta.GroupID,
-			GroupName:       s.meta.GroupName,
-			InboundEndpoint: s.meta.InboundEndpoint,
-			Protocol:        s.protocol,
-			Model:           s.model,
-			ProviderID:      s.providerID,
-			UserID:          s.userID,
-			DurationMS:      time.Since(s.started).Milliseconds(),
-			Complete:        s.complete,
-			Truncated:       s.truncated,
-			Error:           errMsg,
+			UpstreamStartedAt: s.started.UTC().Format(time.RFC3339Nano),
+			CapturedAt:        time.Now().UTC().Format(time.RFC3339Nano),
+			RequestID:         s.meta.RequestID,
+			Attempt:           s.attempt,
+			SessionID:         s.sessionID,
+			SessionSource:     s.sessionSrc,
+			GroupID:           s.meta.GroupID,
+			GroupName:         s.meta.GroupName,
+			InboundEndpoint:   s.meta.InboundEndpoint,
+			Protocol:          s.protocol,
+			Model:             s.model,
+			ProviderID:        s.providerID,
+			UserID:            s.userID,
+			DurationMS:        time.Since(s.started).Milliseconds(),
+			Complete:          s.complete,
+			Truncated:         s.truncated,
+			Error:             errMsg,
+		}
+		if !s.meta.RequestStartedAt.IsZero() {
+			rec.RequestStartedAt = s.meta.RequestStartedAt.UTC().Format(time.RFC3339Nano)
 		}
 		rec.Request.Method = s.method
 		rec.Request.URL = s.url
@@ -906,7 +975,7 @@ func (s *Session) finish(errMsg string) {
 		}
 		userModel := fmt.Sprintf("%d:%s", s.userID, canonicalModel(s.model))
 		if s.c.perUser[s.userID] >= maxPerUser ||
-			s.c.perSession[s.sessionID] >= maxPerSession ||
+			s.c.perSession[s.dedupID] >= maxPerSession ||
 			s.c.perUserMod[userModel] >= maxPerUserModel ||
 			s.c.bodyHashes[s.bodyHash] {
 			// note takes the lock itself, so release before recording.
@@ -940,7 +1009,7 @@ func (s *Session) finish(errMsg string) {
 			s.c.bodyHashes = map[string]bool{}
 		}
 		s.c.perUser[s.userID]++
-		s.c.perSession[s.sessionID]++
+		s.c.perSession[s.dedupID]++
 		s.c.perUserMod[userModel]++
 		s.c.bodyHashes[s.bodyHash] = true
 		if s.c.stats == nil {

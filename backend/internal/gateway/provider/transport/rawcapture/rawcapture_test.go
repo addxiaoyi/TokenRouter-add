@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestModelAllowed checks allowlist canonicalisation across dotted, dashed
@@ -166,7 +167,8 @@ func TestCaptureRejectsConvertedAndFreeTraffic(t *testing.T) {
 // TestCaptureDiscardsErrorsAndMissingCiphertext verifies finish-time
 // validation: error attempts and successful responses without reasoning
 // ciphertext write nothing, while a signed native response writes one
-// record carrying request, session, group, and protocol identity.
+// record carrying request, group, and protocol identity and no
+// backfilled session identifier.
 func TestCaptureDiscardsErrorsAndMissingCiphertext(t *testing.T) {
 	dir := t.TempDir()
 	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
@@ -199,7 +201,7 @@ func TestCaptureDiscardsErrorsAndMissingCiphertext(t *testing.T) {
 	if err := json.Unmarshal(data, &rec); err != nil {
 		t.Fatal(err)
 	}
-	if rec.RequestID != "req-1" || rec.Attempt != 3 || rec.SessionID == "" || rec.SessionSource == "" ||
+	if rec.RequestID != "req-1" || rec.Attempt != 3 || rec.SessionID != "" || rec.SessionSource != "" ||
 		rec.GroupName != "paid" || rec.Protocol != "anthropic-messages" || rec.InboundEndpoint != "/v1/messages" {
 		t.Fatalf("identity missing: %+v", rec)
 	}
@@ -265,5 +267,72 @@ func TestPrepareRequestInjectsEncryptedReasoning(t *testing.T) {
 	raw, _ = io.ReadAll(disabled.Body)
 	if strings.Contains(string(raw), "encrypted_content") {
 		t.Fatalf("reasoning-disabled request mutated: %s", raw)
+	}
+}
+
+// TestCaptureSessionAndTimingFields verifies session identifiers are never
+// backfilled: prompt_cache_key alone writes no session_id, an explicit
+// body session_id is hashed and recorded, and request/upstream/capture
+// timestamps are recorded separately.
+func TestCaptureSessionAndTimingFields(t *testing.T) {
+	dir := t.TempDir()
+	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
+	started := time.Date(2026, 12, 27, 1, 2, 3, 0, time.UTC)
+	run := func(body string) {
+		req, _ := http.NewRequest("POST", "https://u.example/v1/responses", strings.NewReader(body))
+		s := c.BeginMeta(req, 42, Meta{UserID: 7, Allowed: true, RequestID: "r", RequestStartedAt: started, GroupName: "paid", InboundEndpoint: "/v1/responses"})
+		if s == nil {
+			t.Fatal("session nil")
+		}
+		resp := s.WrapResponse(&http.Response{StatusCode: 200, Header: http.Header{},
+			Body: io.NopCloser(strings.NewReader("data: {\"sequence_number\":0,\"output\":[{\"type\":\"reasoning\",\"encrypted_content\":\"cipher\"}]}\n\ndata: {\"sequence_number\":1}\n\ndata: [DONE]\n\n"))})
+		io.ReadAll(resp.Body)
+		resp.Body.Close()
+	}
+	run(`{"model":"gpt-6.3-astra","input":[{"role":"user","content":"a"}],"include":["reasoning.encrypted_content"],"prompt_cache_key":"cache-1"}`)
+	run(`{"model":"gpt-6.3-astra","input":[{"role":"user","content":"b"}],"include":["reasoning.encrypted_content"],"session_id":"native-1"}`)
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != 2 {
+		t.Fatalf("files=%d", len(files))
+	}
+	seen := map[string]bool{}
+	for _, f := range files {
+		data, _ := os.ReadFile(f)
+		var raw map[string]any
+		if err := json.Unmarshal(data, &raw); err != nil {
+			t.Fatal(err)
+		}
+		if raw["request_started_at"] != "2026-12-27T01:02:03Z" || raw["upstream_started_at"] == "" || raw["captured_at"] == "" {
+			t.Fatalf("timing fields: %v", raw)
+		}
+		if sid, _ := raw["session_id"].(string); sid == "native-1" {
+			t.Fatal("top-level session id not hashed")
+		}
+		_, has := raw["session_id"]
+		seen[map[bool]string{true: "with", false: "without"}[has]] = true
+	}
+	if !seen["with"] || !seen["without"] {
+		t.Fatalf("session presence: %v", seen)
+	}
+}
+
+// TestCaptureDiscardsBrokenStreamSequence verifies a gapped
+// sequence_number run writes nothing instead of being renumbered.
+func TestCaptureDiscardsBrokenStreamSequence(t *testing.T) {
+	dir := t.TempDir()
+	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
+	body := `{"model":"gpt-6.3-astra","input":[],"include":["reasoning.encrypted_content"]}`
+	req, _ := http.NewRequest("POST", "https://u.example/v1/responses", strings.NewReader(body))
+	s := c.BeginMeta(req, 42, Meta{UserID: 7, Allowed: true, GroupName: "paid", InboundEndpoint: "/v1/responses"})
+	if s == nil {
+		t.Fatal("session nil")
+	}
+	resp := s.WrapResponse(&http.Response{StatusCode: 200, Header: http.Header{},
+		Body: io.NopCloser(strings.NewReader("data: {\"sequence_number\":5,\"output\":[{\"type\":\"reasoning\",\"encrypted_content\":\"cipher\"}]}\n\ndata: {\"sequence_number\":46}\n\n"))})
+	io.ReadAll(resp.Body)
+	resp.Body.Close()
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(files) != 0 {
+		t.Fatalf("broken sequence wrote %d files", len(files))
 	}
 }
