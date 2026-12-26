@@ -162,9 +162,8 @@ func placeholderReasoning(body []byte) bool {
 }
 
 // requestsEncryptedReasoning reports whether a Responses request asks for
-// reasoning.encrypted_content. Capture never rewrites the upstream
-// request to add it, because changing user traffic for capture could
-// break lanes that reject the field; requests without it are skipped.
+// reasoning.encrypted_content. PrepareRequest adds it while capture is
+// active; requests that still lack it at BeginMeta are skipped.
 func requestsEncryptedReasoning(body []byte) bool {
 	return bytes.Contains(body, []byte("reasoning.encrypted_content"))
 }
@@ -526,6 +525,97 @@ func (c *Capturer) active() (dir string, maxFiles int, ok bool) {
 		}
 	}
 	return c.dir, c.maxFiles, c.enabled
+}
+
+// PrepareRequest adds reasoning.encrypted_content to the include list of
+// an allowlisted native GPT Responses request while capture is active and
+// the user consented. Most non-Codex clients never ask for the ciphertext,
+// so without this the native GPT lane yields no reasoning data at all.
+// The injection is bounded: it applies only to the allowlisted models on
+// the native protocol outside the Free group, skips requests that disable
+// reasoning, and stops the moment the sentinel is removed. The captured
+// record stores the request exactly as sent upstream, include included.
+func (c *Capturer) PrepareRequest(req *http.Request, meta Meta) {
+	if c == nil || req == nil || req.URL == nil || !meta.Allowed {
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(meta.GroupName), "Free") {
+		return
+	}
+	if _, _, ok := c.active(); !ok {
+		return
+	}
+	if req.Body == nil || req.Body == http.NoBody {
+		return
+	}
+	var body []byte
+	if req.GetBody != nil {
+		rc, err := req.GetBody()
+		if err != nil {
+			return
+		}
+		body, _ = io.ReadAll(io.LimitReader(rc, maxBodyBuffer+1))
+		rc.Close()
+	} else {
+		raw, err := io.ReadAll(io.LimitReader(req.Body, maxBodyBuffer+1))
+		if err != nil {
+			return
+		}
+		body = raw
+		req.Body = io.NopCloser(bytes.NewReader(raw))
+		req.GetBody = func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(raw)), nil
+		}
+	}
+	if len(body) > maxBodyBuffer {
+		return
+	}
+	model := ExtractModel(req, body)
+	if !ModelAllowed(model) || modelFamily(model) != "gpt" {
+		return
+	}
+	if _, native := nativeProtocol("gpt", req.URL.Path); !native {
+		return
+	}
+	if _, native := nativeProtocol("gpt", meta.InboundEndpoint); !native {
+		return
+	}
+	if requestsEncryptedReasoning(body) {
+		return
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(body, &doc) != nil {
+		return
+	}
+	if raw, ok := doc["reasoning"]; ok {
+		var reasoning struct {
+			Effort string `json:"effort"`
+		}
+		if json.Unmarshal(raw, &reasoning) == nil &&
+			(reasoning.Effort == "none" || reasoning.Effort == "disabled") {
+			return
+		}
+	}
+	var include []string
+	if raw, ok := doc["include"]; ok {
+		_ = json.Unmarshal(raw, &include)
+	}
+	include = append(include, "reasoning.encrypted_content")
+	encoded, err := json.Marshal(include)
+	if err != nil {
+		return
+	}
+	doc["include"] = encoded
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return
+	}
+	req.Body = io.NopCloser(bytes.NewReader(out))
+	req.GetBody = func() (io.ReadCloser, error) {
+		return io.NopCloser(bytes.NewReader(out)), nil
+	}
+	req.ContentLength = int64(len(out))
+	req.Header.Del("Content-Length")
 }
 
 // Begin starts a capture session without ingress identity, treating the

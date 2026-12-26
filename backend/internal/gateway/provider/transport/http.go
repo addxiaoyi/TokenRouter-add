@@ -566,6 +566,9 @@ func (s *Client) exchange(req *http.Request, proxyURL string, providerID int64, 
 	}
 	var session *rawcapture.Session
 	if meta, ok := rawcapture.CaptureMetaFromContext(req.Context()); ok && meta.Allowed {
+		// While capture is active, native GPT requests gain the encrypted
+		// reasoning include so the response carries reasoning ciphertext.
+		s.capturer.PrepareRequest(req, meta)
 		// Begin after validation so rejected destinations are never recorded;
 		// a nil capturer, non-allowlisted model, converted protocol, or Free
 		// group yields a nil session.

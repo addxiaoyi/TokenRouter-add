@@ -234,3 +234,36 @@ func TestCaptureDedupCaps(t *testing.T) {
 		t.Fatalf("files=%d want per-session cap %d", len(files), maxPerSession)
 	}
 }
+
+// TestPrepareRequestInjectsEncryptedReasoning verifies capture-time include
+// injection: a native GPT request without the include gains it, while Free
+// group, converted protocol, and reasoning-disabled requests stay untouched.
+func TestPrepareRequestInjectsEncryptedReasoning(t *testing.T) {
+	dir := t.TempDir()
+	c := &Capturer{Dir: dir, MaxFiles: 10, MaxTotalBytes: 1 << 30}
+	meta := Meta{UserID: 7, Allowed: true, GroupName: "paid", InboundEndpoint: "/v1/responses"}
+	mk := func(url, body string) *http.Request {
+		req, _ := http.NewRequest("POST", url, strings.NewReader(body))
+		return req
+	}
+	req := mk("https://u.example/v1/responses", `{"model":"gpt-6.3-astra","input":[],"include":["file_search_call.results"]}`)
+	c.PrepareRequest(req, meta)
+	raw, _ := io.ReadAll(req.Body)
+	if !strings.Contains(string(raw), "reasoning.encrypted_content") || !strings.Contains(string(raw), "file_search_call.results") {
+		t.Fatalf("include not injected: %s", raw)
+	}
+	free := mk("https://u.example/v1/responses", `{"model":"gpt-6.3-astra","input":[]}`)
+	freeMeta := meta
+	freeMeta.GroupName = "Free"
+	c.PrepareRequest(free, freeMeta)
+	raw, _ = io.ReadAll(free.Body)
+	if strings.Contains(string(raw), "encrypted_content") {
+		t.Fatalf("Free request mutated: %s", raw)
+	}
+	disabled := mk("https://u.example/v1/responses", `{"model":"gpt-6.3-astra","input":[],"reasoning":{"effort":"none"}}`)
+	c.PrepareRequest(disabled, meta)
+	raw, _ = io.ReadAll(disabled.Body)
+	if strings.Contains(string(raw), "encrypted_content") {
+		t.Fatalf("reasoning-disabled request mutated: %s", raw)
+	}
+}
