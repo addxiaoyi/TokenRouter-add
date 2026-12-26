@@ -79,9 +79,9 @@ const (
 	// Dedup caps bound how much of one capture a single user, session, or
 	// user/model pair may occupy, so incremental resends of one long
 	// conversation cannot crowd out every other conversation.
-	maxPerUser      = 20
-	maxPerSession   = 3
-	maxPerUserModel = 12
+	maxPerUser      = 30
+	maxPerSession   = 5
+	maxPerUserModel = 20
 )
 
 func canonicalModel(name string) string {
@@ -484,11 +484,14 @@ type Capturer struct {
 	perSession map[string]int
 	perUserMod map[string]int
 	bodyHashes map[string]bool
-	checkMu    sync.Mutex
-	checkedAt  time.Time
-	enabled    bool
-	dir        string
-	maxFiles   int
+	// stats counts capture outcomes by reason for operator diagnostics;
+	// it holds no request content and is mirrored to capture-stats.log.
+	stats     map[string]int
+	checkMu   sync.Mutex
+	checkedAt time.Time
+	enabled   bool
+	dir       string
+	maxFiles  int
 }
 
 // NewFromEnv builds a Capturer honouring RAW_CAPTURE_DIR /
@@ -618,6 +621,33 @@ func (c *Capturer) PrepareRequest(req *http.Request, meta Meta) {
 	req.Header.Del("Content-Length")
 }
 
+// note records one capture outcome reason and mirrors the aggregate
+// counters to capture-stats.log beside the captured files. It stores counts
+// only, never request content, so operators can see which quality gate
+// is discarding traffic without inspecting user data.
+func (c *Capturer) note(dir, reason string) {
+	if c == nil || dir == "" {
+		return
+	}
+	c.mu.Lock()
+	if c.stats == nil {
+		c.stats = map[string]int{}
+	}
+	c.stats[reason]++
+	snapshot := make(map[string]int, len(c.stats))
+	for k, v := range c.stats {
+		snapshot[k] = v
+	}
+	c.mu.Unlock()
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(dir, 0o700) == nil {
+		_ = os.WriteFile(filepath.Join(dir, "capture-stats.log"), data, 0o600)
+	}
+}
+
 // Begin starts a capture session without ingress identity, treating the
 // upstream path as the inbound endpoint. Gateway traffic uses BeginMeta;
 // this form remains for direct callers and tests.
@@ -642,11 +672,12 @@ func (c *Capturer) BeginMeta(req *http.Request, providerID int64, meta Meta) *Se
 	if c == nil || req == nil || req.URL == nil {
 		return nil
 	}
-	if strings.EqualFold(strings.TrimSpace(meta.GroupName), "Free") {
-		return nil
-	}
 	dir, maxFiles, ok := c.active()
 	if !ok {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(meta.GroupName), "Free") {
+		c.note(dir, "skip_free_group")
 		return nil
 	}
 	c.mu.Lock()
@@ -825,9 +856,11 @@ func (t *teeBody) Close() error {
 func (s *Session) finish(errMsg string) {
 	s.once.Do(func() {
 		if errMsg != "" || s.status < 200 || s.status >= 300 || !s.complete || s.truncated {
+			s.c.note(s.dir, "discard_error_or_incomplete")
 			return
 		}
 		if !responseHasReasoningCiphertext(s.family, s.buf.Bytes()) {
+			s.c.note(s.dir, "discard_no_ciphertext")
 			return
 		}
 		rec := Record{
@@ -876,6 +909,10 @@ func (s *Session) finish(errMsg string) {
 			s.c.perSession[s.sessionID] >= maxPerSession ||
 			s.c.perUserMod[userModel] >= maxPerUserModel ||
 			s.c.bodyHashes[s.bodyHash] {
+			// note takes the lock itself, so release before recording.
+			s.c.mu.Unlock()
+			s.c.note(s.dir, "discard_dedup_cap")
+			s.c.mu.Lock()
 			return
 		}
 		if err := os.MkdirAll(s.dir, 0o700); err != nil {
@@ -906,6 +943,10 @@ func (s *Session) finish(errMsg string) {
 		s.c.perSession[s.sessionID]++
 		s.c.perUserMod[userModel]++
 		s.c.bodyHashes[s.bodyHash] = true
+		if s.c.stats == nil {
+			s.c.stats = map[string]int{}
+		}
+		s.c.stats["written"]++
 		s.c.count++
 		s.c.total += int64(len(data))
 	})
