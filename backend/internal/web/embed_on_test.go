@@ -815,6 +815,7 @@ func TestFrontendServer_Middleware(t *testing.T) {
 			{"/dashboard", http.StatusOK, "noindex, nofollow"},
 			{"/profile", http.StatusOK, "noindex, nofollow"},
 			{"/helaxis/authorize", http.StatusOK, "noindex, nofollow"},
+			{"/helaxis/account", http.StatusOK, "noindex, nofollow"},
 			{"/helaxis/authorize/", http.StatusOK, "noindex, nofollow"},
 			{"/HelAxis/Authorize", http.StatusOK, "noindex, nofollow"},
 			{"/authorize", http.StatusOK, "noindex, nofollow"},
