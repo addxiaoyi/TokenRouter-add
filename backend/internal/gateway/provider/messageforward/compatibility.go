@@ -51,6 +51,8 @@ func messageFailover400(respBody []byte) bool {
 		"unsupported model", "longer than the free tier",
 		"free tier allows", "unsupported parameter", "unknown parameter",
 		"unrecognized parameter", "parameter is not supported",
+		"不认识这个模型", "model pricing is unavailable",
+		"degraded function cannot be invoked", "requires an image input",
 	} {
 		if strings.Contains(msg, marker) {
 			return true

@@ -723,6 +723,9 @@ func IsOpenAIProviderScopedBadRequest(statusCode int, upstreamMsg string, upstre
 			"unsupported model", "model is not supported",
 			"does not support the model",
 			"doesn't support the model", "not support this model",
+			"不认识这个模型", "model pricing is unavailable",
+			"degraded function cannot be invoked",
+			"requires an image input",
 		} {
 			if strings.Contains(lower, marker) {
 				return true
@@ -746,6 +749,16 @@ func IsOpenAIProviderScopedBadRequest(statusCode int, upstreamMsg string, upstre
 		}
 		if strings.Contains(lower, "reasoning effort") &&
 			strings.Contains(lower, "must be") {
+			return true
+		}
+		if strings.Contains(lower, "max_tokens") &&
+			(strings.Contains(lower, "非法") ||
+				strings.Contains(lower, "限制") ||
+				strings.Contains(lower, "must be") ||
+				strings.Contains(lower, "exceed")) {
+			return true
+		}
+		if lower == "404 page not found" {
 			return true
 		}
 		for _, marker := range []string{
