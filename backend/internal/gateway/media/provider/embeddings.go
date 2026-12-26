@@ -27,6 +27,8 @@ type EmbeddingsOptions struct {
 	// POST destination; nonempty UserAgent overrides copied request headers
 	// before ApplyHeaders applies provider policy.
 	Model, URL, UserAgent string // result metadata model, embedding POST destination and outbound User-Agent override
+	// RequestContentType/Accept override JSON defaults (multipart STT, audio TTS).
+	RequestContentType, Accept string
 	// Token supplies bearer authorization and is excluded from JSON.
 	// ForwardHeaders and ApplyHeaders run afterward, so the caller's header
 	// policy determines final request values.
@@ -109,23 +111,25 @@ func (o EmbeddingsOptions) GoString() string { return o.String() }
 func (e Embeddings) Execute(ctx context.Context, input upstream.AttemptInput, sink upstream.OutputSink) (upstream.AttemptResult, error) {
 	o := e.Options
 	target := &openai.EmbeddingsTarget{
-		ProviderID:     o.ProviderID,
-		Model:          o.Model,
-		URL:            o.URL,
-		UserAgent:      o.UserAgent,
-		Token:          o.Token,
-		ForwardHeaders: o.ForwardHeaders,
-		StartedAt:      o.StartedAt,
-		RequestContext: o.RequestContext,
-		Enter:          o.Enter,
-		ApplyHeaders:   o.ApplyHeaders,
-		Do:             o.Do,
-		TransportError: o.TransportError,
-		ReadErrorBody:  o.ReadErrorBody,
-		HTTPError:      o.HTTPError,
-		ReadBody:       o.ReadBody,
-		ReadFailure:    o.ReadFailure,
-		WriteHeaders:   o.WriteHeaders,
+		ProviderID:         o.ProviderID,
+		Model:              o.Model,
+		URL:                o.URL,
+		UserAgent:          o.UserAgent,
+		RequestContentType: o.RequestContentType,
+		Accept:             o.Accept,
+		Token:              o.Token,
+		ForwardHeaders:     o.ForwardHeaders,
+		StartedAt:          o.StartedAt,
+		RequestContext:     o.RequestContext,
+		Enter:              o.Enter,
+		ApplyHeaders:       o.ApplyHeaders,
+		Do:                 o.Do,
+		TransportError:     o.TransportError,
+		ReadErrorBody:      o.ReadErrorBody,
+		HTTPError:          o.HTTPError,
+		ReadBody:           o.ReadBody,
+		ReadFailure:        o.ReadFailure,
+		WriteHeaders:       o.WriteHeaders,
 	}
 	input.Target = target
 	return (openai.EmbeddingsExecutor{}).Execute(ctx, input, sink)

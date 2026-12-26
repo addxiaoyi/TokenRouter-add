@@ -24,6 +24,9 @@ const (
 	ProtocolGeminiGenerateContent = protocol.ProtocolGeminiGenerateContent // Gemini native text protocol
 	ProtocolSystemOne             = protocol.ProtocolSystemOne             // SystemOne decision request protocol
 	ProtocolEmbeddings            = protocol.ProtocolEmbeddings            // embedding request protocol
+	ProtocolRerank                = protocol.ProtocolRerank                // rerank request protocol
+	ProtocolAudioSpeech           = protocol.ProtocolAudioSpeech           // audio speech request protocol
+	ProtocolAudioTranscriptions   = protocol.ProtocolAudioTranscriptions   // audio transcription request protocol
 	ProtocolImagesGenerations     = protocol.ProtocolImagesGenerations     // image generation request protocol
 	ProtocolImagesEdits           = protocol.ProtocolImagesEdits           // image editing request protocol
 	ProtocolImageBatches          = protocol.ProtocolImageBatches          // persistent image job protocol
@@ -55,6 +58,9 @@ var protocolEndpoints = []ProtocolEndpoint{
 	{ID: ProtocolGeminiGenerateContent, Endpoint: "POST /v1beta/models/{model}:generateContent / :streamGenerateContent"},
 	httpProtocol(ProtocolSystemOne, ProtocolRoute{Method: http.MethodPost, Path: "/systemone"}),
 	httpProtocol(ProtocolEmbeddings, ProtocolRoute{Method: http.MethodPost, Path: "/embeddings"}),
+	httpProtocol(ProtocolRerank, ProtocolRoute{Method: http.MethodPost, Path: "/rerank"}),
+	httpProtocol(ProtocolAudioSpeech, ProtocolRoute{Method: http.MethodPost, Path: "/audio/speech"}),
+	httpProtocol(ProtocolAudioTranscriptions, ProtocolRoute{Method: http.MethodPost, Path: "/audio/transcriptions"}),
 	httpProtocol(ProtocolImagesGenerations, ProtocolRoute{Method: http.MethodPost, Path: "/images/generations"}),
 	httpProtocol(ProtocolImagesEdits, ProtocolRoute{Method: http.MethodPost, Path: "/images/edits"}),
 	httpProtocol(ProtocolImageBatches, ProtocolRoute{Method: http.MethodPost, Path: "/images/batches"}),

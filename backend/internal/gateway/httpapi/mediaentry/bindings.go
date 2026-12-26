@@ -63,7 +63,7 @@ type PlatformPorts struct {
 	// selected-provider Grok media execution
 	GrokMedia func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, grok.GrokMediaEndpoint, string, []byte, string) (*forward.OpenAIResult, error)
 	// selected-provider Embeddings request execution
-	Embeddings func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, []byte, string) (*forward.OpenAIResult, error)
+	Embeddings func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, []byte, string, string, string) (*forward.OpenAIResult, error)
 	// selected-provider AlphaSearch request execution
 	AlphaSearch func(context.Context, *gin.Context, *gatewayadapter.ExecutionProvider, []byte, ...egress.TLSFingerprintRouterMatchResult) (*forward.OpenAIResult, error)
 	// selected-provider Grok Voice execution

@@ -354,7 +354,11 @@ func (p mediaHTTPAdapter) FallbackSession(c *gin.Context, id string) string {
 func (p mediaHTTPAdapter) NewEmbeddings(c *gin.Context, in gatewayhttp.AuxiliaryHTTPInput, log *zap.Logger, stream *bool) gatewayhttp.EmbeddingHTTPExecution {
 	key, _ := keyhttp.GetAPIKeyFromContext(c)
 	subscription, _ := gatewayhttp.SubscriptionFromContext(c)
-	return &embeddingRequestAdapter{h: p.h, c: c, apiKey: key, userID: in.Subject.UserID, subscription: subscription, reqModel: in.Model, groupMapping: in.Mapping, reqLog: log, streamStarted: stream}
+	kind := in.Endpoint
+	if kind == "" {
+		kind = gatewayhttp.AuxiliaryEmbeddings
+	}
+	return &embeddingRequestAdapter{h: p.h, c: c, apiKey: key, userID: in.Subject.UserID, subscription: subscription, reqModel: in.Model, groupMapping: in.Mapping, reqLog: log, streamStarted: stream, kind: kind, contentType: in.ContentType}
 }
 
 // EndEmbeddingFailure delegates final Embeddings stage presentation after the

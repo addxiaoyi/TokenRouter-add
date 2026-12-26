@@ -190,6 +190,12 @@ func NormalizeOpenAIWorkloadCapabilities(credentials map[string]any, applyDefaul
 			enabled[string(OpenAIEndpointCapabilityTextGeneration)] = true
 		case string(OpenAIEndpointCapabilityEmbeddings):
 			enabled[string(OpenAIEndpointCapabilityEmbeddings)] = true
+		case string(OpenAIEndpointCapabilityRerank):
+			enabled[string(OpenAIEndpointCapabilityRerank)] = true
+		case string(OpenAIEndpointCapabilityAudioSpeech):
+			enabled[string(OpenAIEndpointCapabilityAudioSpeech)] = true
+		case string(OpenAIEndpointCapabilityAudioTranscriptions):
+			enabled[string(OpenAIEndpointCapabilityAudioTranscriptions)] = true
 		}
 	}
 	switch capabilities := raw.(type) {
@@ -228,6 +234,9 @@ func NormalizeOpenAIWorkloadCapabilities(credentials map[string]any, applyDefaul
 	for _, capability := range []OpenAIEndpointCapability{
 		OpenAIEndpointCapabilityTextGeneration,
 		OpenAIEndpointCapabilityEmbeddings,
+		OpenAIEndpointCapabilityRerank,
+		OpenAIEndpointCapabilityAudioSpeech,
+		OpenAIEndpointCapabilityAudioTranscriptions,
 	} {
 		if enabled[string(capability)] {
 			normalized = append(normalized, string(capability))

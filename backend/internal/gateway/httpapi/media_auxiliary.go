@@ -43,6 +43,8 @@ type AuxiliaryHTTPInput struct {
 	// Model: parsed request model. SessionHash: AlphaSearch selection hash.
 	// Endpoint: selected Voice operation.
 	Model, SessionHash, Endpoint string
+	// ContentType retains the inbound media type for multipart auxiliary kinds.
+	ContentType string
 	// Body retains original request bytes for AlphaSearch completion hashing.
 	// The request adapter shares those bytes until capture, so callers keep them stable.
 	Body    []byte
@@ -163,7 +165,20 @@ func NewAuxiliaryHandler(ports AuxiliaryHTTPPorts) *AuxiliaryHandler {
 // division lets each selected attempt rebuild forwarding input from the same
 // request identity. The media loop returns terminal failure state for HTTP
 // presentation, and request exit releases the user reservation.
-func (h *AuxiliaryHandler) Embeddings(c *gin.Context) {
+// Rerank admits a JSON rerank request through the auxiliary loop.
+func (h *AuxiliaryHandler) Rerank(c *gin.Context) { h.auxiliary(c, AuxiliaryRerank) }
+
+// AudioSpeech admits a JSON TTS request through the auxiliary loop.
+func (h *AuxiliaryHandler) AudioSpeech(c *gin.Context) { h.auxiliary(c, AuxiliaryAudioSpeech) }
+
+// AudioTranscriptions admits a multipart STT request through the auxiliary loop.
+func (h *AuxiliaryHandler) AudioTranscriptions(c *gin.Context) {
+	h.auxiliary(c, AuxiliaryAudioTranscriptions)
+}
+
+func (h *AuxiliaryHandler) Embeddings(c *gin.Context) { h.auxiliary(c, AuxiliaryEmbeddings) }
+
+func (h *AuxiliaryHandler) auxiliary(c *gin.Context, kind string) {
 	done, accepted := h.BeginRequest(c, "openai")
 	if !accepted {
 		return
@@ -190,17 +205,28 @@ func (h *AuxiliaryHandler) Embeddings(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := wirejson.ValidateRequestObject(body); err != nil {
-		h.ports.ParseFailure(log, body)
-		h.ports.Error(c, 400, "invalid_request_error", RequestBodyParseErrorMessage(err))
-		return
+	contentType := c.GetHeader("Content-Type")
+	var model string
+	if kind == AuxiliaryAudioTranscriptions {
+		parsed, err := AuxiliaryMultipartModel(body, contentType)
+		if err != nil {
+			h.ports.Error(c, 400, "invalid_request_error", "Failed to parse multipart request body")
+			return
+		}
+		model, ok = parsed, parsed != ""
+	} else {
+		if err := wirejson.ValidateRequestObject(body); err != nil {
+			h.ports.ParseFailure(log, body)
+			h.ports.Error(c, 400, "invalid_request_error", RequestBodyParseErrorMessage(err))
+			return
+		}
+		model, ok = media.RequiredModel(body, false)
 	}
-	model, ok := media.RequiredModel(body, false)
 	if !ok {
 		h.ports.Error(c, 400, "invalid_request_error", "model is required")
 		return
 	}
-	log = log.With(zap.String("model", model))
+	log = log.With(zap.String("model", model), zap.String("auxiliary_kind", kind))
 	h.ports.ObserveRequest(c, model, false, true)
 	_, mapping := h.ports.Plan(c, model, true)
 	h.ports.AuthLatency(c, time.Since(started))
@@ -219,7 +245,7 @@ func (h *AuxiliaryHandler) Embeddings(c *gin.Context) {
 		h.ports.Error(c, f.Status, f.Code, f.Message)
 		return
 	}
-	p := h.ports.NewEmbeddings(c, AuxiliaryHTTPInput{Subject: subject, Model: model, Body: body, Mapping: mapping}, log, &streamStarted)
+	p := h.ports.NewEmbeddings(c, AuxiliaryHTTPInput{Subject: subject, Model: model, Body: body, Mapping: mapping, Endpoint: kind, ContentType: contentType}, log, &streamStarted)
 	p.EndEmbeddingFailure(media.RunEmbeddings(c.Request.Context(), body, h.ports.MaxSwitches(), p))
 }
 

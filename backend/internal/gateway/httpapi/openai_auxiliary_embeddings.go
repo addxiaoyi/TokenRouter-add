@@ -58,16 +58,36 @@ import (
 // through before health policy. Classified provider failures return to the
 // outer media loop with retry evidence while its client writer remains
 // available.
-func (s *OpenAIAuxiliary) ForwardEmbeddings(
+// ForwardEmbeddings is the embeddings-kind entry to ForwardAuxiliary.
+func (s *OpenAIAuxiliary) ForwardEmbeddings(ctx context.Context, c *gin.Context, provider *gatewayprovider.ExecutionProvider, body []byte, defaultMappedModel string) (*forwardcore.OpenAIResult, error) {
+	return s.ForwardAuxiliary(ctx, c, provider, body, defaultMappedModel, AuxiliaryEmbeddings, "application/json")
+}
+
+// ForwardAuxiliary executes one auxiliary operation (embeddings, rerank,
+// audio speech, audio transcriptions) against the selected provider.
+func (s *OpenAIAuxiliary) ForwardAuxiliary(
 	ctx context.Context,
 	c *gin.Context,
 	provider *gatewayprovider.ExecutionProvider,
 	body []byte,
 	defaultMappedModel string,
+	kind string,
+	contentType string,
 ) (*forwardcore.OpenAIResult, error) {
 	startTime := time.Now()
+	if kind == "" {
+		kind = AuxiliaryEmbeddings
+	}
 
 	originalModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
+	if kind == AuxiliaryAudioTranscriptions {
+		parsed, err := AuxiliaryMultipartModel(body, contentType)
+		if err != nil {
+			WriteEmbeddingsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse multipart request body")
+			return nil, fmt.Errorf("parse multipart model: %w", err)
+		}
+		originalModel = parsed
+	}
 	if originalModel == "" {
 		WriteEmbeddingsError(c, http.StatusBadRequest, "invalid_request_error", "model is required")
 		return nil, fmt.Errorf("missing model in request")
@@ -77,10 +97,22 @@ func (s *OpenAIAuxiliary) ForwardEmbeddings(
 	upstreamModel := gatewayprovider.ExecutionModelPolicy(provider).NormalizeOpenAI(billingModel)
 	SetOpsUpstreamModel(c, upstreamModel)
 	upstreamBody := body
+	requestContentType := "application/json"
+	accept := "application/json"
+	if kind == AuxiliaryAudioSpeech {
+		accept = "audio/*"
+	}
 	// Replace the wire model while retaining originalModel for client
 	// attribution and billingModel for completion, so provider aliases do
 	// not replace the client's identity.
-	if upstreamModel != originalModel {
+	if kind == AuxiliaryAudioTranscriptions {
+		rewritten, rewrittenType, err := RewriteAuxiliaryMultipartModel(body, contentType, upstreamModel)
+		if err != nil {
+			WriteEmbeddingsError(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse multipart request body")
+			return nil, fmt.Errorf("rewrite multipart model: %w", err)
+		}
+		upstreamBody, requestContentType = rewritten, rewrittenType
+	} else if upstreamModel != originalModel {
 		upstreamBody = openaiprotocol.ReplaceModelInBody(body, upstreamModel)
 	}
 
@@ -106,7 +138,7 @@ func (s *OpenAIAuxiliary) ForwardEmbeddings(
 	if err != nil {
 		return nil, fmt.Errorf("invalid base_url: %w", err)
 	}
-	targetURL := buildOpenAIEmbeddingsURL(validatedURL)
+	targetURL := httpclient.BuildOpenAIEndpointURL(validatedURL, AuxiliaryUpstreamPath(kind))
 
 	proxyURL := ""
 	if provider.Record.Proxy != nil {
@@ -119,7 +151,9 @@ func (s *OpenAIAuxiliary) ForwardEmbeddings(
 		}
 	}
 	target := &mediaprovider.EmbeddingsOptions{
-		ProviderID: provider.Record.ID,
+		ProviderID:         provider.Record.ID,
+		RequestContentType: requestContentType,
+		Accept:             accept,
 
 		Model: upstreamModel,
 
@@ -265,8 +299,17 @@ func (s *OpenAIAuxiliary) ForwardEmbeddings(
 			egressadapter.WriteFilteredHeaders(output, input, s.Output.Headers)
 		},
 	}
+	auxProtocol := protocol.ProtocolEmbeddings
+	switch kind {
+	case AuxiliaryRerank:
+		auxProtocol = protocol.ProtocolRerank
+	case AuxiliaryAudioSpeech:
+		auxProtocol = protocol.ProtocolAudioSpeech
+	case AuxiliaryAudioTranscriptions:
+		auxProtocol = protocol.ProtocolAudioTranscriptions
+	}
 	result, err := (mediaprovider.Embeddings{Options: *target}).Execute(ctx, upstream.AttemptInput{
-		Protocol:      protocol.ProtocolEmbeddings,
+		Protocol:      auxProtocol,
 		Body:          upstreamBody,
 		ResponseModel: originalModel,
 	}, ResponseSink{Writer: c.Writer})

@@ -114,7 +114,7 @@ func mediaBindings(
 		b.Platform.Images = images.ForwardImages
 		b.Platform.MediaGenerate = images.ForwardMediaGenerate
 		b.Platform.GrokMedia = grok.ForwardGrokMedia
-		b.Platform.Embeddings = auxiliary.ForwardEmbeddings
+		b.Platform.Embeddings = auxiliary.ForwardAuxiliary
 		b.Platform.SystemOne = systemOne.Forward
 		b.Platform.AlphaSearch = auxiliary.ForwardAlphaSearch
 		b.Platform.Voice = grok.ForwardGrokVoice

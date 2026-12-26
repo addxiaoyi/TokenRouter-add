@@ -181,6 +181,9 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 		gateway.POST("/chat/completions", chatCompletionsProtocolGate, injectionFilter, func(c *gin.Context) { openAITextHTTP.ChatCompletions(c) })
 		gateway.POST("/systemone", textBodyLimit, func(c *gin.Context) { auxiliaryHTTP.SystemOne(c) })
 		gateway.POST("/embeddings", textBodyLimit, func(c *gin.Context) { auxiliaryHTTP.Embeddings(c) })
+		gateway.POST("/rerank", textBodyLimit, func(c *gin.Context) { auxiliaryHTTP.Rerank(c) })
+		gateway.POST("/audio/speech", textBodyLimit, func(c *gin.Context) { auxiliaryHTTP.AudioSpeech(c) })
+		gateway.POST("/audio/transcriptions", func(c *gin.Context) { auxiliaryHTTP.AudioTranscriptions(c) })
 		gateway.POST("/images/generations", imagesHandler)
 		gateway.POST("/images/edits", imagesHandler)
 		// Async media task creation forwards to the provider's media endpoint
@@ -285,6 +288,9 @@ func RegisterGatewayRoutes(engine *gin.Engine, endpoints RouteEndpoints, options
 	// Chat Completions aliases without /v1 use the same provider selection and execution.
 	r.POST("/chat/completions", bodyLimit, clientRequestID, TextRequestTiming(), downstreamKeepalive, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, chatCompletionsProtocolGate, injectionFilter, func(c *gin.Context) { openAITextHTTP.ChatCompletions(c) })
 	r.POST("/embeddings", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, func(c *gin.Context) { auxiliaryHTTP.Embeddings(c) })
+	r.POST("/rerank", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, func(c *gin.Context) { auxiliaryHTTP.Rerank(c) })
+	r.POST("/audio/speech", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, func(c *gin.Context) { auxiliaryHTTP.AudioSpeech(c) })
+	r.POST("/audio/transcriptions", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, func(c *gin.Context) { auxiliaryHTTP.AudioTranscriptions(c) })
 	r.POST("/images/generations", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, imagesHandler)
 	r.POST("/images/edits", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, options.APIKeyAuth, requireGroupAnthropic, requireExtendedProtocol, imagesHandler)
 	// Bare video creation aliases share the generation control and handler with

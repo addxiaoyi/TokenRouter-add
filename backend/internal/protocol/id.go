@@ -16,15 +16,18 @@ import (
 // These identifiers name client entry protocols and provider execution formats
 // shared by capability enumeration, saved configuration, and candidate route selection.
 const (
-	ProtocolAnthropicMessages     ProtocolID = "anthropic_messages"        // Anthropic Messages requests
-	ProtocolOpenAIResponses       ProtocolID = "openai_responses"          // OpenAI Responses requests
-	ProtocolOpenAIChatCompletions ProtocolID = "openai_chat_completions"   // OpenAI Chat Completions
-	ProtocolGeminiGenerateContent ProtocolID = "gemini_generate_content"   // Gemini content generation
-	ProtocolSystemOne             ProtocolID = "systemone"                 // SystemOne decision requests
-	ProtocolEmbeddings            ProtocolID = "openai_embeddings"         // OpenAI embedding requests
-	ProtocolImagesGenerations     ProtocolID = "openai_images_generations" // new image generation
-	ProtocolImagesEdits           ProtocolID = "openai_images_edits"       // existing image editing
-	ProtocolImageBatches          ProtocolID = "image_batches"             // persisted batch-image jobs
+	ProtocolAnthropicMessages     ProtocolID = "anthropic_messages"          // Anthropic Messages requests
+	ProtocolOpenAIResponses       ProtocolID = "openai_responses"            // OpenAI Responses requests
+	ProtocolOpenAIChatCompletions ProtocolID = "openai_chat_completions"     // OpenAI Chat Completions
+	ProtocolGeminiGenerateContent ProtocolID = "gemini_generate_content"     // Gemini content generation
+	ProtocolSystemOne             ProtocolID = "systemone"                   // SystemOne decision requests
+	ProtocolEmbeddings            ProtocolID = "openai_embeddings"           // OpenAI embedding requests
+	ProtocolRerank                ProtocolID = "openai_rerank"               // OpenAI-compatible rerank requests
+	ProtocolAudioSpeech           ProtocolID = "openai_audio_speech"         // OpenAI audio speech (TTS) requests
+	ProtocolAudioTranscriptions   ProtocolID = "openai_audio_transcriptions" // OpenAI audio transcription (STT) requests
+	ProtocolImagesGenerations     ProtocolID = "openai_images_generations"   // new image generation
+	ProtocolImagesEdits           ProtocolID = "openai_images_edits"         // existing image editing
+	ProtocolImageBatches          ProtocolID = "image_batches"               // persisted batch-image jobs
 	// Media generation accepts image and video models through one async
 	// task endpoint; providers that serve media only on /v1/media/generate
 	// use this entry instead of the Images or Grok video entries.

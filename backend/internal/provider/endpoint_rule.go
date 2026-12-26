@@ -24,9 +24,12 @@ import (
 // Capability values distinguish compatible operations whose platform, credential
 // and protocol requirements are checked before a provider reaches execution.
 const (
-	OpenAIEndpointCapabilityTextGeneration OpenAIEndpointCapability = "text_generation" // compatible text-generation operation
-	OpenAIEndpointCapabilityEmbeddings     OpenAIEndpointCapability = "embeddings"      // API Key embeddings operation
-	OpenAIEndpointCapabilityAlphaSearch    OpenAIEndpointCapability = "alpha_search"    // compatible Alpha Search operation
+	OpenAIEndpointCapabilityTextGeneration      OpenAIEndpointCapability = "text_generation"      // compatible text-generation operation
+	OpenAIEndpointCapabilityEmbeddings          OpenAIEndpointCapability = "embeddings"           // API Key embeddings operation
+	OpenAIEndpointCapabilityRerank              OpenAIEndpointCapability = "rerank"               // API Key rerank operation
+	OpenAIEndpointCapabilityAudioSpeech         OpenAIEndpointCapability = "audio_speech"         // API Key TTS operation
+	OpenAIEndpointCapabilityAudioTranscriptions OpenAIEndpointCapability = "audio_transcriptions" // API Key STT operation
+	OpenAIEndpointCapabilityAlphaSearch         OpenAIEndpointCapability = "alpha_search"         // compatible Alpha Search operation
 	// OpenAIEndpointCapabilityLive identifies Frameless Live support for eligible ChatGPT OAuth providers.
 	OpenAIEndpointCapabilityLive OpenAIEndpointCapability = "live"
 	// OpenAIEndpointCapabilityGrokMediaGeneration excludes disabled or billing-ineligible Grok providers.
@@ -81,6 +84,18 @@ func (r *Record) SupportsOpenAIEndpointCapability(requested OpenAIEndpointCapabi
 			}
 		case OpenAIEndpointCapabilityEmbeddings:
 			if !has(capability.ProtocolEmbeddings) {
+				return false
+			}
+		case OpenAIEndpointCapabilityRerank:
+			if !has(capability.ProtocolRerank) {
+				return false
+			}
+		case OpenAIEndpointCapabilityAudioSpeech:
+			if !has(capability.ProtocolAudioSpeech) {
+				return false
+			}
+		case OpenAIEndpointCapabilityAudioTranscriptions:
+			if !has(capability.ProtocolAudioTranscriptions) {
 				return false
 			}
 		case OpenAIEndpointCapabilityLive:
@@ -142,7 +157,7 @@ func (r *Record) SupportsOpenAIEndpointCapability(requested OpenAIEndpointCapabi
 		if r.Type != ProviderTypeOAuth && r.Type != ProviderTypeAPIKey {
 			return false
 		}
-	case OpenAIEndpointCapabilityEmbeddings:
+	case OpenAIEndpointCapabilityEmbeddings, OpenAIEndpointCapabilityRerank, OpenAIEndpointCapabilityAudioSpeech, OpenAIEndpointCapabilityAudioTranscriptions:
 		if r.Type != ProviderTypeAPIKey {
 			return false
 		}
@@ -158,6 +173,14 @@ func (r *Record) SupportsOpenAIEndpointCapability(requested OpenAIEndpointCapabi
 	// can admit it even when no separate alpha_search flag was saved.
 	if requested == OpenAIEndpointCapabilityAlphaSearch && configured[string(OpenAIEndpointCapabilityTextGeneration)] {
 		return true
+	}
+	// Rerank/audio auxiliary operations postdate saved workload sets; an
+	// enabled embeddings workload admits them like other non-text auxiliaries.
+	switch requested {
+	case OpenAIEndpointCapabilityRerank, OpenAIEndpointCapabilityAudioSpeech, OpenAIEndpointCapabilityAudioTranscriptions:
+		if configured[string(OpenAIEndpointCapabilityEmbeddings)] {
+			return true
+		}
 	}
 	return configured[string(requested)]
 }

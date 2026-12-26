@@ -33,6 +33,9 @@ const (
 	EndpointChatCompletions      = "/v1/chat/completions"       // Chat inference endpoint
 	EndpointSystemOne            = "/v1/systemone"              // SystemOne decision endpoint
 	EndpointEmbeddings           = "/v1/embeddings"             // vector embedding endpoint
+	EndpointRerank               = "/v1/rerank"                 // rerank endpoint
+	EndpointAudioSpeech          = "/v1/audio/speech"           // TTS endpoint
+	EndpointAudioTranscriptions  = "/v1/audio/transcriptions"   // STT endpoint
 	EndpointAlphaSearch          = "/v1/alpha/search"           // Alpha search endpoint
 	EndpointResponses            = "/v1/responses"              // Responses inference endpoint
 	EndpointResponsesInputTokens = "/v1/responses/input_tokens" // Responses token preflight
@@ -93,6 +96,12 @@ func NormalizeInboundEndpoint(path string) string {
 		return EndpointSystemOne
 	case strings.Contains(path, EndpointEmbeddings):
 		return EndpointEmbeddings
+	case strings.Contains(path, EndpointRerank) || strings.HasSuffix(path, "/rerank"):
+		return EndpointRerank
+	case strings.Contains(path, EndpointAudioSpeech) || strings.HasSuffix(path, "/audio/speech"):
+		return EndpointAudioSpeech
+	case strings.Contains(path, EndpointAudioTranscriptions) || strings.HasSuffix(path, "/audio/transcriptions"):
+		return EndpointAudioTranscriptions
 	case strings.Contains(path, EndpointAlphaSearch) || isBareOrSubpathOf(strings.TrimRight(path, "/"), "/alpha/search") || isBareOrSubpathOf(strings.TrimRight(path, "/"), "/backend-api/codex/alpha/search"):
 		return EndpointAlphaSearch
 	case strings.Contains(path, EndpointChatCompletions):

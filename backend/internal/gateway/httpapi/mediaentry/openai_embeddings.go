@@ -62,6 +62,9 @@ type embeddingRequestAdapter struct {
 	// selection is replaced before each admitted attempt. Later callbacks use
 	// its credential-bearing target instead of their provider snapshot argument.
 	selection *gatewaycapture.SelectionResult
+	// kind selects the auxiliary operation (embeddings/rerank/audio);
+	// contentType retains the inbound multipart media type for STT.
+	kind, contentType string
 }
 
 // SelectEmbedding selects and retains a target supporting Embeddings under
@@ -69,7 +72,16 @@ type embeddingRequestAdapter struct {
 // selection error; later acquisition, forwarding and completion use the
 // retained target.
 func (p *embeddingRequestAdapter) SelectEmbedding(ctx context.Context, excluded map[int64]struct{}) (providercore.ProviderSnapshot, bool, error) {
-	selection, _, err := p.h.bindings.Common.Selection.SelectProviderWithSchedulerForCapability(ctx, p.apiKey.GroupID, "", "", p.reqModel, excluded, egress.OpenAIUpstreamTransportHTTPSSE, providercore.OpenAIEndpointCapabilityEmbeddings, false, false)
+	capability := providercore.OpenAIEndpointCapabilityEmbeddings
+	switch p.kind {
+	case gatewayhttp.AuxiliaryRerank:
+		capability = providercore.OpenAIEndpointCapabilityRerank
+	case gatewayhttp.AuxiliaryAudioSpeech:
+		capability = providercore.OpenAIEndpointCapabilityAudioSpeech
+	case gatewayhttp.AuxiliaryAudioTranscriptions:
+		capability = providercore.OpenAIEndpointCapabilityAudioTranscriptions
+	}
+	selection, _, err := p.h.bindings.Common.Selection.SelectProviderWithSchedulerForCapability(ctx, p.apiKey.GroupID, "", "", p.reqModel, excluded, egress.OpenAIUpstreamTransportHTTPSSE, capability, false, false)
 	p.selection = selection
 	if selection == nil || selection.Provider == nil {
 		return providercore.ProviderSnapshot{}, false, err
@@ -98,13 +110,18 @@ func (p *embeddingRequestAdapter) ForwardEmbedding(ctx context.Context, _ provid
 	selected := telemetry.RequestProvider(p.c.Request.Context())
 	ctx = telemetry.WithRequestProvider(ctx, selected.ProviderID, selected.Header)
 	forwardBody := body
+	mappedModel := ""
 	// Group substitution precedes the platform's provider mapping. Derive it from
 	// the loop's source body on each attempt so these two mapping stages stay separate.
+	// Multipart STT bodies are rewritten inside the platform forwarder instead.
 	if p.groupMapping.Mapped {
-		forwardBody = p.h.bindings.Common.Forward.ReplaceModelInBody(body, p.groupMapping.MappedModel)
+		mappedModel = p.groupMapping.MappedModel
+		if p.kind != gatewayhttp.AuxiliaryAudioTranscriptions {
+			forwardBody = p.h.bindings.Common.Forward.ReplaceModelInBody(body, mappedModel)
+		}
 	}
 	size := gatewayhttp.HeartbeatAdjustedWrittenSize(p.c)
-	result, err := p.h.bindings.Platform.Embeddings(ctx, p.c, p.selection.Provider, forwardBody, "")
+	result, err := p.h.bindings.Platform.Embeddings(ctx, p.c, p.selection.Provider, forwardBody, mappedModel, p.kind, p.contentType)
 	outcome := gatewaymedia.EmbeddingOutcome{Result: embeddingResultView(result), Err: err, OutputChanged: gatewayhttp.HeartbeatAdjustedWrittenSize(p.c) != size}
 	if failure, ok := errors.AsType[*forwardcore.UpstreamFailoverError](err); ok {
 		outcome.Failover = true

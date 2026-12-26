@@ -38,8 +38,10 @@ type EmbeddingsTarget struct {
 	// Model is the upstream model, URL is the selected embedding endpoint, and
 	// UserAgent is the optional outgoing client identity applied after forwarding.
 	Model, URL, UserAgent string
-	Token                 string      `json:"-"` // embedding bearer access token
-	ForwardHeaders        http.Header `json:"-"` // allowed inbound header values
+	// RequestContentType/Accept override the JSON defaults when set.
+	RequestContentType, Accept string
+	Token                      string      `json:"-"` // embedding bearer access token
+	ForwardHeaders             http.Header `json:"-"` // allowed inbound header values
 	// StartedAt measures the full attempt duration; Execute substitutes its current
 	// time when the caller supplies a zero timestamp.
 	StartedAt time.Time
@@ -100,7 +102,9 @@ func (EmbeddingsExecutor) Execute(ctx context.Context, input upstream.AttemptInp
 	if !ok || t == nil {
 		return result, errors.New("openai embeddings target is not configured")
 	}
-	if input.Protocol != protocol.ProtocolEmbeddings {
+	switch input.Protocol {
+	case protocol.ProtocolEmbeddings, protocol.ProtocolRerank, protocol.ProtocolAudioSpeech, protocol.ProtocolAudioTranscriptions:
+	default:
 		return result, errors.New("unsupported embeddings protocol")
 	}
 	if t.Enter != nil {
@@ -130,9 +134,17 @@ func (EmbeddingsExecutor) Execute(ctx context.Context, input upstream.AttemptInp
 		return result, fmt.Errorf("build upstream request: %w", err)
 	}
 	request = request.WithContext(upstream.WithHTTPUpstreamProfile(request.Context(), upstream.HTTPUpstreamProfileOpenAI))
-	request.Header.Set("Content-Type", "application/json")
+	contentType := t.RequestContentType
+	if contentType == "" {
+		contentType = "application/json"
+	}
+	accept := t.Accept
+	if accept == "" {
+		accept = "application/json"
+	}
+	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("Authorization", "Bearer "+t.Token)
-	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Accept", accept)
 	for key, values := range t.ForwardHeaders {
 		for _, value := range values {
 			request.Header.Add(key, value)
@@ -190,7 +202,10 @@ func (EmbeddingsExecutor) Execute(ctx context.Context, input upstream.AttemptInp
 	}
 	result.ImageInputTokens = usage.ImageInputTokens
 	result.HasUsage = gjson.GetBytes(body, "usage").IsObject()
-	result.Served = len(gjson.GetBytes(body, "data").Array()) > 0
+	result.Served = len(body) > 0 && (len(gjson.GetBytes(body, "data").Array()) > 0 ||
+		len(gjson.GetBytes(body, "results").Array()) > 0 ||
+		gjson.GetBytes(body, "text").String() != "" ||
+		input.Protocol == protocol.ProtocolAudioSpeech)
 	result.HTTPCommitted = output.Writer.Written()
 	return result, nil
 }

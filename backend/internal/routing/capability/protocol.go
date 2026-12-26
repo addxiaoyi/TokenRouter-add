@@ -36,6 +36,12 @@ const (
 	ProtocolSystemOne = protocol.ProtocolSystemOne
 	// OpenAI Embeddings entry identity.
 	ProtocolEmbeddings = protocol.ProtocolEmbeddings
+	// OpenAI-compatible Rerank entry identity.
+	ProtocolRerank = protocol.ProtocolRerank
+	// OpenAI Audio Speech (TTS) entry identity.
+	ProtocolAudioSpeech = protocol.ProtocolAudioSpeech
+	// OpenAI Audio Transcriptions (STT) entry identity.
+	ProtocolAudioTranscriptions = protocol.ProtocolAudioTranscriptions
 	// image generation entry identity.
 	ProtocolImagesGenerations = protocol.ProtocolImagesGenerations
 	// image editing entry identity.
@@ -111,6 +117,9 @@ func buildProtocolCatalog() []Protocol {
 		{ID: ProtocolGeminiGenerateContent, Name: "Gemini GenerateContent", Platforms: []string{PlatformGemini, PlatformAntigravity, PlatformOpenCode}},
 		{ID: ProtocolSystemOne, Name: "SystemOne", Platforms: []string{PlatformJev, PlatformOpenCode}},
 		{ID: ProtocolEmbeddings, Name: "Embeddings", Platforms: openai},
+		{ID: ProtocolRerank, Name: "Rerank", Platforms: openai},
+		{ID: ProtocolAudioSpeech, Name: "Audio Speech (TTS)", Platforms: openai},
+		{ID: ProtocolAudioTranscriptions, Name: "Audio Transcriptions (STT)", Platforms: openai},
 		{ID: ProtocolImagesGenerations, Name: "Images Generations", Platforms: both},
 		{ID: ProtocolImagesEdits, Name: "Images Edits", Platforms: both},
 		{ID: ProtocolMediaGenerate, Name: "Media Generations", Platforms: openai},
@@ -156,7 +165,7 @@ func NativeProtocolOptions(platform, providerType, authMode string) []ProtocolID
 	case PlatformOpenAI:
 		switch providerType {
 		case ProviderTypeAPIKey:
-			selected = []ProtocolID{ProtocolOpenAIResponses, ProtocolOpenAIChatCompletions, ProtocolEmbeddings, ProtocolImagesGenerations, ProtocolImagesEdits, ProtocolMediaGenerate, ProtocolResponsesWebSocket, ProtocolResponsesCompact, ProtocolAlphaSearch}
+			selected = []ProtocolID{ProtocolOpenAIResponses, ProtocolOpenAIChatCompletions, ProtocolEmbeddings, ProtocolRerank, ProtocolAudioSpeech, ProtocolAudioTranscriptions, ProtocolImagesGenerations, ProtocolImagesEdits, ProtocolMediaGenerate, ProtocolResponsesWebSocket, ProtocolResponsesCompact, ProtocolAlphaSearch}
 		case ProviderTypeOAuth:
 			selected = []ProtocolID{ProtocolOpenAIResponses, ProtocolResponsesWebSocket, ProtocolResponsesCompact}
 			if authMode != "personalAccessToken" {
