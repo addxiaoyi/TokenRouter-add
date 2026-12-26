@@ -565,10 +565,14 @@ func (s *Client) exchange(req *http.Request, proxyURL string, providerID int64, 
 		return nil, err
 	}
 	var session *rawcapture.Session
-	if userID, allowed, ok := rawcapture.TrainingConsentFromContext(req.Context()); ok && allowed {
+	if userID, allowed, ok := rawcapture.TrainingConsentFromContext(req.Context()); true {
+		slog.Info("rawcapture debug", "consent_ok", ok, "allowed", allowed, "user_id", userID, "provider_id", providerID, "path", req.URL.Path)
+		if ok && allowed {
 		// Begin after validation so rejected destinations are never recorded;
 		// a nil capturer or non-allowlisted model yields a nil session.
-		session = s.capturer.Begin(req, providerID, userID)
+			session = s.capturer.Begin(req, providerID, userID)
+			slog.Info("rawcapture debug begin", "session", session != nil)
+		}
 	}
 	resp, err := s.pool.Do(req, opts)
 	if resp != nil {
