@@ -181,11 +181,14 @@ func resolveCustomForwardedClientIP(c *gin.Context, headers []string) (string, s
 }
 
 // resolveLegacyForwardedHeaderIP resolves built-in forwarding sources for a nonnil context.
-// It prefers the first address outside privateNets from CF-Connecting-IP, X-Real-IP,
-// then X-Forwarded-For. normalizeValidIP also accepts literal addresses with ports
-// that NormalizeIP can separate.
+// It prefers the first address outside privateNets from X-Real-IP,
+// CF-Connecting-IP, then X-Forwarded-For. X-Real-IP leads because the ingress
+// overwrites it with its resolved peer address, while a direct client can
+// supply CF-Connecting-IP itself when no CDN sits in front.
+// normalizeValidIP also accepts literal addresses with ports that
+// NormalizeIP can separate.
 //
-// The fallback retains the first valid CF or real-IP value. X-Forwarded-For
+// The fallback retains the first valid real-IP or CF value. X-Forwarded-For
 // supplies its first valid value only after its preferred scan finds no
 // nonprivate address and the earlier headers supplied no fallback. This keeps
 // private-only proxy chains usable without letting their first bridge address
@@ -194,18 +197,18 @@ func resolveLegacyForwardedHeaderIP(c *gin.Context) (string, string) {
 	// Retain an earlier valid bridge while checking subsequent built-ins for
 	// a nonprivate address, so header priority still decides private-only fallback.
 	var fallback string
-	if forwarded := normalizeValidIP(c.GetHeader("CF-Connecting-IP")); forwarded != "" {
-		fallback = forwarded
-		if !isPrivateIP(forwarded) {
-			return forwarded, fallback
-		}
-	}
 	if realIP := normalizeValidIP(c.GetHeader("X-Real-IP")); realIP != "" {
-		if fallback == "" {
-			fallback = realIP
-		}
+		fallback = realIP
 		if !isPrivateIP(realIP) {
 			return realIP, fallback
+		}
+	}
+	if forwarded := normalizeValidIP(c.GetHeader("CF-Connecting-IP")); forwarded != "" {
+		if fallback == "" {
+			fallback = forwarded
+		}
+		if !isPrivateIP(forwarded) {
+			return forwarded, fallback
 		}
 	}
 	if xff := c.GetHeader("X-Forwarded-For"); xff != "" {
@@ -217,7 +220,7 @@ func resolveLegacyForwardedHeaderIP(c *gin.Context) (string, string) {
 			}
 		}
 		// Reach this pass after the preferred XFF scan found no nonprivate IP.
-		// Keep the earliest valid list member only when CF and real-IP supplied none.
+		// Keep the earliest valid list member only when real-IP and CF supplied none.
 		if fallback == "" {
 			for _, candidate := range ips {
 				if candidate = normalizeValidIP(candidate); candidate != "" {

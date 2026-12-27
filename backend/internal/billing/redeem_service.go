@@ -16,10 +16,9 @@ import (
 // A redemption ties entitlement issuance to a credential's individual usage
 // record and lifetime count. Advisory cache limits and code exclusion run
 // before the transaction, while the transaction locks the code, checks
-// expiry/history/capacity and required payment eligibility, then writes the
-// selected grant and usage snapshot. This grant path does not independently
-// reject a disabled status, so its checks should not be confused with the
-// separate CanUse predicate.
+// disabled/expiry/history/capacity and required payment eligibility, then
+// writes the selected grant and usage snapshot. Disabled credentials are rejected in
+// that locked check, matching the CanUse predicate other entry points use.
 //
 // Successful completion precedes authentication/balance invalidation and
 // best-effort affiliate accrual. Payment workflows can mark rebate ownership
@@ -52,6 +51,7 @@ var (
 	ErrRedeemPaymentRequired               = apperror.Forbidden("REDEEM_PAYMENT_REQUIRED", "a successful payment is required to redeem this code")
 	ErrRedeemPaymentRequirementUnsupported = apperror.BadRequest("REDEEM_PAYMENT_REQUIREMENT_UNSUPPORTED", "invitation codes cannot require a payment")
 	ErrRedeemCodeExpired                   = apperror.BadRequest("REDEEM_CODE_EXPIRED", "redeem code has expired")
+	ErrRedeemCodeDisabled                  = apperror.Forbidden("REDEEM_CODE_DISABLED", "redeem code is disabled")
 	ErrRedeemCodeMaxUsed                   = apperror.Conflict("REDEEM_CODE_MAX_USED", "redeem code has reached maximum uses")
 	ErrRedeemCodeAlreadyUsed               = apperror.Conflict("REDEEM_CODE_ALREADY_USED", "you have already used this redeem code")
 	ErrRedeemRateLimited                   = apperror.TooManyRequests("REDEEM_RATE_LIMITED", "too many failed attempts, please try again later")
@@ -390,8 +390,7 @@ func unsupportedRedeemTypeError(codeType string) error {
 //
 // The transactional helper checks expiry, prior user usage, remaining
 // capacity, supported type and any required paid-order history before reaching
-// entitlement writes; it does not independently reject disabled status. After
-// successful transaction completion, cache effects and optional
+// entitlement writes. After successful transaction completion, cache effects and optional
 // positive-balance rebate run. A final response reread can fail after the
 // grant transaction succeeded, so an error at that phase does not establish
 // that issuance was rolled back.
@@ -454,8 +453,8 @@ func (s *RedeemService) Redeem(ctx context.Context, userID int64, code string) (
 // and dependencies for the selected grant type.
 //
 // Payment-history checks use txCtx before issuance, while credential
-// validation covers nil, expiry, prior usage and capacity with no
-// disabled-state guard. Grant writing precedes usage insertion and the
+// validation covers nil, disabled status, expiry, prior usage and capacity.
+// Grant writing precedes usage insertion and the
 // count/recipient/time update, so their selected transaction can complete or
 // roll back together. Cache invalidation and affiliate work remain with Redeem
 // after that completion.
@@ -690,19 +689,22 @@ func (s *RedeemService) Delete(ctx context.Context, id int64) error {
 	return nil
 }
 
-// validateRedeemCodeForUser rejects absent records, explicit/natural expiry,
-// existing recipient usage and exhausted lifetime capacity in that order.
-// Usage-read failures return before the capacity check, and nil is rejected
-// before any status helper is called.
+// validateRedeemCodeForUser rejects absent records, disabled records,
+// explicit/natural expiry, existing recipient usage and exhausted lifetime
+// capacity in that order. Usage-read failures return before the capacity
+// check, and nil is rejected before any status helper is called.
 //
-// The helper does not check disabled status or CanUse, so a disabled unexpired
-// record with capacity can pass these specific checks. Supported type and
-// payment requirements are checked separately in redeemInTx before it reaches
-// grant writes. Callers must not infer complete effective-status validation
-// from this result.
+// Disabled is checked explicitly because capacity and expiry predicates
+// ignore the administrative flag: without this guard a code an administrator
+// disabled would still grant its entitlement. Supported type and payment
+// requirements are checked separately in redeemInTx before it reaches grant
+// writes.
 func (s *RedeemService) validateRedeemCodeForUser(ctx context.Context, redeemCode *RedeemCode, userID int64) error {
 	if redeemCode == nil {
 		return ErrRedeemCodeNotFound
+	}
+	if redeemCode.Status == StatusDisabled {
+		return ErrRedeemCodeDisabled
 	}
 	if redeemCode.IsExpired() {
 		return ErrRedeemCodeExpired

@@ -1,8 +1,9 @@
 package payment
 
 import (
+	cryptorand "crypto/rand"
 	"maps"
-	"math/rand/v2"
+	"math/big"
 	"time"
 
 	"github.com/TokenFlux/TokenRouter/internal/billing"
@@ -20,7 +21,7 @@ import (
 // pointers and recognized snapshot collections. Direct recursive copying keeps
 // numeric types and nil/empty representation intact, but arbitrary
 // unrecognized mutable values remain shared with their caller. Newly allocated
-// merchant candidates use the process-local date and random ASCII text; stored
+// merchant candidates use the process-local date and cryptographically random ASCII text; stored
 // historical numbers remain exact lookup identities, with collision checks
 // owned by checkout persistence.
 
@@ -343,15 +344,24 @@ func GenerateOutTradeNo() string {
 }
 
 // GenerateMerchantRandomString returns n ASCII alphanumeric characters
-// selected with math/rand/v2. Zero returns empty text and a negative count
-// panics during allocation; merchant-number generation uses a positive fixed
-// count and does not require this helper to supply cryptographic entropy.
+// selected with crypto/rand, so merchant numbers exposed on public order
+// lookups cannot be predicted from previously issued numbers. Zero returns
+// empty text and a negative count panics during allocation; merchant-number
+// generation uses a positive fixed count. An entropy failure also panics,
+// because issuing a predictable merchant number is worse than failing the
+// checkout attempt that requested it.
 func GenerateMerchantRandomString(n int) string {
 	// Keep generated merchant characters inside the lookup ASCII alphabet.
 	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	b := make([]byte, n)
 	for i := range b {
-		b[i] = charset[rand.IntN(len(charset))]
+		// crypto/rand.Int rejection-samples internally, keeping every
+		// charset symbol equally likely without modulo bias.
+		index, err := cryptorand.Int(cryptorand.Reader, big.NewInt(int64(len(charset))))
+		if err != nil {
+			panic("generate merchant random string: " + err.Error())
+		}
+		b[i] = charset[index.Int64()]
 	}
 	return string(b)
 }

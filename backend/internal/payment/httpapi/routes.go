@@ -38,12 +38,14 @@ type PlanEndpoints interface {
 type RouteMiddleware struct {
 	// JWT, BackendMode and Panel run in that order for buyer payment routes.
 	// Admin, Panel and Audit run in that order for administrator payment routes.
-	// Public/callback groups add none of these guards here.
+	// PublicPanel, when supplied, limits the anonymous recovery group by
+	// client address; callback groups add none of these guards here.
 	//
 	// JWT: buyer authentication handler. BackendMode: buyer backend access
 	// policy. Panel: panel request limiter. Admin: administrator access guard.
-	// Audit: administrator request audit handler.
-	JWT, BackendMode, Panel, Admin, Audit gin.HandlerFunc
+	// Audit: administrator request audit handler. PublicPanel: public-address
+	// limiter for merchant-number recovery lookups.
+	JWT, BackendMode, Panel, Admin, Audit, PublicPanel gin.HandlerFunc
 }
 
 // WeChatAuthEndpoints supplies payment-specific OAuth redirects mounted on the
@@ -102,8 +104,13 @@ func RegisterRoutes(
 
 	// Public token resolution and legacy merchant-number verification bypass
 	// buyer guards in this registration. Their handlers return selected saved
-	// fields according to each recovery input's validation.
+	// fields according to each recovery input's validation. The optional
+	// public-address limiter bounds merchant-number guessing from one client
+	// address without requiring a signed-in buyer.
 	public := v1.Group("/payment/public")
+	if guards.PublicPanel != nil {
+		public.Use(guards.PublicPanel)
+	}
 	{
 		public.POST("/orders/verify", paymentHandler.VerifyOrderPublic)
 		public.POST("/orders/resolve", paymentHandler.ResolveOrderPublicByResumeToken)

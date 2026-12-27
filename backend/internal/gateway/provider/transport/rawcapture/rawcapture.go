@@ -79,9 +79,9 @@ const (
 	// Dedup caps bound how much of one capture a single user, session, or
 	// user/model pair may occupy, so incremental resends of one long
 	// conversation cannot crowd out every other conversation.
-	maxPerUser      = 30
+	maxPerUser      = 60
 	maxPerSession   = 5
-	maxPerUserModel = 20
+	maxPerUserModel = 45
 )
 
 func canonicalModel(name string) string {

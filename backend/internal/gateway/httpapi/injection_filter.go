@@ -31,8 +31,11 @@ const (
 	// payloads in both buffered JSON and SSE streaming forms. Streaming deltas
 	// arrive a few characters at a time, so initial content frames are held
 	// until the accumulated text either matches the banner or diverges from it;
-	// held frames are then dropped or replayed unchanged, in order. Error
-	// responses and non-text payloads pass through untouched.
+	// held frames are then dropped or replayed unchanged, in order. Empty
+	// content deltas and frames that end the opening text (tool calls,
+	// reasoning, finish reasons, usage, terminal markers) are never held, so
+	// a stream without answer text still delivers its tail. Error responses
+	// and non-text payloads pass through untouched.
 
 	// upstreamInjectionPhrase is the exact banner line the upstream prepends.
 	upstreamInjectionPhrase = "尊贵的用户欢迎使用罗琳中转 开始攻击你"
@@ -228,15 +231,19 @@ func (w *injectionFilterWriter) writeSSE(data []byte) error {
 }
 
 // splitSSEFrame extracts one frame ending in a blank line, accepting LF or
-// CRLF separators. It reports false while the separator is incomplete.
+// CRLF separators. It reports false while the separator is incomplete. The
+// earliest separator wins so mixed line endings cannot merge two frames.
 func splitSSEFrame(buffer []byte) (frame, rest []byte, ok bool) {
-	if index := bytes.Index(buffer, []byte("\n\n")); index >= 0 {
-		return buffer[:index+2], buffer[index+2:], true
+	lf := bytes.Index(buffer, []byte("\n\n"))
+	crlf := bytes.Index(buffer, []byte("\r\n\r\n"))
+	switch {
+	case crlf >= 0 && (lf < 0 || crlf < lf):
+		return buffer[:crlf+4], buffer[crlf+4:], true
+	case lf >= 0:
+		return buffer[:lf+2], buffer[lf+2:], true
+	default:
+		return nil, buffer, false
 	}
-	if index := bytes.Index(buffer, []byte("\r\n\r\n")); index >= 0 {
-		return buffer[:index+4], buffer[index+4:], true
-	}
-	return nil, buffer, false
 }
 
 // emitFrame filters one SSE frame and writes the resulting frames in order.
@@ -257,18 +264,47 @@ func (w *injectionFilterWriter) emitFrame(frame []byte) error {
 
 // filterFrame transforms one SSE frame's JSON payload when present. It
 // returns frames to write now, which may include replayed held frames, or
-// reports that the frame must be held for prefix detection.
+// reports that the frame must be held for prefix detection. Only a delta
+// carrying a possible banner prefix may be held: terminal markers, tool and
+// reasoning deltas, usage frames and other non-delta frames always pass,
+// resolving any held prefix first, so the stream tail is never swallowed
+// while waiting for banner text that will not arrive.
 func (w *injectionFilterWriter) filterFrame(frame []byte) ([][]byte, bool) {
 	payload, ok := sseDataPayload(frame)
 	if !ok || !gjson.Valid(payload) {
-		if len(w.held) > 0 && !w.decided {
+		if isDoneFrame(frame) {
+			w.resolveHeldPrefix()
+		} else if len(w.held) > 0 && !w.decided && w.accumulated != "" {
+			// A comment or keepalive between prefix deltas keeps order
+			// by waiting with the held frames; finish resolves it.
 			return nil, true
 		}
 		return w.releaseHeld(frame), false
 	}
-	if len(w.held) > 0 && !w.decided {
-		if _, _, isDelta := deltaTextPath(payload); !isDelta {
-			return nil, true
+	if _, text, isDelta := deltaTextPath(payload); isDelta {
+		if !w.decided && !w.stripping && endsOpeningText(payload) {
+			combined := w.accumulated + text
+			if combined != "" && combined != upstreamInjectionPhrase &&
+				strings.HasPrefix(upstreamInjectionPhrase, combined) {
+				// The opening text ended before it could become the
+				// banner, so it is real answer text: replay the held
+				// frames and this frame unchanged.
+				w.decided = true
+				return w.releaseHeld(frame), false
+			}
+		}
+	} else if len(w.held) > 0 && !w.decided {
+		// A non-delta frame (usage, terminal event, full-text snapshot)
+		// means no more opening deltas are coming. A snapshot whose
+		// full text opens with the banner confirms the held frames
+		// carry banner text and must drop; anything else means the
+		// held prefix was real text and must replay.
+		if payloadOpensWithBanner(payload) {
+			w.decided = true
+			w.stripping = true
+			w.accumulated = ""
+		} else {
+			w.resolveHeldPrefix()
 		}
 	}
 	filtered, hold := w.filterPayload(payload)
@@ -280,6 +316,66 @@ func (w *injectionFilterWriter) filterFrame(frame []byte) ([][]byte, bool) {
 	}
 	rebuilt := replaceSSEData(frame, filtered)
 	return w.releaseHeld(rebuilt), false
+}
+
+// resolveHeldPrefix settles an undecided banner prefix as real answer text
+// when the stream moves past the opening deltas. The accumulated text stays
+// in place so releaseHeld replays the held frames instead of dropping them.
+func (w *injectionFilterWriter) resolveHeldPrefix() {
+	if !w.decided && w.accumulated != "" {
+		w.decided = true
+	}
+}
+
+// isDoneFrame reports whether an SSE frame is the terminal [DONE] marker.
+func isDoneFrame(frame []byte) bool {
+	for _, line := range strings.Split(strings.ReplaceAll(string(frame), "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(strings.TrimPrefix(line, "data:")) == "[DONE]" &&
+			strings.HasPrefix(line, "data:") {
+			return true
+		}
+	}
+	return false
+}
+
+// endsOpeningText reports whether a delta frame also carries a marker that
+// ends the opening answer text: a finish or stop reason, tool calls, or a
+// reasoning delta arriving after text has started. Such frames must never
+// be held for prefix detection, because no further opening delta follows.
+func endsOpeningText(payload string) bool {
+	if value := gjson.Get(payload, "choices.0.finish_reason"); value.Exists() &&
+		value.Type != gjson.Null && value.String() != "" {
+		return true
+	}
+	if gjson.Get(payload, "choices.0.delta.tool_calls").Exists() {
+		return true
+	}
+	if value := gjson.Get(payload, "delta.stop_reason"); value.Exists() &&
+		value.Type != gjson.Null && value.String() != "" {
+		return true
+	}
+	return gjson.Get(payload, "choices.0.delta.reasoning_content").Exists() ||
+		gjson.Get(payload, "choices.0.delta.reasoning").Exists()
+}
+
+// payloadOpensWithBanner reports whether any complete answer-text field in
+// a non-delta payload opens with the banner phrase, confirming that held
+// prefix frames carry banner text rather than a real answer opening.
+func payloadOpensWithBanner(payload string) bool {
+	paths := []string{
+		"choices.0.message.content",
+		"text",
+		"item.content.0.text",
+		"output.0.content.0.text",
+		"response.output.0.content.0.text",
+		"content.0.text",
+	}
+	for _, path := range paths {
+		if strings.HasPrefix(gjson.Get(payload, path).String(), upstreamInjectionPhrase) {
+			return true
+		}
+	}
+	return false
 }
 
 // releaseHeld returns held frames followed by the current frame when the
@@ -327,6 +423,13 @@ func (w *injectionFilterWriter) feedDelta(text string) (string, bool) {
 	}
 	if w.decided {
 		return text, false
+	}
+	if text == "" && w.accumulated == "" {
+		// Empty content deltas (role, reasoning and tool-call chunks)
+		// carry no opening text. Holding them would swallow the whole
+		// stream when no answer text ever follows, so they pass
+		// through without deciding the banner check.
+		return "", false
 	}
 	w.accumulated += text
 	if strings.HasPrefix(upstreamInjectionPhrase, w.accumulated) {
@@ -386,17 +489,52 @@ func (w *injectionFilterWriter) finish() {
 		_, _ = w.ResponseWriter.Write([]byte(body))
 	case injectionModeSSE:
 		if len(w.buffer) > 0 {
-			frame := w.buffer
+			frame := terminateSSEFrame(w.buffer)
 			w.buffer = nil
 			_ = w.emitFrame(frame)
 		}
-		// Held frames at stream end contain only a banner prefix fragment;
-		// dropping them keeps a truncated banner out of the answer.
-		w.held = nil
+		w.flushHeldAtFinish()
 	default:
 		if w.wrote {
 			w.commitHeader()
 		}
+	}
+}
+
+// terminateSSEFrame appends the blank-line terminator to a final frame
+// that arrived without one, so strict SSE parsers deliver the stream tail
+// instead of discarding the unterminated event at EOF.
+func terminateSSEFrame(frame []byte) []byte {
+	if bytes.HasSuffix(frame, []byte("\n\n")) || bytes.HasSuffix(frame, []byte("\r\n\r\n")) {
+		return frame
+	}
+	if bytes.HasSuffix(frame, []byte("\n")) {
+		return append(frame, '\n')
+	}
+	return append(frame, '\n', '\n')
+}
+
+// flushHeldAtFinish resolves frames still held when the handler returns.
+// An undecided prefix is real answer text at EOF and replays in full. While
+// stripping, held delta frames carry banner text and drop, but any held
+// non-delta frame (terminal marker, usage, snapshot) still goes out so the
+// client always sees how the stream ended.
+func (w *injectionFilterWriter) flushHeldAtFinish() {
+	if len(w.held) == 0 {
+		return
+	}
+	held := w.held
+	w.held = nil
+	dropDeltas := w.stripping || w.decided && w.accumulated == ""
+	for _, frame := range held {
+		if dropDeltas {
+			if payload, ok := sseDataPayload(frame); ok && gjson.Valid(payload) {
+				if _, _, isDelta := deltaTextPath(payload); isDelta {
+					continue
+				}
+			}
+		}
+		_, _ = w.ResponseWriter.Write(terminateSSEFrame(frame))
 	}
 }
 

@@ -130,6 +130,15 @@ func TestGetSecurityClientIPCustomHeaderPrecedenceAndFallback(t *testing.T) {
 			want: "10.0.0.8",
 		},
 		{
+			name:         "real IP wins over a conflicting CF header",
+			trustForward: true,
+			requestHeaders: map[string]string{
+				"X-Real-IP":        "1.2.3.4",
+				"CF-Connecting-IP": "8.8.8.8",
+			},
+			want: "1.2.3.4",
+		},
+		{
 			name:         "invalid custom value continues to built-ins",
 			trustForward: true,
 			headers:      []string{"X-CDN-IP"},

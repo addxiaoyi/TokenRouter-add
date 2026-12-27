@@ -124,3 +124,85 @@ func TestInjectionFilterErrorPassthrough(t *testing.T) {
 	require.Equal(t, http.StatusBadGateway, recorder.Code)
 	assert.Equal(t, payload, recorder.Body.String())
 }
+
+// TestInjectionFilterToolCallStream verifies a tool-call stream whose
+// content deltas stay empty is forwarded whole, including reasoning and
+// tool argument deltas, the finish_reason frame, the usage frame and the
+// terminal marker. Empty content must not hold the stream hostage while
+// waiting for banner text that never comes.
+func TestInjectionFilterToolCallStream(t *testing.T) {
+	recorder := runInjectionFilter(t, func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		c.Status(http.StatusOK)
+		frames := []string{
+			`data: {"choices":[{"delta":{"role":"assistant","content":""}}]}` + "\n\n",
+			`data: {"choices":[{"delta":{"content":"","reasoning_content":"想一想"}}]}` + "\n\n",
+			`data: {"choices":[{"delta":{"content":"","tool_calls":[{"index":0,"function":{"name":"search","arguments":"{\"q\":"}}]}}]}` + "\n\n",
+			`data: {"choices":[{"delta":{"content":"","tool_calls":[{"index":0,"function":{"arguments":"\"x\"}"}}]}}]}` + "\n\n",
+			`data: {"choices":[{"delta":{"content":""},"finish_reason":"tool_calls"}]}` + "\n\n",
+			`data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}` + "\n\n",
+			"data: [DONE]\n\n",
+		}
+		for _, frame := range frames {
+			_, _ = c.Writer.WriteString(frame)
+			c.Writer.Flush()
+		}
+	})
+	body := recorder.Body.String()
+	assert.Contains(t, body, `"reasoning_content":"想一想"`)
+	assert.Contains(t, body, `"name":"search"`)
+	assert.Contains(t, body, `"finish_reason":"tool_calls"`)
+	assert.Contains(t, body, `"usage"`)
+	assert.Contains(t, body, "data: [DONE]")
+}
+
+// TestInjectionFilterPartialPrefixThenFinish verifies opening text that is
+// only a banner prefix is replayed when the stream ends, together with the
+// finish_reason frame and terminal marker, instead of being dropped.
+func TestInjectionFilterPartialPrefixThenFinish(t *testing.T) {
+	recorder := runInjectionFilter(t, func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"尊贵\"}}]}\n\n")
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\"}]}\n\n")
+		_, _ = c.Writer.WriteString("data: [DONE]\n\n")
+	})
+	body := recorder.Body.String()
+	assert.Contains(t, body, `"content":"尊贵"`)
+	assert.Contains(t, body, `"finish_reason":"stop"`)
+	assert.Contains(t, body, "data: [DONE]")
+}
+
+// TestInjectionFilterBannerOnlyThenFinish verifies a stream whose whole
+// answer is the banner still delivers its finish_reason frame and terminal
+// marker after the banner text is stripped.
+func TestInjectionFilterBannerOnlyThenFinish(t *testing.T) {
+	recorder := runInjectionFilter(t, func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"\"}}]}\n\n")
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"" + upstreamInjectionPhrase + "\"}}]}\n\n")
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\"}]}\n\n")
+		_, _ = c.Writer.WriteString("data: [DONE]\n\n")
+	})
+	body := recorder.Body.String()
+	assert.NotContains(t, body, "罗琳")
+	assert.Contains(t, body, `"finish_reason":"stop"`)
+	assert.Contains(t, body, "data: [DONE]")
+}
+
+// TestInjectionFilterUnterminatedTail verifies a final frame that arrives
+// without its blank-line terminator is still delivered, terminated, so
+// strict SSE parsers do not discard the stream tail at EOF.
+func TestInjectionFilterUnterminatedTail(t *testing.T) {
+	recorder := runInjectionFilter(t, func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\n")
+		_, _ = c.Writer.WriteString("data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\"}]}")
+	})
+	body := recorder.Body.String()
+	assert.Contains(t, body, `"content":"你好"`)
+	assert.Contains(t, body, `"finish_reason":"stop"`)
+	assert.True(t, strings.HasSuffix(body, "\n\n"), "tail frame must be terminated, body=%q", body)
+}

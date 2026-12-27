@@ -35,3 +35,16 @@ func TestRedeemService_InvalidateRedeemCaches_AuthCache(t *testing.T) {
 func (s *redeemAuthInvalidatorStub) InvalidateAuthCacheByUserID(_ context.Context, id int64) {
 	s.userIDs = append(s.userIDs, id)
 }
+
+// TestRedeemService_ValidateRejectsDisabledCode presents an unexpired disabled
+// balance credential with remaining capacity to the locked validation helper.
+// It must reject with the disabled error before any usage lookup or grant, so
+// administratively disabling a code actually stops its redemption.
+func TestRedeemService_ValidateRejectsDisabledCode(t *testing.T) {
+	svc := &RedeemService{}
+	code := &RedeemCode{Type: RedeemTypeBalance, Value: 10, Status: StatusDisabled, MaxUses: 1}
+
+	err := svc.validateRedeemCodeForUser(context.Background(), code, 7)
+
+	require.ErrorIs(t, err, ErrRedeemCodeDisabled)
+}
