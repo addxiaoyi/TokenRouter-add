@@ -64,7 +64,8 @@ func TestAdvancedSchedulerCoreTreatsMissingErrorRateAsZero(t *testing.T) {
 	}
 
 	// Provider 21 has unknown load; provider 22 has load at the neutral value. Neither has
-	// error, TTFT, or window feedback, so both receive a 0% error rate and equal scores.
+	// error, TTFT, or window feedback, so both receive the unobserved
+	// exploration error factor (below proven-healthy) and equal scores.
 	candidates, skew := ScoreCandidates(
 		providers,
 		map[int64]*ProviderLoadInfo{22: {ProviderID: 22, LoadRate: 50}},
@@ -79,8 +80,8 @@ func TestAdvancedSchedulerCoreTreatsMissingErrorRateAsZero(t *testing.T) {
 	require.Equal(t, 0.0, skew, "只有一个已知负载样本时不能计算出偏斜")
 	require.False(t, candidates[0].LoadKnown)
 	require.True(t, candidates[1].LoadKnown)
-	require.InDelta(t, 1.0, candidates[0].Factors.ErrorRate, 0.000001)
-	require.InDelta(t, 1.0, candidates[1].Factors.ErrorRate, 0.000001)
+	require.InDelta(t, 0.85, candidates[0].Factors.ErrorRate, 0.000001)
+	require.InDelta(t, 0.85, candidates[1].Factors.ErrorRate, 0.000001)
 }
 
 // TestAdvancedSchedulerCoreTopKUsesStableOrderForMixedKnownAndUnknownLoads
@@ -620,5 +621,46 @@ func TestScoreCandidatesRetainsMeasuredZeroLatency(t *testing.T) {
 				require.Equal(t, i < len(tc.measured), candidate.HasTTFT)
 			}
 		})
+	}
+}
+
+// TestQualityRoutingDemotesSlowAndBrokenModelLines verifies that real
+// traffic feedback demotes a provider whose model line breaks streams
+// and answers with slow first tokens, even when its provider average
+// looks healthy from another model. The healthy fast line must score
+// higher for the affected model.
+func TestQualityRoutingDemotesSlowAndBrokenModelLines(t *testing.T) {
+	stats := NewRuntimeStats(time.Now)
+	fast := 800
+	slow := 20000
+	// Provider 1: healthy on other models, broken+slow on model-x.
+	for i := 0; i < 10; i++ {
+		stats.ReportForModel(1, "model-y", true, &fast)
+	}
+	for i := 0; i < 6; i++ {
+		stats.ReportForModel(1, "model-x", false, &slow)
+	}
+	// Provider 2: healthy and fast on model-x.
+	for i := 0; i < 10; i++ {
+		stats.ReportForModel(2, "model-x", true, &fast)
+	}
+	providers := []*ScoreProvider{
+		{ID: 1, Priority: 10},
+		{ID: 2, Priority: 10},
+	}
+	weights := policy.ScoreWeights{Priority: 1, Load: 1, Queue: 0.7, ErrorRate: 8, TTFT: 2.5}
+	candidates, _ := ScoreCandidates(providers, nil, stats, weights,
+		ScoreInput{RequestedModel: "model-x"}, time.Now())
+	if len(candidates) != 2 {
+		t.Fatalf("candidates=%d", len(candidates))
+	}
+	if candidates[1].Score <= candidates[0].Score {
+		t.Fatalf("healthy fast line must outscore broken slow line: %+v", candidates)
+	}
+	if got := absoluteTTFTFactor(20000); got >= 0.3 {
+		t.Fatalf("20s first token factor=%v, want demoted below 0.3", got)
+	}
+	if got := absoluteTTFTFactor(1000); got != 1 {
+		t.Fatalf("1s first token factor=%v, want 1", got)
 	}
 }

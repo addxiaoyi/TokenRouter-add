@@ -438,6 +438,12 @@ func (b *responsesAttemptBridge) RetryReady(failure *textflow.AttemptFailure) bo
 	b.binding().recordOpenAICyberWarning(b.c, b.reqLog, b.apiKey, b.provider, b.reqModel, failoverErr.StatusCode, failoverErr.ResponseBody, err.Error())
 	if !OpenAIForwardMayFailover(b.c, b.writerSizeBeforeForward, failoverErr) {
 		b.binding().observeOpenAIProviderHealthFailure(b.c.Request.Context(), b.provider, err)
+		// Output already reached the client, so this is a mid-stream
+		// break: report it as a scheduling failure so quality routing
+		// demotes the line instead of treating it as unobserved.
+		if failoverErr.ShouldReportProviderScheduleFailure() {
+			b.binding().reportOpenAIProviderScheduleResult(b.provider, OpenAIProviderScheduleModel(b.c, b.provider, b.forwardModel, b.requireCompact, nil), false, nil, err)
+		}
 		b.binding().handleFailoverExhausted(b.c, failoverErr, true)
 		return false
 	}

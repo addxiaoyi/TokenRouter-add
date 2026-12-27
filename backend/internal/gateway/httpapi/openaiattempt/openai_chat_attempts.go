@@ -255,6 +255,12 @@ func (b *openAIChatAttemptBridge) RetryReady(failure *textflow.AttemptFailure) b
 	// content from another provider.
 	if gatewayhttp.HeartbeatAdjustedWrittenSize(b.c) != b.writerSizeBeforeForward {
 		b.binding().observeOpenAIProviderHealthFailure(b.c.Request.Context(), b.provider, err)
+		// Output already reached the client, so this is a mid-stream
+		// break: report it as a scheduling failure so quality routing
+		// demotes the line instead of treating it as unobserved.
+		if failoverErr.ShouldReportProviderScheduleFailure() {
+			b.binding().reportOpenAIProviderScheduleResult(b.provider, OpenAIProviderScheduleModel(b.c, b.provider, b.reqModel, false, nil), false, nil, err)
+		}
 		b.binding().handleFailoverExhausted(b.c, failoverErr, true)
 		return false
 	}

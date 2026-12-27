@@ -242,8 +242,8 @@ func TestAdvancedSchedulerScoreDiagnosticService_UsesActualFormulaAndSafeDTO(t *
 	require.NotNil(t, errorMetric)
 	require.True(t, errorMetric.Neutral)
 	require.Equal(t, "0%（未观测）", errorMetric.RawValue)
-	// Allow sixth-decimal rounding when checking the unobserved floating health factor.
-	require.InDelta(t, 1.0, errorMetric.NormalizedValue, 0.000001)
+	// Unobserved health keeps an exploration factor below proven-healthy.
+	require.InDelta(t, 0.85, errorMetric.NormalizedValue, 0.000001)
 	require.Contains(t, errorMetric.Normalization, "错误率按 0% 计算")
 
 	prioritySetting := findAdvancedSchedulerDiagnosticSetting(result.Detail.EffectiveSettings, "weight_priority")

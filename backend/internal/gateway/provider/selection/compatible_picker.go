@@ -74,6 +74,9 @@ type pickerEngine interface {
 	// milliseconds. Supplied feedback alphas apply to this observation; callers
 	// pass the settings captured with the selection when available.
 	ReportResult(int64, bool, *int, ...policy.FeedbackConfig)
+	// ReportResultForModel records provider+model quality feedback so a
+	// bad model line demotes itself; the model name is the schedule model.
+	ReportResultForModel(int64, string, bool, *int, ...policy.FeedbackConfig)
 	// ReportSwitch records one provider switch in the compatible scheduler's
 	// metric counters.
 	ReportSwitch()
@@ -247,10 +250,17 @@ func (s *compatiblePicker) isProviderRequestCompatibleReason(ctx context.Context
 // TTFT milliseconds. A nil picker or absent feedback store is ignored,
 // allowing metric callers to report an optional observation safely.
 func (s *compatiblePicker) ReportResult(providerID int64, success bool, ttftMs *int, feedback ...policy.FeedbackConfig) {
+	s.ReportResultForModel(providerID, "", success, ttftMs, feedback...)
+}
+
+// ReportResultForModel delegates provider+model quality feedback so a
+// bad model line demotes itself in advanced scoring. A nil picker or
+// absent feedback store is ignored, matching ReportResult.
+func (s *compatiblePicker) ReportResultForModel(providerID int64, model string, success bool, ttftMs *int, feedback ...policy.FeedbackConfig) {
 	if s == nil || s.stats == nil {
 		return
 	}
-	s.stats.Report(providerID, success, ttftMs, feedback...)
+	s.stats.ReportForModel(providerID, model, success, ttftMs, feedback...)
 }
 
 // ReportSwitch increments compatible provider-switch metrics for this picker
@@ -930,7 +940,7 @@ func (s *Compatible) ReportOpenAIProviderScheduleResult(providerOrID any, model 
 	if scheduler == nil {
 		return healthTripped
 	}
-	scheduler.ReportResult(providerID, success, ttftMs)
+	scheduler.ReportResultForModel(providerID, model, success, ttftMs)
 	return healthTripped
 }
 
@@ -980,7 +990,7 @@ func (s *Compatible) reportOpenAIProviderScheduleResult(advanced bool, providerI
 	if scheduler == nil {
 		return
 	}
-	scheduler.ReportResult(providerID, success, ttftMs, feedback...)
+	scheduler.ReportResultForModel(providerID, model, success, ttftMs, feedback...)
 }
 
 // RecordOpenAIProviderSwitch records a picker switch when the compatible health

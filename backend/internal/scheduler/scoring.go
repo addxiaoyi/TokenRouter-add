@@ -54,9 +54,12 @@ type RuntimeStats struct {
 	// providers retains shared statistic pointers by provider ID. loadOrCreate
 	// initializes their baseline before publication, and later reports change
 	// each record's atomic measurements independently.
-	providers     sync.Map     // provider-indexed atomic feedback records
-	providerCount atomic.Int64 // published provider statistic count
-	switchCount   atomic.Int64 // reported provider switch count
+	providers sync.Map // provider-indexed atomic feedback records
+	// modelProviders retains per provider+model feedback so one bad model
+	// line demotes itself without hiding behind the provider average.
+	modelProviders sync.Map     // "providerID\x00model" atomic feedback records
+	providerCount  atomic.Int64 // published provider statistic count
+	switchCount    atomic.Int64 // reported provider switch count
 }
 
 // FeedbackConfig selects independent error and TTFT blending coefficients for
@@ -340,6 +343,99 @@ func updateAdvancedSchedulerEWMA(target *atomic.Uint64, sample float64, alpha fl
 // precedes its count and timestamp writes, allowing concurrent snapshots to
 // observe intermediate combinations. Report applies the request's chosen
 // coefficients to shared provider state at this observation point.
+// normalizeQualityModel folds case, vendor prefix, and free-tier suffix
+// spellings so reports and scoring lookups share one model identity.
+func normalizeQualityModel(model string) string {
+	b := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.LastIndex(b, "/"); i >= 0 {
+		b = b[i+1:]
+	}
+	for {
+		trimmed := b
+		for _, suffix := range []string{"[free]", "(free)", ":free", "-free"} {
+			trimmed = strings.TrimSuffix(trimmed, suffix)
+		}
+		if trimmed == b {
+			return b
+		}
+		b = trimmed
+	}
+}
+
+// ReportForModel records one outcome against both the provider average
+// and the provider+model record used by quality-aware scoring. An empty
+// model records only the provider average, matching Report.
+func (s *RuntimeStats) ReportForModel(providerID int64, model string, success bool, ttftMs *int, feedback ...FeedbackConfig) {
+	s.Report(providerID, success, ttftMs, feedback...)
+	if s == nil || providerID <= 0 {
+		return
+	}
+	key := normalizeQualityModel(model)
+	if key == "" {
+		return
+	}
+	feedbackConfig := FeedbackConfig{ErrorRateAlpha: DefaultErrorRateAlpha, TtftAlpha: DefaultTTFTAlpha}
+	if len(feedback) > 0 {
+		feedbackConfig = NormalizeFeedbackConfig(feedback[0])
+	}
+	stat := s.loadOrCreateModel(providerID, key)
+	errorSample := 1.0
+	if success {
+		errorSample = 0.0
+	}
+	updateAdvancedSchedulerEWMA(&stat.errorRateEWMABits, errorSample, feedbackConfig.ErrorRateAlpha)
+	stat.errorSamples.Add(1)
+	stat.lastObservedUnixNano.Store(s.nowTime().UnixNano())
+	if ttftMs != nil && *ttftMs >= 0 {
+		recordTTFT(stat, float64(*ttftMs), feedbackConfig.TtftAlpha, s.nowTime())
+	}
+}
+
+// loadOrCreateModel returns the shared provider+model statistic,
+// publishing an initialized baseline on first use like loadOrCreate.
+func (s *RuntimeStats) loadOrCreateModel(providerID int64, model string) *advancedProviderRuntimeStat {
+	mapKey := strconv.FormatInt(providerID, 10) + "\x00" + model
+	if value, ok := s.modelProviders.Load(mapKey); ok {
+		if stat, _ := value.(*advancedProviderRuntimeStat); stat != nil {
+			return stat
+		}
+	}
+	stat := &advancedProviderRuntimeStat{}
+	stat.errorRateEWMABits.Store(math.Float64bits(0))
+	stat.ttftEWMABits.Store(math.Float64bits(math.NaN()))
+	actual, loaded := s.modelProviders.LoadOrStore(mapKey, stat)
+	if !loaded {
+		return stat
+	}
+	if existing, _ := actual.(*advancedProviderRuntimeStat); existing != nil {
+		return existing
+	}
+	return stat
+}
+
+// recordTTFT installs the first latency directly, then blends later
+// samples into the EWMA, updating count and timestamp after the value.
+func recordTTFT(stat *advancedProviderRuntimeStat, ttft float64, alpha float64, now time.Time) {
+	for {
+		oldBits := stat.ttftEWMABits.Load()
+		oldValue := math.Float64frombits(oldBits)
+		if math.IsNaN(oldValue) {
+			if stat.ttftEWMABits.CompareAndSwap(oldBits, math.Float64bits(ttft)) {
+				stat.ttftSamples.Add(1)
+				stat.lastTTFTObservedNanos.Store(now.UnixNano())
+				return
+			}
+			continue
+		}
+		newValue := alpha*ttft + (1-alpha)*oldValue
+		if stat.ttftEWMABits.CompareAndSwap(oldBits, math.Float64bits(newValue)) {
+			stat.ttftSamples.Add(1)
+			stat.lastTTFTObservedNanos.Store(now.UnixNano())
+			return
+		}
+	}
+}
+
 func (s *RuntimeStats) Report(providerID int64, success bool, ttftMs *int, feedback ...FeedbackConfig) {
 	if s == nil || providerID <= 0 {
 		return
@@ -428,6 +524,69 @@ func (s *RuntimeStats) FeedbackSnapshot(providerID int64) FeedbackSnapshot {
 		}
 	}
 	return Snapshot
+}
+
+// FeedbackSnapshotForModel blends provider and provider+model feedback
+// for quality routing. With at least three model samples the model
+// record dominates (65%), so a stream-breaking or slow-first-token
+// model line demotes itself; sparse model data falls back to the
+// provider average instead of swinging on one observation.
+func (s *RuntimeStats) FeedbackSnapshotForModel(providerID int64, model string) FeedbackSnapshot {
+	base := s.FeedbackSnapshot(providerID)
+	if s == nil || providerID <= 0 {
+		return base
+	}
+	key := normalizeQualityModel(model)
+	if key == "" {
+		return base
+	}
+	value, ok := s.modelProviders.Load(strconv.FormatInt(providerID, 10) + "\x00" + key)
+	if !ok {
+		return base
+	}
+	stat, _ := value.(*advancedProviderRuntimeStat)
+	if stat == nil || stat.errorSamples.Load() < 3 {
+		return base
+	}
+	modelSnap := FeedbackSnapshot{
+		HasFeedback:  true,
+		ErrorRate:    Clamp01(math.Float64frombits(stat.errorRateEWMABits.Load())),
+		ErrorSamples: stat.errorSamples.Load(),
+	}
+	if ttftValue := math.Float64frombits(stat.ttftEWMABits.Load()); !math.IsNaN(ttftValue) {
+		modelSnap.TTFT = ttftValue
+		modelSnap.HasTTFT = true
+		modelSnap.TTFTSamples = stat.ttftSamples.Load()
+	}
+	if !base.HasFeedback {
+		return modelSnap
+	}
+	blended := base
+	blended.ErrorRate = 0.65*modelSnap.ErrorRate + 0.35*base.ErrorRate
+	blended.ErrorSamples = modelSnap.ErrorSamples
+	if modelSnap.HasTTFT && base.HasTTFT {
+		blended.TTFT = 0.65*modelSnap.TTFT + 0.35*base.TTFT
+		blended.TTFTSamples = modelSnap.TTFTSamples
+	} else if modelSnap.HasTTFT {
+		blended.TTFT = modelSnap.TTFT
+		blended.HasTTFT = true
+		blended.TTFTSamples = modelSnap.TTFTSamples
+	}
+	return blended
+}
+
+// absoluteTTFTFactor caps latency preference by absolute first-token
+// time. Relative normalization alone crowns the fastest of an all-slow
+// pool; the cap keeps 10s+ first tokens demoted in every pool. The
+// log-scale curve gives 2s full preference and 30s near-zero.
+func absoluteTTFTFactor(ttftMs float64) float64 {
+	if ttftMs <= 2000 {
+		return 1
+	}
+	if ttftMs >= 30000 {
+		return 0.05
+	}
+	return Clamp01(1 - math.Log(ttftMs/2000)/math.Log(15)*0.95)
 }
 
 // Snapshot returns sampled error fraction, latency, and latency presence for
@@ -639,7 +798,7 @@ func ScoreCandidatesWithRanges(
 		}
 		feedback := FeedbackSnapshot{}
 		if stats != nil {
-			feedback = stats.FeedbackSnapshot(provider.ID)
+			feedback = stats.FeedbackSnapshotForModel(provider.ID, input.RequestedModel)
 		}
 		candidates = append(candidates, CandidateScore{
 			Provider:    provider,
@@ -760,16 +919,30 @@ func ScoreCandidatesWithRanges(
 		// Missing error feedback uses the zero-error baseline so an unobserved
 		// provider does not receive a health penalty merely because it has
 		// served no reported request.
-		errorFactor := 1.0
+		// Unobserved providers keep an exploration preference below a
+		// proven-healthy line, and few-sample error rates shrink toward
+		// neutral so one lucky success cannot outrank real traffic.
+		errorFactor := 0.85
 		if item.HasFeedback {
-			errorFactor = 1 - Clamp01(item.ErrorRate)
+			confidence := float64(item.Feedback.ErrorSamples) / (float64(item.Feedback.ErrorSamples) + 5)
+			errorFactor = 1 - Clamp01(item.ErrorRate)*confidence - 0.15*(1-confidence)
 		}
 		// Latency can distinguish candidates only with an observed nonempty
 		// range. Missing or equal samples retain the neutral factor instead of
 		// inventing a latency ranking.
 		ttftFactor := 0.5
-		if item.HasTTFT && hasTTFTSample && maxTTFT > minTTFT {
-			ttftFactor = 1 - Clamp01((item.TTFT-minTTFT)/(maxTTFT-minTTFT))
+		if item.HasTTFT {
+			relative := 0.5
+			if hasTTFTSample && maxTTFT > minTTFT {
+				relative = 1 - Clamp01((item.TTFT-minTTFT)/(maxTTFT-minTTFT))
+			}
+			// Absolute cap: slow first tokens stay demoted even when
+			// every candidate in the pool is slow.
+			ttftFactor = relative * absoluteTTFTFactor(item.TTFT)
+		} else if item.HasFeedback && item.Feedback.ErrorSamples >= 3 {
+			// Served traffic without a first-token sample (stream breaks
+			// before output) ranks below a measured fast line.
+			ttftFactor = 0.35
 		}
 		// Only future windows participate in reset preference. Missing windows
 		// remain neutral, while equal active ends receive the full reset

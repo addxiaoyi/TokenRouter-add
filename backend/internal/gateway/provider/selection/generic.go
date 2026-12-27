@@ -131,14 +131,16 @@ func (s *Generic) ReportAdvancedProviderScheduleResult(selection *gatewayprovide
 		return
 	}
 	var ttftMs *int
+	model := ""
 	if result != nil {
 		ttftMs = result.Timings.TTFTMs()
+		model = result.Model
 	}
 	if selection.AdvancedSchedulerFeedback != nil {
-		s.advancedSchedulerStats().Report(providerID, success, ttftMs, *selection.AdvancedSchedulerFeedback)
+		s.advancedSchedulerStats().ReportForModel(providerID, model, success, ttftMs, *selection.AdvancedSchedulerFeedback)
 		return
 	}
-	s.advancedSchedulerStats().Report(providerID, success, ttftMs)
+	s.advancedSchedulerStats().ReportForModel(providerID, model, success, ttftMs)
 }
 
 // RecordAdvancedProviderSwitch increments switch feedback for an advanced
