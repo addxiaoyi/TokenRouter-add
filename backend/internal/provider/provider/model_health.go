@@ -20,10 +20,11 @@ import (
 //
 // LimitKey retains the trimmed input when resolution produces no usable
 // target, preventing a blank cooldown key from replacing a known request
-// identity. Observe passes that key with model-not-found and plan-gating
-// classifications to the health service, and checks image recognition against
-// both input and resolved names. Spark rate-limit handling uses the same key
-// resolution with the current attempt's thinking setting.
+// identity. ObserveCapability passes that key with the unified capability
+// classification before any provider-wide policy can run, while Observe keeps
+// plan-gating classification for the remaining model failures. Spark
+// rate-limit handling uses the same key resolution with the current attempt's
+// thinking setting.
 
 // ModelHealth translates model identities and platform errors into provider
 // health observations.
@@ -81,11 +82,58 @@ func (s *ModelHealth) LimitKey(value *provider.Record, requested string, thinkin
 	return key
 }
 
+// ObserveCapability classifies a capability rejection and installs only its
+// model or media cooldown. Codex plan gating uses the same isolation with its
+// endpoint-specific image semantics. It returns false for other failures so
+// ordinary policy can classify them, and true for every recognized capability
+// rejection even when no model key or storage is available. Callers run it
+// before pool, custom-code, temporary-rule, and forbidden handling so none of
+// those policies can widen the named scope to the whole provider.
+func (s *ModelHealth) ObserveCapability(ctx context.Context, value *provider.Record, model string, status int, body []byte, thinking *bool, imagesEndpoint bool) bool {
+	if value == nil {
+		return false
+	}
+	kind := upstream.ClassifyCapabilityError(status, body)
+	if kind == upstream.CapabilityErrorNone {
+		if !value.IsOpenAIOAuthLike() || !openai.IsCodexPlanGatedModelError(status, body) {
+			return false
+		}
+		if s == nil || s.Health == nil {
+			return true
+		}
+		key := s.LimitKey(value, model, thinking)
+		image := imagesEndpoint
+		if !image && s.ImageOutput != nil {
+			image = s.ImageOutput(ctx, value, key)
+		}
+		return s.Health.ApplyModelUnavailable(ctx, value, status, provider.ModelFailureObservation{CodexPlanGated: true, ModelKey: key, ImageModel: image, ImagesEndpoint: imagesEndpoint})
+	}
+	if s == nil || s.Health == nil {
+		return true
+	}
+	key := s.LimitKey(value, model, thinking)
+	reason := ""
+	if upstream.IsModelNotFoundError(status, body) {
+		reason = provider.ModelNotFoundReason
+	}
+	return s.Health.ApplyCapabilityCooldown(ctx, value, provider.CapabilityFailureObservation{
+		ModelKey:        key,
+		ImageCapability: kind == upstream.CapabilityErrorImageGeneration,
+		Reason:          reason,
+	})
+}
+
 // Observe classifies a model failure and returns whether Health handled it.
-// Callers provide the current attempt's model and endpoint intent; image
-// classification uses endpoint intent or resolved output evidence. Health must
-// be configured before observations are submitted.
+// Capability rejections are handled first at model scope; remaining failures
+// use plan-gating classification with endpoint intent or resolved output
+// evidence. Health must be configured before observations are submitted.
 func (s *ModelHealth) Observe(ctx context.Context, value *provider.Record, model string, status int, body []byte, thinking *bool, imagesEndpoint bool) bool {
+	if s.ObserveCapability(ctx, value, model, status, body, thinking, imagesEndpoint) {
+		return true
+	}
+	if s == nil || s.Health == nil {
+		return false
+	}
 	key := s.LimitKey(value, model, thinking)
 	image := imagesEndpoint
 	if !image && s.ImageOutput != nil {

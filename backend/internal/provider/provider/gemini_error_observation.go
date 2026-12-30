@@ -8,14 +8,16 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 )
 
 // gemini_error_observation.go selects recovery deadlines and health handling
-// for Gemini upstream failures. Gemini 429 recovery depends on whether the
-// provider uses a Google quota route, a third-party endpoint or a shared pool.
-// The configured status filter runs before observation, and ordinary pool
-// responses leave request retries to their caller instead of installing a
-// local cooldown.
+// for Gemini upstream failures. Capability rejections cool only their model
+// or media scope before the configured status filter, pool handling, and
+// common forbidden policy. Gemini 429 recovery depends on whether the
+// provider uses a Google quota route, a third-party endpoint or a shared pool,
+// and ordinary pool responses leave request retries to their caller instead
+// of installing a local cooldown.
 //
 // For remaining providers, third-party endpoints use a generic configured
 // duration. Official routes first use a parsed response deadline, then select
@@ -57,6 +59,15 @@ type GeminiErrorObserver struct {
 // reset in that order according to provider identity. A missing daily reset
 // uses five minutes, so absent timing still produces a bounded scheduling window.
 func (s *GeminiErrorObserver) Observe(ctx context.Context, value *provider.Record, statusCode int, headers http.Header, body []byte, observation HealthObservation) *provider.Record {
+	// Capability scope outranks the status filter and pool/custom policy. The
+	// shared health entry point writes only the model or media cooldown; a
+	// missing shared observer still consumes the rejection without widening it.
+	if upstream.IsCapabilityError(statusCode, body) {
+		if s.Other != nil {
+			s.Other.ApplyUpstreamError(ctx, value, observation)
+		}
+		return value
+	}
 	// Honor the provider status filter before common health or quota branches so
 	// an excluded error cannot install a default cooldown through this observer.
 	if !value.ShouldHandleErrorCode(statusCode) {

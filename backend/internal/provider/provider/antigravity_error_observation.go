@@ -8,13 +8,16 @@ import (
 
 	"github.com/TokenFlux/TokenRouter/internal/infra/telemetry/logging"
 	"github.com/TokenFlux/TokenRouter/internal/provider"
+	"github.com/TokenFlux/TokenRouter/internal/upstream"
 	"github.com/TokenFlux/TokenRouter/internal/upstream/antigravity"
 )
 
 // antigravity_error_observation.go classifies Antigravity failures into model
 // retry, model switching, and provider health actions. Antigravity failures
 // can name a limited model, omit that identity, or describe shared model
-// capacity. Model metadata is interpreted before general provider health: a
+// capacity. Capability rejections cool only the requested model before the
+// status filter and general provider health. Model metadata is interpreted
+// before general provider health: a
 // short model delay asks the caller to wait, a longer delay records model
 // windows and requests a switch, and capacity exhaustion stays with the
 // platform retry loop.
@@ -173,6 +176,28 @@ func (s *AntigravityErrorObserver) setModelRateLimitAndClearSession(p *Antigravi
 func (s *AntigravityErrorObserver) Observe(p AntigravityErrorInput) *AntigravityModelLimitResult {
 	ctx, prefix, value := p.Context, p.Prefix, p.Provider
 	statusCode, body, requestedModel := p.Status, p.Body, p.RequestedModel
+	// Capability scope outranks the status filter and pool/custom policy. Carry
+	// the requested model into the shared observation so its cooldown lands on
+	// the attempted model instead of the whole provider.
+	if upstream.IsCapabilityError(statusCode, body) {
+		if s.Other != nil {
+			observation := p.OtherObservation
+			observation.Status = statusCode
+			observation.Body = body
+			if strings.TrimSpace(observation.Model) == "" {
+				observation.Model = requestedModel
+				observation.ModelProvided = true
+			}
+			if strings.TrimSpace(observation.EffectiveModel) == "" {
+				observation.EffectiveModel = requestedModel
+			}
+			if observation.Thinking == nil {
+				observation.Thinking = p.Thinking
+			}
+			s.Other.ApplyUpstreamError(ctx, value, observation)
+		}
+		return nil
+	}
 	// The provider status filter precedes model classification so excluded statuses
 	// cannot install model windows or trigger a sticky-session release through
 	// this observer.

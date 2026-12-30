@@ -14,9 +14,10 @@ import (
 // skips local quota observation, while an accepted capability-loss
 // classification can still install the fixed image-scope cooldown.
 //
-// Both paths honor provider platform and configured error-code policy before
-// writing a model limit. The quota path invokes its observer only after
-// admission, whereas capability loss uses the supplied classification and a
+// The quota path honors provider platform and configured error-code policy,
+// while capability loss honors platform only so custom codes cannot widen it.
+// The quota path invokes its observer only after admission, whereas capability
+// loss uses the supplied classification and a
 // fixed duration. A handled result survives a logged storage failure.
 
 // Image reason values and the capability-loss duration are stored under the
@@ -68,18 +69,15 @@ func (s *HealthService) ApplyImageRateLimit(ctx context.Context, provider *Recor
 
 // ApplyImageCapabilityLoss attempts a thirty-minute image-scope pause for an
 // accepted OpenAI capability-loss classification. Missing dependencies, another
-// platform, skipped codes or a false classification return false. Pool mode is
-// eligible here. A selected classification returns true even when its
-// model-limit write fails and is logged.
-func (s *HealthService) ApplyImageCapabilityLoss(ctx context.Context, provider *Record, statusCode int, capabilityLost bool) bool {
+// platform or a false classification return false. Pool mode and custom error
+// codes remain eligible here because neither may widen a named image
+// capability into provider handling. A selected classification returns true
+// even when its model-limit write fails and is logged.
+func (s *HealthService) ApplyImageCapabilityLoss(ctx context.Context, provider *Record, _ int, capabilityLost bool) bool {
 	if s == nil || provider == nil || s.providerRepo == nil {
 		return false
 	}
 	if provider.Platform != capability.PlatformOpenAI {
-		return false
-	}
-	if !provider.ShouldHandleErrorCode(statusCode) {
-		s.options.Info("openai_image_capability_loss_skipped_by_error_code_policy", "provider_id", provider.ID, "status_code", statusCode)
 		return false
 	}
 	if !capabilityLost {

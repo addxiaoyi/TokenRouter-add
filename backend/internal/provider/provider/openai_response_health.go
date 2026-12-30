@@ -20,9 +20,11 @@ import (
 // unless an administrator's custom-code policy matches; account access errors
 // and self-built image denials have separate handling before general policy.
 //
-// Explicit pool and custom-code choices precede image, model, temporary-rule,
-// and Spark cooldown observations. Default 429 handling can be suppressed
-// after the more precise model branches, and default health processing
+// Capability rejections precede pool and custom-code choices and cool only
+// their model or media scope. Explicit pool and custom-code choices then
+// precede image, model, temporary-rule, and Spark cooldown observations.
+// Default 429 handling can be suppressed after the more precise model
+// branches, and default health processing
 // receives a clone with model observation cleared to avoid applying that
 // branch again. Runtime blocks are shared with scheduling, while changed
 // Credentials and Extra from the default path are copied back to the caller's
@@ -86,8 +88,9 @@ type OpenAIResponseHealthInput struct {
 // handling; callers keep that record exclusive during evaluation and configure
 // the health subservices reached by the observation.
 //
-// Request rejection and request-scoped policy precede account access and
-// self-built image handling. Explicit custom or pool decisions then take
+// Content rejection precedes capability isolation, which precedes
+// request-scoped policy, account access, and self-built image handling.
+// Explicit custom or pool decisions then take
 // precedence over image, model, temporary-rule, and Spark observations, with
 // suppression affecting the later default 429 path. The default observation
 // clears its model flag because model health has already run.
@@ -103,6 +106,29 @@ func (s *OpenAIResponseHealth) Apply(ctx context.Context, provider *providercore
 	customStatusMatched := provider != nil && provider.IsCustomErrorCodesEnabled() && provider.ShouldHandleErrorCode(statusCode)
 	if input.ContentRejected {
 		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone}
+	}
+	// Capability scope outranks request-scoped, pool, custom-code, temporary,
+	// and forbidden handling. The observation model prefers the canonical
+	// attempt name and falls back to the effective request hint.
+	if provider != nil {
+		capabilityObservation := input.Observation
+		if len(canonicalModel) > 0 && strings.TrimSpace(canonicalModel[0]) != "" {
+			capabilityObservation.Model = canonicalModel[0]
+			capabilityObservation.ModelProvided = true
+		}
+		health := s.Health
+		if health == nil {
+			health = &UpstreamHealth{}
+		}
+		stateCtx, cancel := ProviderStateContext(ctx)
+		handled := health.ObserveCapability(stateCtx, providercore.CloneRecord(provider), capabilityObservation)
+		cancel()
+		if handled {
+			if s != nil {
+				s.recordActivity(provider)
+			}
+			return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone, StopScheduling: true}
+		}
 	}
 	if input.RequestScoped && !customStatusMatched {
 		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone}

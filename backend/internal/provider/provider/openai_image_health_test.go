@@ -87,11 +87,11 @@ func TestRateLimitServiceHandleOpenAIImageCapabilityLoss_IgnoresGenericBadReques
 	require.Empty(t, repo.modelRateLimitCalls)
 }
 
-// TestRateLimitServiceHandleOpenAIImageCapabilityLoss_RespectsPlatformAndErrorCodePolicy
+// TestRateLimitServiceHandleOpenAIImageCapabilityLoss_RespectsPlatformNotErrorCodePolicy
 // supplies an image-tool denial to another platform and an excluding
-// custom-code policy. Both cases must remain unhandled with no image cooldown
-// writes.
-func TestRateLimitServiceHandleOpenAIImageCapabilityLoss_RespectsPlatformAndErrorCodePolicy(t *testing.T) {
+// custom-code policy. The other platform remains unhandled, while custom-code
+// policy cannot suppress or widen the image-scope cooldown.
+func TestRateLimitServiceHandleOpenAIImageCapabilityLoss_RespectsPlatformNotErrorCodePolicy(t *testing.T) {
 	body := []byte(`{"error":{"message":"Tool choice 'image_generation' not found in 'tools' parameter.","param":"tool_choice","type":"invalid_request_error"}}`)
 
 	t.Run("non_openai_platform", func(t *testing.T) {
@@ -121,8 +121,9 @@ func TestRateLimitServiceHandleOpenAIImageCapabilityLoss_RespectsPlatformAndErro
 		require.False(t, provider.ShouldHandleErrorCode(http.StatusBadRequest))
 		handled := ObserveOpenAIImageCapabilityLoss(context.Background(), svc, provider, http.StatusBadRequest, body)
 
-		require.False(t, handled)
-		require.Empty(t, repo.modelRateLimitCalls)
+		require.True(t, handled)
+		require.Len(t, repo.modelRateLimitCalls, 1)
+		require.Equal(t, providercore.OpenAIImageGenerationRateLimitKey, repo.modelRateLimitCalls[0].scope)
 	})
 }
 

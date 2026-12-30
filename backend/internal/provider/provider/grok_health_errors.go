@@ -15,9 +15,11 @@ import (
 // grok_health_errors.go selects Grok health actions from request scope, quota
 // observations, and configured error policies. Grok failures can be
 // request-specific, model-limited, quota-limited or provider-wide.
-// RequestScoped errors return before quota or health writes. Other failures
-// first retain quota headers, then apply pool/custom policy, model rules and
-// ordinary temporary policy before selecting default cooldowns.
+// RequestScoped errors return before quota or health writes. Capability
+// rejections cool only their model or media scope before quota snapshots and
+// explicit policy. Other failures first retain quota headers, then apply
+// pool/custom policy, model rules and ordinary temporary policy before
+// selecting default cooldowns.
 //
 // That ordering lets explicit policy consume an error and keeps known API-key
 // transient failures on the provider/model tracker. Classified free quota can
@@ -92,6 +94,20 @@ func (s *GrokHealth) ObserveError(ctx context.Context, value *providercore.Recor
 	}
 	if model := firstGrokHealthModel(canonicalModel); model != "" {
 		observation.EffectiveModel = model
+	}
+	// Capability scope outranks quota snapshots, pool and custom policy,
+	// temporary rules, and the default forbidden pause. Missing health still
+	// reports handled so the default status switch cannot widen the scope.
+	health := s.Health
+	if health == nil {
+		health = &UpstreamHealth{}
+	}
+	capabilityObservation := observation
+	if capabilityObservation.EffectiveModel == "" {
+		capabilityObservation.EffectiveModel = input.QuotaModel
+	}
+	if health.ObserveCapability(stateCtx, providercore.CloneRecord(value), capabilityObservation) {
+		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone, StopScheduling: true}
 	}
 
 	now := time.Now()

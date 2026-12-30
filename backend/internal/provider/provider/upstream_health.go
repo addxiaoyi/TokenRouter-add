@@ -27,8 +27,11 @@ import (
 // configured policy can return, while custom-code and pool decisions determine
 // whether built-in status handling runs.
 //
-// Default handling gives Jev retry deadlines and global overload special
-// priority, then observes models and Anthropic quota windows before
+// Capability rejections are observed at model scope before explicit pool,
+// custom-code, temporary-rule, and forbidden policy, so a named model or
+// media failure can never pause the whole provider. Default handling then
+// gives Jev retry deadlines and global overload special priority, and
+// observes models and Anthropic quota windows before
 // administrator temporary rules. Authentication failures retain their separate
 // recovery path, and precise model or image intent prevents cooldowns from
 // being attached to the wrong scope. Parsed messages are sanitized and bounded
@@ -151,14 +154,46 @@ func UnauthorizedObservation(body []byte, message string) providercore.Unauthori
 	return providercore.UnauthorizedObservation{Message: message, TokenRevoked: code == "token_invalidated" || code == "token_revoked", PermanentlyUnauthorized: gjson.GetBytes(body, "detail").String() == "Unauthorized"}
 }
 
+// ObserveCapability installs only the model or media cooldown for a
+// recognized capability rejection and reports whether it handled the
+// response. The model identity prefers the observed attempt model and falls
+// back to the effective model, so observations that carry only request hints
+// still cool the attempted scope. Missing model services reuse Core with a
+// transient resolver, and missing Core still reports handled so callers
+// cannot widen the rejection into provider-wide policy.
+func (s *UpstreamHealth) ObserveCapability(ctx context.Context, provider *providercore.Record, observation HealthObservation) bool {
+	if provider == nil {
+		return false
+	}
+	model := observation.Model
+	if model == "" {
+		model = observation.EffectiveModel
+	}
+	if s != nil && s.Models != nil {
+		return s.Models.ObserveCapability(ctx, provider, model, observation.Status, observation.Body, observation.Thinking, observation.ImagesEndpoint)
+	}
+	models := &ModelHealth{}
+	if s != nil {
+		models.Health = s.Core
+	}
+	return models.ObserveCapability(ctx, provider, model, observation.Status, observation.Body, observation.Thinking, observation.ImagesEndpoint)
+}
+
 // CheckErrorPolicy asks Core for the configured response policy and
-// effective-model scope. Nil records return none; Antigravity disables the
-// temporary-rule escalation choice that other platform records pass into the
-// core check.
+// effective-model scope. Capability rejections are cooled at model scope and
+// return the temporary result before administrator policy is consulted. Nil
+// records return none; Antigravity disables the temporary-rule escalation
+// choice that other platform records pass into the core check.
 func (s *UpstreamHealth) CheckErrorPolicy(ctx context.Context, provider *providercore.Record, observation HealthObservation) providercore.ErrorPolicyResult {
 	statusCode, responseBody := observation.Status, observation.Body
 	if provider == nil {
 		return providercore.ErrorPolicyNone
+	}
+	// Capability scope outranks administrator policy. Returning the temporary
+	// result stops retry loops and scheduling for this attempt while the only
+	// stored state is the model or media cooldown written by the observation.
+	if s.ObserveCapability(ctx, provider, observation) {
+		return providercore.ErrorPolicyTempUnscheduled
 	}
 	return s.Core.CheckErrorPolicy(ctx, provider, statusCode, responseBody, observation.EffectiveModel, provider == nil || provider.Platform != capability.PlatformAntigravity)
 }
@@ -185,14 +220,20 @@ func (s *UpstreamHealth) ApplyExplicitErrorPolicy(ctx context.Context, provider 
 // upstream failure. The caller supplies a stable mutable record and configures
 // the health components reached by its response and model observation.
 //
-// Workspace deactivation is propagated before explicit pool or custom-code
-// policy can end handling. Matched or temporarily unscheduled policy stops this
+// Capability rejections are cooled at model scope first. Workspace
+// deactivation is then propagated before explicit pool or custom-code policy
+// can end handling. Matched or temporarily unscheduled policy stops this
 // attempt, while explicit skips and pool bypasses return without built-in
 // status rules. Remaining responses enter HandleDefault, where model intent,
 // quota resets, and authentication recovery choose the health scope. A cooldown
 // write can accompany a decision whose stop flag remains false.
 func (s *UpstreamHealth) ApplyUpstreamError(ctx context.Context, provider *providercore.Record, observation HealthObservation) providercore.UpstreamErrorDecision {
 	statusCode, responseBody := observation.Status, observation.Body
+	// Capability rejections stop this attempt at model scope before workspace,
+	// pool, custom-code, temporary-rule, and forbidden handling can widen them.
+	if s.ObserveCapability(ctx, provider, observation) {
+		return providercore.UpstreamErrorDecision{Policy: providercore.ErrorPolicyNone, StopScheduling: true}
+	}
 	// Team workspace suspension precedes pool, custom-code, and temporary suspension checks.
 	// HandleWorkspaceDeactivated deduplicates calls from the fast path.
 	s.Team.HandleWorkspaceDeactivated(ctx, provider, statusCode == http.StatusPaymentRequired && ClientRejectionObservation("", responseBody).WorkspaceDeactivated)
@@ -220,7 +261,8 @@ func (s *UpstreamHealth) ApplyUpstreamError(ctx context.Context, provider *provi
 // their status and model intent, and can mutate the supplied record through
 // health operations.
 //
-// Jev Retry-After and overload handling precede models, then Anthropic
+// Capability rejections are cooled at model scope first. Jev Retry-After and
+// overload handling then precede models, and Anthropic
 // exhausted and Fable windows precede temporary rules. A 401 reaches
 // authentication recovery before generic temporary handling. Sanitized bounded
 // messages feed status classification, while model and image intent keep
@@ -231,6 +273,11 @@ func (s *UpstreamHealth) HandleDefault(ctx context.Context, provider *providerco
 	statusCode, headers, responseBody := observation.Status, observation.Headers, observation.Body
 	if provider == nil {
 		return false
+	}
+	// Direct default callers receive the same capability isolation as the
+	// explicit-policy entry point, before temporary rules and status handling.
+	if s.ObserveCapability(ctx, provider, observation) {
+		return true
 	}
 	// Jev and OpenCode provide concrete cooldown deadlines through Retry-After.
 	// Prefer those deadlines before general overload or temporary rules choose

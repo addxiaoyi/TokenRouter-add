@@ -721,10 +721,10 @@ func TestRateLimitService_HandleUpstreamError_ModelNotFoundUsesModelRateLimit(t 
 	require.WithinDuration(t, time.Now().Add(providercore.ModelNotFoundCooldown), call.resetAt, 5*time.Second)
 }
 
-// TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause observes a
-// model-not-found response from a pool record. The bypass decision must leave
-// provider and model cooldown captures empty.
-func TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause(t *testing.T) {
+// TestRateLimitService_PoolModeModelNotFoundUsesModelPause observes a
+// model-not-found response from a pool record. Pool policy must not widen the
+// named model failure, so handling stores only that model's cooldown.
+func TestRateLimitService_PoolModeModelNotFoundUsesModelPause(t *testing.T) {
 	repo := &modelNotFoundProviderRepoStub{}
 	svc := newModelHealthObserver(repo)
 	provider := &providercore.Record{
@@ -738,10 +738,11 @@ func TestRateLimitService_PoolModeModelNotFoundSkipsDefaultModelPause(t *testing
 
 	decision := svc.ApplyUpstreamError(context.Background(), provider, healthTestObservation(context.Background(), http.StatusNotFound, http.Header{}, []byte(`{"error":{"code":"model_not_found","message":"model not found"}}`), "gpt-5.4"))
 
-	require.Equal(t, providercore.ErrorPolicyPoolBypassed, decision.Policy)
-	require.False(t, decision.StopScheduling)
+	require.Equal(t, providercore.ErrorPolicyNone, decision.Policy)
+	require.True(t, decision.StopScheduling)
 	require.Zero(t, repo.tempCalls)
-	require.Empty(t, repo.modelRateLimitCalls)
+	require.Len(t, repo.modelRateLimitCalls, 1)
+	require.Equal(t, "gpt-5.4", repo.modelRateLimitCalls[0].scope)
 }
 
 // TestRateLimitService_HandleUpstreamError_ModelNotFoundWriteFailureDoesNotTempUnschedule
